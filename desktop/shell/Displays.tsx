@@ -87,11 +87,11 @@ export function Displays({outputs, primary, primaryName, saved, onPrimary, onCha
             disabled={!enabled}
             press={() => { onPrimary(o.name); if (!enabled) onChange(o.name, {...d, enabled: true}); }} />
           {enabled && <>
-            {[1, 2].map((scale, j) =>
+            {[1, 1.25, 1.5, 1.75, 2].map((scale, j) =>
               <Button key={scale} x={12 + j * 56} y={58} width={50}
-                label={`${scale * 100}%`} active={Math.abs(o.scale - scale) < 0.01}
+                label={`${Math.round(scale * 100)}%`} active={Math.abs(o.scale - scale) < 0.01}
                 press={() => scaleTo(o, scale)} />)}
-            <Button x={12 + 2 * 56 + 4} y={58} width={104}
+            <Button x={12 + 5 * 56 + 4} y={58} width={104}
               label={`${o.currentMode.width}×${o.currentMode.height}`} press={() => resolution(o)} />
             {!primaryOutput && (["left", "above", "below", "right"] as const).map((where, j) =>
               <Button key={where} x={width - 24 - (4 - j) * 32 - 4} y={58} width={28}

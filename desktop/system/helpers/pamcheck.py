@@ -14,6 +14,7 @@ and is never written anywhere.
 
 import ctypes
 import ctypes.util
+import os
 import sys
 from ctypes import CFUNCTYPE, POINTER, Structure, byref, c_char_p, c_int, c_size_t, c_void_p, cast, sizeof
 
@@ -39,11 +40,20 @@ class Conv(Structure):
     _fields_ = [("conv", Conversation), ("appdata_ptr", c_void_p)]
 
 
+PAM_DIRS = ("/etc/pam.d", "/usr/lib/pam.d")
+
+
 def main():
     if len(sys.argv) != 3:
         return 2
-    service, user = sys.argv[1].encode(), sys.argv[2].encode()
-    password = sys.stdin.buffer.read(65536).split(b"\0", 1)[0]
+    service, user = sys.argv[1], sys.argv[2]
+    # A missing service makes libpam fall back to /etc/pam.d/other on some systems,
+    # which reports a wrong password instead of a broken lock configuration.
+    if not service or "/" in service or service in (".", ".."):
+        return 2
+    if not any(os.path.isfile(os.path.join(directory, service)) for directory in PAM_DIRS):
+        return 2
+    password = bytearray(sys.stdin.buffer.read(65536).split(b"\0", 1)[0])
     try:
         pam = ctypes.CDLL(ctypes.util.find_library("pam") or "libpam.so.0")
         libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6")
@@ -72,7 +82,7 @@ def main():
         answers = cast(replies, POINTER(Response))
         for index in range(count):
             if messages[index].contents.msg_style in (PAM_PROMPT_ECHO_OFF, PAM_PROMPT_ECHO_ON):
-                dup = libc.strdup(password)
+                dup = libc.strdup(bytes(password))
                 if not dup:
                     for prev in range(index):
                         if answers[prev].resp:
@@ -85,14 +95,18 @@ def main():
 
     conversation = Conv(Conversation(converse), None)
     handle = c_void_p()
-    status = pam.pam_start(service, user, byref(conversation), byref(handle))
+    status = pam.pam_start(service.encode(), user.encode(), byref(conversation), byref(handle))
     if status != PAM_SUCCESS:
+        for index in range(len(password)):
+            password[index] = 0
         return 2
     auth_status = PAM_CONV_ERR
     try:
         auth_status = pam.pam_authenticate(handle, 0)
     finally:
         pam.pam_end(handle, auth_status)
+        for index in range(len(password)):
+            password[index] = 0
     return 0 if auth_status == PAM_SUCCESS else 1
 
 

@@ -63,6 +63,8 @@ profile JSON for a single run.
 node --experimental-strip-types --test "desktop/**/*.test.mjs"
 sdk/node_modules/.bin/tsc -p desktop
 tests/baseline-smoke.sh
+tests/pam-helper-smoke.sh
+tests/logind-smoke.sh
 ```
 
 The headless suite drives real GTK clients through `tests/headless.sh`; see

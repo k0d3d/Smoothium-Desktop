@@ -11,6 +11,32 @@
   home-local box, and return to them when that output reconnects.
 - `desktop/tsconfig.json` now includes `desktop/desktop.tsx`; the inherited
   include still named the old `main.tsx`, so the entry was not type-checked.
+- Locking no longer leaves notifications suppressed after unlock.
+- If the lock cannot start, a suspend request releases its logind delay
+  inhibitor instead of waiting forever for a lock that will never arrive.
+- The PAM helper reports a missing service as unavailable (exit 2) instead of a
+  wrong password (exit 1), and clears the password buffer after `pam_end`.
+- A suspend request now waits for the director to acknowledge a fresh lock.
+  The cached lock state previously released logind's delay inhibitor early if a
+  lock/unlock pair had been missed, allowing the seat to suspend unlocked.
+- The logind bridge drains every queued line per wakeup instead of one, so
+  coalesced lock/unlock messages can no longer strand `LockedHint` or the
+  inhibitor. An unlock racing a pending sleep asks for the lock again.
+- A sleep request that arrives while the lock is already on screen is
+  acknowledged immediately instead of waiting for an unchanged lock state.
+- The Displays panel now offers 125%, 150% and 175% as well as 100% and 200%,
+  so fractional scaling can be selected without editing the profile.
+
+### Tests
+
+- `tests/pam-helper-smoke.sh` checks usage, missing-service, wrong-password and
+  permitting-stack paths without touching a real account.
+- `tests/logind-smoke.sh` drives the sleep/lock bridge against a stand-in
+  login1 service: sleep waits for the lock, resume reinhibits, release and
+  shutdown close the inhibitor.
+- `tests/displays-smoke.sh` applies 125%, 150% and 200% through the panel in
+  turn and checks the saved scale, the unchanged mode and that the compositor
+  applied each configuration.
 
 ## v0.1-floating-baseline — 2026-12-14
 

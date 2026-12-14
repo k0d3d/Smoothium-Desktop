@@ -148,7 +148,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     applied.current = key;
     const ok = configureOutputs(configs);
     console.info(`[displays] ${ok ? "applied" : "rejected"} ${configs.map(config =>
-      `${config.output} ${config.x},${config.y}${config.enabled === false ? " off" : ""}`).join("; ")}`);
+      `${config.output} ${config.x},${config.y}${config.enabled === false ? " off" : ` ${config.scale}x`}`).join("; ")}`);
   }, [all, displays, connected]);
 
   // Persisted boxes are local to their monitor. Only a live grab spans the layout.

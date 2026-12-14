@@ -7,5 +7,17 @@ sleep 500
 move 650 125
 click left
 sleep 800
+move 307 172
+click left
+sleep 800
+spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/scale125.json"
+move 326 215
+click left
+sleep 800
+spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/scale150.json"
+move 457 258
+click left
+sleep 800
+spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/scale200.json"
 spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/displays.json"
 sleep 250

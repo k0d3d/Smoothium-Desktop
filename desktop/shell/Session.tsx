@@ -114,15 +114,19 @@ export function Session({children}: {children:(lock:()=>void,busy:boolean)=>Reac
   const supported = useFeature("session-lock");
   const generation = useRef(0);
   const bridge = useRef<ReturnType<typeof spawn> | null>(null);
+  // The bridge effect outlives renders, so it reads the lock state through a ref.
+  const lockedRef = useRef(false);
+  useEffect(() => { lockedRef.current = locked; }, [locked]);
   useSessionLock(locked ? true : undefined);
   useEffect(attachServer,[]);
   const lock = useCallback(()=>{
     if (!hasFeature("session-lock") || !pam || !existsSync(python) || !existsSync(pamHelper)) {
       notify({title:"Lock unavailable",body:"Check compositor support and PAM configuration."},{always:true});
-      return;
+      return false;
     }
     generation.current++;
     setSessionLocked(true);
+    return true;
   },[]);
 
   useEffect(()=>{
@@ -135,8 +139,13 @@ export function Session({children}: {children:(lock:()=>void,busy:boolean)=>Reac
     lines.on("line",line=>{
       if (line==="lock") lock();
       if (line==="sleep") {
-        if (session.lockOnSleep ?? (process.env.DESKTOP_LOCK_ON_SLEEP !== "false")) lock();
-        else child.stdin.write("release\n");
+        const wantsLock = session.lockOnSleep ?? (process.env.DESKTOP_LOCK_ON_SLEEP !== "false");
+        // The helper waits for a "locked" acknowledgement per sleep request, so
+        // acknowledge an already-visible lock immediately. An unavailable lock
+        // must not leave the delay inhibitor held forever.
+        if (!wantsLock) child.stdin.write("release\n");
+        else if (lockedRef.current) child.stdin.write("locked\n");
+        else if (!lock()) child.stdin.write("release\n");
       }
     });
     return ()=>{ bridge.current=null; lines.close(); child.stdin.end(); child.kill(); };
@@ -144,10 +153,10 @@ export function Session({children}: {children:(lock:()=>void,busy:boolean)=>Reac
   useEffect(()=>{
     if (!supported) return;
     bridge.current?.stdin?.write(locked ? "locked\n" : "unlocked\n");
-    if (locked) {
-      setFullscreen(true);
-      console.info("desktop: session locked");
-    }
+    // The cards are unmounted under the lock screen. Suppress them while locked and
+    // restore the normal policy on unlock; this flag is not a fullscreen-window state.
+    setFullscreen(locked);
+    if (locked) console.info("desktop: session locked");
   },[locked,supported]);
   if (locked) return <LockScreen generation={generation} />;
   return <>

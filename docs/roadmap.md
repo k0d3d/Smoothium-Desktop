@@ -47,19 +47,30 @@ set changes in `desktop/desktop.tsx`. It is unit-tested but not yet accepted.
   scale on one output while the other stays at 1.0 and at a different refresh
   (60/120/144 Hz). Check pointer mapping, drag and drop across differently
   scaled outputs, window restore boxes, bar/rail/dock geometry, cursor size,
-  text crispness and frame pacing. Headless tests use whole logical pixels, so
-  rounding and compositor scale changes are untested.
+  text crispness and frame pacing. The Displays panel offers 100, 125, 150,
+  175 and 200%, and `tests/displays-smoke.sh` applies 125, 150 and 200% in turn
+  on one virtual output, checking the saved scale and a clean damage check. The
+  physical pointer mapping, cross-output drag and mixed refresh rates remain
+  the gap.
 
 ### P1 — next
 
 - [ ] **PAM unlock.** Lock the real session and unlock with PAM
-  (`desktop/system/lock.ts` and the helper path). Cover a wrong password,
-  cancel, timeout, repeated failures and the transition back to the previous
-  session. Confirm no credential is logged.
-- [ ] **Suspend, resume and lid.** Suspend from Quick Settings and by closing
-  the lid; resume by keyboard, lid and power button. Check lock state, output
-  modes, pointer position, focused window, frame pacing and any stale
-  overview/drag preview across the cycle.
+  (`desktop/shell/Session.tsx` and `desktop/system/helpers/pamcheck.py`). Cover
+  a wrong password, cancel, timeout, repeated failures and the transition back
+  to the previous session. Confirm no credential is logged, and that
+  notifications are delivered again after unlock. The helper's usage,
+  missing-service, rejection and permitting-stack success paths run in
+  `tests/pam-helper-smoke.sh`; the real account password still needs the seat.
+- [ ] **Suspend and resume.** Suspend from Quick Settings and from
+  `systemctl suspend`; resume by keyboard and power button. Check lock state,
+  output modes, pointer position, focused window, frame pacing and any stale
+  overview/drag preview across the cycle. This seat is a GMKtec NucBox M7
+  desktop with no lid switch and no battery, so the lid half of this item
+  cannot be exercised on the physical seat; logind is configured with
+  `HandleLidSwitchDocked=ignore`. `tests/logind-smoke.sh` covers the bridge's
+  ordering against a stand-in login1 service, including the case where the
+  director fails to lock. The real suspend cycle still needs the seat.
 - [ ] **XWayland on the physical seat.** Start an X11 client, check focus,
   scaling, drag and drop, clipboard, screen capture and output hotplug. The
   headless `tests/xwayland-smoke.sh` covers startup and a client window only.
@@ -390,6 +401,7 @@ sh tests/edge-workspace-smoke.sh && sh tests/chrome-smoke.sh && sh tests/prefere
 sh tests/services-smoke.sh && sh tests/displays-smoke.sh && sh tests/xwayland-smoke.sh
 sh tests/recovery-smoke.sh && sh tests/design-smoke.sh
 sh tests/lock-smoke.sh && sh tests/lock-smoke.sh idle && sh tests/lock-smoke.sh auth && sh tests/lock-smoke.sh restart
+sh tests/pam-helper-smoke.sh && sh tests/logind-smoke.sh
 ```
 
 ### Phase 9 — Performance and stability
