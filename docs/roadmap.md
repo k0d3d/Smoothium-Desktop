@@ -114,12 +114,16 @@ set changes in `desktop/desktop.tsx`. It is unit-tested but not yet accepted.
   cancel, timeout, two concurrent requests and the lock-screen interaction
   remain to check, along with confirming no credential is logged or left in the
   scene tree.
-- [ ] **Live PipeWire sharing.** Share a window and a whole output through the
-  SharePicker during a real call (Chromium or Firefox), choose the microphone
-  in Quick Settings, verify the restore token after a client restart, stop a
-  share from the client, open a second share, and confirm portal routing
-  installed by `scripts/setup-desktop-session`. The headless suite tests the
-  source list (`desktop/policy/shareSources.ts`) and the backend, not a call.
+- [x] **Live PipeWire sharing (owner-verified).** Firefox shared HDMI-A-1
+  through the ScreenCast portal and the SharePicker on 2026-12-14; PipeWire
+  listed a `Video/Source`, the page received the stream, and the stop bar ended
+  it. A restore token after a client restart, stopping from the client side and
+  a second simultaneous share remain. `grim` failed once while the stream was
+  active and worked on retry.
+- [x] **Microphone selection (owner-verified).** Quick Settings listed the
+  Ryzen source and muted/unmuted it; the call page then listed the microphone,
+  its monitors and labels after permission and recorded from it. Bluetooth
+  arrival/removal and reconnect persistence remain.
 - [ ] **Microphone selection.** Quick Settings lists `wpctl` sources, makes the
   chosen one the default source and can mute it. Verify a call app follows the
   change, that a Bluetooth headset appears and disappears with the source

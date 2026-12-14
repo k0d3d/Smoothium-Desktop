@@ -29,11 +29,10 @@
 
 ### Changed
 
-- Super+Shift+S now runs `enquadre --screen`, taking the monitor under the
-  pointer to the clipboard at once, and Super+Shift+R runs
-  `enquadre --capture`, its frozen selector. Print keeps Smoothium's native
-  capture. The earlier handoff saved a Smoothium PNG and opened Enquadre's
-  editor.
+- The desktop no longer binds `Super+Shift+S`/`R` to Enquadre commands:
+  applications use the `GlobalShortcuts` portal for their own triggers. Print
+  keeps Smoothium's native capture.
+- The running-share stop bar sits below the panel instead of on the clock.
 
 ### Fixed
 
@@ -69,7 +68,12 @@
 - `tests/layer-shell-smoke.sh` runs slurp under a headless session; the layer
   surface takes the pointer and returns the selected rectangle, with no
   layer-shell error and a clean damage check.
-- 2026-12-14, GMKtec NucBox M7 seat, DP-3 and HDMI-A-1: fractional scaling at
+- 2026-12-14, GMKtec NucBox M7 seat, DP-3 and HDMI-A-1: a local Firefox call
+  test shared HDMI-A-1 through the ScreenCast portal and the SharePicker, with a
+  PipeWire `Video/Source` and the page receiving the stream; the red stop bar
+  ended it. The same page recorded the Ryzen microphone, its monitors and the
+  labels after permission. A transient `grim` failure while a media stream was
+  active cleared on retry. Fractional scaling at
   125%, 150% and 200% on one output with the other at 100% (the display log
   shows 1.25x, 1.5x and the return to 1x), pointer and window drags across the
   seam, bar/rail/dock geometry, cursor, text and frame pacing. A hotplug while
