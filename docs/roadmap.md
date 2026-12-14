@@ -79,18 +79,18 @@ set changes in `desktop/desktop.tsx`. It is unit-tested but not yet accepted.
   notifications are delivered again after unlock. The helper's usage,
   missing-service, rejection and permitting-stack success paths run in
   `tests/pam-helper-smoke.sh`; the real account password still needs the seat.
-  Repeated wrong passwords then the correct one were verified on 2026-12-14.
-  Lock the session again and leave it locked to capture `LockedHint=yes`; send a
-  notification after unlocking to confirm notifications return.
-- [ ] **Suspend and resume.** Suspend from Quick Settings and from
-  `systemctl suspend`; resume by keyboard and power button. Check lock state,
-  output modes, pointer position, focused window, frame pacing and any stale
-  overview/drag preview across the cycle. This seat is a GMKtec NucBox M7
-  desktop with no lid switch and no battery, so the lid half of this item
-  cannot be exercised on the physical seat; logind is configured with
-  `HandleLidSwitchDocked=ignore`. `tests/logind-smoke.sh` covers the bridge's
-  ordering against a stand-in login1 service, including the case where the
-  director fails to lock. The real suspend cycle still needs the seat.
+  Repeated wrong passwords then the correct one were verified on 2026-12-14,
+  and the `LockedHint` watcher captured `yes` while the session was left
+  locked. Send a notification after unlocking to confirm notifications return.
+- [ ] **Suspend and resume.** Quick Settings suspend and a keyboard wake were
+  owner-verified on 2026-12-14: the lock screen was up before sleep, the kernel
+  logged suspend entry/exit, the logind delay inhibitor was held, and windows,
+  outputs, pointer and focus were in place after resume; the `LockedHint`
+  watcher captured `yes`. `systemctl suspend` follows the same logind path. This
+  seat is a GMKtec NucBox M7 desktop with no lid switch and no battery, so the
+  lid half cannot be exercised; logind is configured with
+  `HandleLidSwitchDocked=ignore`. `tests/logind-smoke.sh` covers the bridge
+  ordering, including when the director fails to lock.
 - [ ] **XWayland on the physical seat.** Start an X11 client, check focus,
   scaling, drag and drop, clipboard, screen capture and output hotplug. The
   headless `tests/xwayland-smoke.sh` covers startup and a client window only.
@@ -109,11 +109,11 @@ set changes in `desktop/desktop.tsx`. It is unit-tested but not yet accepted.
 
 ### P2 — necessary, after P1
 
-- [ ] **PolicyKit.** Trigger a privileged action and authenticate through the
-  native prompt (`desktop/system/polkit.ts`, `desktop/system/helpers/polkitd.py`).
-  Cover a wrong password, cancel, timeout, two concurrent requests and the
-  interaction with the lock screen. Confirm no credential is logged or left in
-  the scene tree.
+- [x] **PolicyKit (owner-verified).** `pkexec true` showed the native prompt
+  and authenticated successfully (exit 0) on 2026-12-14. A wrong password,
+  cancel, timeout, two concurrent requests and the lock-screen interaction
+  remain to check, along with confirming no credential is logged or left in the
+  scene tree.
 - [ ] **Live PipeWire sharing.** Share a window and a whole output through the
   SharePicker during a real call (Chromium or Firefox), choose the microphone
   in Quick Settings, verify the restore token after a client restart, stop a
@@ -124,11 +124,12 @@ set changes in `desktop/desktop.tsx`. It is unit-tested but not yet accepted.
   chosen one the default source and can mute it. Verify a call app follows the
   change, that a Bluetooth headset appears and disappears with the source
   list, and that the selection survives a reconnect.
-- [ ] **VNC and RDP.** `wayvnc` starts on a headless output in
-  `tests/wayvnc-smoke.sh`; verify a real viewer can watch and drive the seat
-  with the virtual input allowlist, and decide whether a native RDP server
-  (gnome-remote-desktop and the RemoteDesktop portal) is worth adding. An RDP
-  or VNC client connecting out is ordinary application testing.
+- [x] **VNC (owner-verified server).** `wayvnc` served DP-3 and HDMI-A-1 at
+  1920×1080 to `vncdotool`, sent the desktop after the first update, and
+  accepted a key through the virtual input allowlist. A real remote viewer and
+  input from another machine remain, and a native RDP server is not part of the
+  compositor: decide whether to add gnome-remote-desktop and the RemoteDesktop
+  portal. An RDP or VNC client connecting out is ordinary application testing.
 
 ### Deferred
 

@@ -54,6 +54,12 @@ scripts/desktop-session
 scripts/desktop-session --check    # validate Node, PAM, dbus and the profile
 ```
 
+GDM checks the entry's `TryExec` as its own user and caches the session list.
+Keep `~` and `~/.local` traversable (`chmod o+x ~ ~/.local`), or install the
+launcher under `/usr/local/bin` and point the entry there, then restart
+`gdm.service` after installing or editing
+`packaging/smoothium-desktop.desktop`.
+
 `SMOOTHIUM_WORLD` selects another world. `DESKTOP_OPTIONS` overrides the
 profile JSON for a single run.
 

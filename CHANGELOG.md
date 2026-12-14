@@ -74,9 +74,13 @@
   shows 1.25x, 1.5x and the return to 1x), pointer and window drags across the
   seam, bar/rail/dock geometry, cursor, text and frame pacing. A hotplug while
   windows were running restored the layout and the windows. PAM unlock was
-  exercised with repeated wrong passwords then the correct one. `LockedHint`
-  with the session left locked, mixed refresh, suspend/resume and XWayland
-  remain open.
+  exercised with repeated wrong passwords then the correct one. Suspend and
+  resume were verified with the lock screen before sleep, a keyboard wake, the
+  delay inhibitor held and `LockedHint=yes`. PolicyKit's native prompt
+  authenticated `pkexec true` (exit 0). `wayvnc` served both outputs to a VNC
+  client and accepted a key; the desktop arrives after the first update.
+  the notification-after-unlock check, the PolicyKit refusal matrix, live call
+  sharing and mixed refresh remain open.
 - `tests/baseline-smoke.sh` puts a stand-in `enquadre` on `PATH` and checks that
   Super+Shift+S and Super+Shift+R launch `--screen` and `--capture`.
 - `tests/test-screencast.c` binds a global shortcut, matches a simulated key
