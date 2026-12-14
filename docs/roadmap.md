@@ -21,11 +21,26 @@ by recording the result here and in the changelog, not by a successful look.
 Test in baseline mode first, then repeat where the personal profile changes the
 behavior.
 
+Priority from the 14 December review: fix the hotplug regression, then PAM,
+suspend/resume/lid and XWayland; PolicyKit and PipeWire sharing follow. Gestures
+and the remaining accessibility work are deferred.
+
+### P0 — monitor hotplug regression
+
+Observed on the seat: after DP-3 was unplugged and replugged, the outputs were
+auto-placed at the end of the row instead of their saved positions, and windows
+from the removed output stayed on HDMI with their local boxes reinterpreted.
+The fix keeps `home` separate from the rescue monitor in
+`desktop/policy/workspaces.ts`, and reapplies the saved layout when the output
+set changes in `desktop/desktop.tsx`. It is unit-tested but not yet accepted.
+
 - [ ] **Monitor hotplug.** Unplug and replug each display; switch between
   mirror and extend; make another output primary; remove the output that owns
   the focused or a maximized window. Expect windows rescued to a remaining
-  output, the saved arrangement restored on reconnect, no stale overview card
-  or drag preview, and workspace/pointer state following the new layout.
+  output, their home monitor and local box restored on reconnect, the saved
+  arrangement restored on reconnect, no stale overview card or drag preview,
+  and workspace/pointer state following the new layout. Do not accept this
+  until the DP-3/HDMI-A-1 scatter is reproduced and then observed fixed.
   Headless stand-ins: `tests/displays.drive`, `tests/desktop.drive`; the real
   connector event and physical layout are the gap.
 - [ ] **Fractional scaling and mixed refresh.** Exercise 1.25, 1.5 and 2.0
@@ -34,11 +49,23 @@ behavior.
   scaled outputs, window restore boxes, bar/rail/dock geometry, cursor size,
   text crispness and frame pacing. Headless tests use whole logical pixels, so
   rounding and compositor scale changes are untested.
-- [ ] **Physical gestures.** Three-finger swipe up/down for the overview,
-  horizontal swipes between workspaces, interruption mid-swipe, cancellation
-  and a gesture that starts over a client. Re-decide the edge-hold workspace
-  transfer: it works headlessly but has been unreliable on the live seat —
-  either fix it or retire it in favor of thumbnail drops.
+
+### P1 — next
+
+- [ ] **PAM unlock.** Lock the real session and unlock with PAM
+  (`desktop/system/lock.ts` and the helper path). Cover a wrong password,
+  cancel, timeout, repeated failures and the transition back to the previous
+  session. Confirm no credential is logged.
+- [ ] **Suspend, resume and lid.** Suspend from Quick Settings and by closing
+  the lid; resume by keyboard, lid and power button. Check lock state, output
+  modes, pointer position, focused window, frame pacing and any stale
+  overview/drag preview across the cycle.
+- [ ] **XWayland on the physical seat.** Start an X11 client, check focus,
+  scaling, drag and drop, clipboard, screen capture and output hotplug. The
+  headless `tests/xwayland-smoke.sh` covers startup and a client window only.
+
+### P2 — necessary, after P1
+
 - [ ] **PolicyKit.** Trigger a privileged action and authenticate through the
   native prompt (`desktop/system/polkit.ts`, `desktop/system/helpers/polkitd.py`).
   Cover a wrong password, cancel, timeout, two concurrent requests and the
@@ -49,9 +76,17 @@ behavior.
   from the client, open a second share, and confirm portal routing installed by
   `scripts/setup-desktop-session`. The headless suite only tests the source
   list (`desktop/policy/shareSources.ts`).
-- [ ] **Also open from Phase 9:** input methods, accessibility (Orca, keyboard
-  navigation, focus rings), PAM unlock against a real locked session,
-  suspend/resume and lid events, and XWayland clients on the physical seat.
+
+### Deferred
+
+- [ ] **Physical gestures.** Three-finger swipe up/down for the overview,
+  horizontal swipes between workspaces, interruption mid-swipe, cancellation
+  and a gesture that starts over a client. The current seat is mouse-only, so
+  this cannot be judged yet. Re-decide the edge-hold workspace transfer at the
+  same time: it works headlessly but has been unreliable on the live seat —
+  either fix it or retire it in favor of thumbnail drops.
+- [ ] **Input methods and accessibility.** Input method switching, Orca,
+  keyboard navigation and focus rings. Revisit after P2.
 
 Done items keep their evidence (date, outputs, result) and move to the
 changelog's verification notes.

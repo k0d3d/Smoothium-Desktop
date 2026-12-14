@@ -9,7 +9,8 @@ export interface State {
   owner: Record<number, number>;
   stack: number[]; // back to front, filtered by workspace when displayed
   boxes: Record<number, Box>;
-  monitor: Record<number, string>;
+  monitor: Record<number, string>; // where the window is drawn now
+  home: Record<number, string>; // monitor to return to when it reconnects
   root: Record<number, number>;
   layouts: Record<number, Record<string, number>>;
   splits: Record<number, Record<string, number>>;
@@ -19,7 +20,7 @@ export interface State {
 
 export const initial: State = {
   instance: null, active: 1, nextId: 2, order: [1], owner: {}, stack: [], boxes: {},
-  monitor: {}, root: {}, layouts: {},
+  monitor: {}, home: {}, root: {}, layouts: {},
   splits: {}, modes: {}, pinned: {},
 };
 
@@ -69,6 +70,7 @@ export function reduce(state: State, action: Action): State {
       const owner: State["owner"] = {};
       const boxes: State["boxes"] = {};
       const monitor: State["monitor"] = {};
+      const home: State["home"] = {};
       const root: State["root"] = {};
       const modes: State["modes"] = {};
       const pinned: State["pinned"] = {};
@@ -87,13 +89,16 @@ export function reduce(state: State, action: Action): State {
         }
         root[id] = parent;
         owner[id] = base.owner[parent] ?? base.active;
-        const previous = base.monitor?.[parent];
+        const previous = base.home?.[parent] ?? base.monitor?.[parent];
+        // Rescue to a connected output, but remember the home monitor so the window
+        // returns with its saved local box when that output comes back.
         monitor[id] = previous && outputs.includes(previous) ? previous : fallback ?? previous ?? "";
+        home[id] = previous ?? monitor[id];
         if (base.boxes[id]) boxes[id] = base.boxes[id];
         if (base.modes?.[id]) modes[id] = base.modes[id];
         if (base.pinned?.[id] !== undefined) pinned[id] = base.pinned[id];
       }
-      return normalize({ ...base, instance: action.instance, stack, owner, boxes, monitor, root, modes, pinned });
+      return normalize({ ...base, instance: action.instance, stack, owner, boxes, monitor, home, root, modes, pinned });
     }
     case "switch": {
       const active = state.order[state.order.indexOf(state.active) + action.delta];
@@ -106,7 +111,10 @@ export function reduce(state: State, action: Action): State {
     case "monitor": {
       const {id, output, box, workspace} = action;
       if (!state.owner[id] || (workspace !== undefined && !state.order.includes(workspace))) return state;
-      let moved = {...state, monitor: familyMove(state,id,state.monitor,output)};
+      // An explicit move makes OUTPUT the new home; a rescue is not an explicit move.
+      let moved = {...state,
+        monitor: familyMove(state,id,state.monitor,output),
+        home: familyMove(state,id,state.home ?? {},output)};
       if (workspace !== undefined) moved = normalize({...moved, active:workspace,
         owner:familyMove(moved,id,moved.owner,workspace)});
       return box ? reduce(moved,{type:"place",id,box}) : moved;

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Reconnecting a monitor no longer leaves the outputs auto-placed at the end of
+  the layout row. The saved arrangement is reapplied whenever the connected
+  output set changes.
+- Windows rescued from a removed output now keep their home monitor and
+  home-local box, and return to them when that output reconnects.
+- `desktop/tsconfig.json` now includes `desktop/desktop.tsx`; the inherited
+  include still named the old `main.tsx`, so the entry was not type-checked.
+
 ## v0.1-floating-baseline — 2026-12-14
 
 The first standalone import of the desktop shell, moved out of `examples/`

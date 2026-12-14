@@ -72,7 +72,24 @@ test("moving a dialog moves its family across monitors and workspaces; disconnec
   assert.deepEqual(shifted.owner, { 1: 2, 2: 2, 3: 2, 4: 1 });
   const unplugged = displays(shifted, [1, 2, 3, 4], ["left"], parents);
   assert.deepEqual(Object.values(unplugged.monitor), Array(4).fill("left"));
+  assert.deepEqual(Object.values(unplugged.home), ["right", "right", "right", "left"]);
   assert.equal(unplugged.active, shifted.active);
+  const replugged = displays(unplugged, [1, 2, 3, 4], ["left", "right"], parents);
+  assert.deepEqual(Object.values(replugged.monitor), ["right", "right", "right", "left"]);
+});
+
+test("a rescued window keeps its home monitor and its home-local box", () => {
+  const box = {x: 200, y: 100, width: 400, height: 300};
+  let s = displays(initial, [1], ["left", "right"]);
+  s = reduce(s, {type: "place", id: 1, box});
+  s = reduce(s, {type: "monitor", id: 1, output: "right"});
+  const unplugged = displays(s, [1], ["left"]);
+  assert.equal(unplugged.monitor[1], "left", "the window was not rescued to the remaining output");
+  assert.equal(unplugged.home[1], "right", "the rescue overwrote the home monitor");
+  assert.deepEqual(unplugged.boxes[1], box);
+  const replugged = displays(unplugged, [1], ["left", "right"]);
+  assert.equal(replugged.monitor[1], "right", "the window did not return to its own monitor");
+  assert.deepEqual(replugged.boxes[1], box);
 });
 
 test("new windows follow the last focused monitor and a late dialog follows its parent", () => {

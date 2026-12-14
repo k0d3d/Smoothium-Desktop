@@ -84,6 +84,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   // Resizes, titles and output work-area updates should not reset placement.
   const membership = JSON.stringify(windows.map(w => [w.id, w.parent]));
   const topology = JSON.stringify(outputs.map(o => o.name));
+  const connected = JSON.stringify(all.map(o => o.name));
   const instance = useCompositorInstance();
   const focused = useFocusedWindow();
   const [state, dispatch] = usePersistentReducer("desktop.v1", reduce, initial);
@@ -131,14 +132,22 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   }, [all, displays, setDisplays, setPrimaryName]);
 
   const applied = useRef("");
+  const appliedTopology = useRef("");
   useEffect(() => {
-    if (!hasFeature("output-config") || !differs(all, displays)) return;
+    if (!hasFeature("output-config")) return;
+    // A reconnect is new hardware, even when the saved config is byte-identical:
+    // the compositor auto-places the output before this effect runs.
+    if (appliedTopology.current !== connected) {
+      appliedTopology.current = connected;
+      applied.current = "";
+    }
+    if (!differs(all, displays)) return;
     const configs = configsFor(all, displays);
     const key = JSON.stringify(configs);
     if (!configs.length || key === applied.current) return;
     applied.current = key;
     configureOutputs(configs);
-  }, [all, displays]);
+  }, [all, displays, connected]);
 
   // Persisted boxes are local to their monitor. Only a live grab spans the layout.
   useLayoutEffect(() => { setDrag(null); setPreview(null); clearEdgeHold(); },
