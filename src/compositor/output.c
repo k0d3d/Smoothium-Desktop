@@ -39,6 +39,7 @@
 #include "stage/content.h"
 #include "stage/display.h"
 #include "compositor/input.h"
+#include "compositor/layer.h"
 #include "render/render.h"
 #include "render/renderthread.h"
 #include "stage/link.h"
@@ -291,7 +292,7 @@ struct output *output_at(struct server *server, double x, double y) {
     return found ? found : nearest_output(server, x, y, false);
 }
 
-static struct output *output_from_wlr(struct server *server, struct wlr_output *wlr_output) {
+struct output *output_for_wlr(struct server *server, struct wlr_output *wlr_output) {
     struct output *output;
     wl_list_for_each(output, &server->outputs, link) {
         if (output->wlr_output == wlr_output) return output;
@@ -1448,6 +1449,7 @@ static void output_changed(struct output *output) {
     struct server *server = output->server;
     outputs_layout(server);
     camera_center_unplaced(output);
+    layers_arrange(output);
     if (!output->wlr_output->enabled) output->awaiting_frame = false;
     display_damage_whole(output);
     input_clamp_pointer(server);
@@ -1873,7 +1875,7 @@ static bool test_or_apply_manager_config(struct server *server,
             wlr_output_state_finish(&state);
             if (!ok) break;
             committed_any = true;
-            struct output *each = output_from_wlr(server, head->state.output);
+            struct output *each = output_for_wlr(server, head->state.output);
             if (!each) continue;
             each->manually_disabled = !head->state.enabled;
             if (head->state.enabled) {
@@ -1914,7 +1916,7 @@ static void handle_output_manager_test(struct wl_listener *listener, void *data)
 static void handle_output_power_set_mode(struct wl_listener *listener, void *data) {
     struct server *server = wl_container_of(listener, server, output_power_set_mode);
     const struct wlr_output_power_v1_set_mode_event *event = data;
-    struct output *output = output_from_wlr(server, event->output);
+    struct output *output = output_for_wlr(server, event->output);
     if (output)
         outputs_set_power(server, output, event->mode == ZWLR_OUTPUT_POWER_V1_MODE_ON, true);
 }
@@ -1964,6 +1966,7 @@ static void handle_destroy(struct wl_listener *listener, void *data) {
     output->commit_due = false;
     /* Frames on their way finish drawing, and go unshown; so do screenshots of it. */
     output->closing = true;
+    layers_output_gone(server, output);
     capture_output_removed(server, output);
     if (output->frame_count && server->render_thread) {
         server_render(server, nothing, NULL);

@@ -57,6 +57,7 @@
 
 #include "stage/content.h"
 #include "compositor/input.h"
+#include "compositor/layer.h"
 #include "stage/link.h"
 #include "render/render.h"
 #include "render/renderthread.h"
@@ -518,6 +519,7 @@ static bool server_start(struct server *server, const struct options *options) {
     server->xdg_shell = wlr_xdg_shell_create(server->wl_display, 6);
     server->activation = wlr_xdg_activation_v1_create(server->wl_display);
     xdg_init(server);
+    layers_init(server);
 
     outputs_init(server);
     input_init(server);
@@ -588,6 +590,7 @@ static void server_finish(struct server *server) {
     server->link = NULL;
     web_finish(server);
     wl_display_destroy_clients(server->wl_display);
+    layers_finish(server);
     xwayland_finish(server);
     clipboard_finish(server);
     if (server->xdg_shell) xdg_finish(server);

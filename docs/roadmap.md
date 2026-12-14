@@ -11,9 +11,10 @@
 3. **Capture:** Super+Shift+S runs `enquadre --screen` (the monitor under the
    pointer to the clipboard at once); Super+Shift+R runs `enquadre --capture`
    (its frozen selector, then the editor). Print keeps Smoothium's native
-   capture. Verify both on the two physical displays. The session exports
-   ScreenCast, not a general Screenshot portal; Enquadre captures through
-   wlr-screencopy.
+   capture. Enquadre's selector is a layer-shell overlay now, so it lands on
+   the requested output above the panel. Verify both on the two physical
+   displays. The session exports ScreenCast, not a general Screenshot portal;
+   Enquadre captures through wlr-screencopy.
 4. **Motion and theme:** check interrupted transitions, reduced motion, text clarity, preview sizing and glass contrast with light and dark content. Measure frame pacing on both monitors.
 5. **Exit:** repeat the above in daily use. Restore optional features individually only after owner confirmation.
 
@@ -100,6 +101,11 @@ set changes in `desktop/desktop.tsx`. It is unit-tested but not yet accepted.
   covers the backend against a stand-in frontend; the real portal frontend and
   a client that adopts the portal are the gap. Enquadre's capture keys are
   desktop command bindings, not portal sessions.
+- [ ] **Layer surfaces.** Run Enquadre, slurp and Flameshot on the seat: the
+  selector should cover the requested output, sit above the panel, take pointer
+  and keyboard input, and disappear while locked. `tests/layer-shell-smoke.sh`
+  covers slurp on a headless output. Exclusive zones and popups are not
+  arranged yet, so a top/bottom panel and a menu remain open.
 
 ### P2 — necessary, after P1
 
@@ -363,7 +369,7 @@ Adapt existing Omarchy services where practical. Start testing display handling,
 - NetworkManager, Bluetooth, audio, media controls, brightness, battery and power profiles.
 - Notifications, clipboard, idle inhibition, screen locking, suspend and resume.
 - PAM authentication, polkit, keyring, autostart and D-Bus activation environment.
-- Screenshots, recording, screen sharing and XDG portal routing. Verify the existing Smoothium ScreenCast backend and GTK fallback before adding backends. GlobalShortcuts now serves applications that bind triggers through the portal; verify it with a real client on the seat.
+- Screenshots, recording, screen sharing and XDG portal routing. Verify the existing Smoothium ScreenCast backend and GTK fallback before adding backends. GlobalShortcuts now serves applications that bind triggers through the portal; verify it with a real client on the seat. Layer surfaces (`zwlr_layer_shell_v1`) now carry screenshot selectors and panels; exclusive zones and popups remain.
 - Validate input methods, accessibility, XWayland and monitor layout requirements on hardware.
 - Test an independent GDM session with the new world and retain the GNOME fallback.
 

@@ -131,6 +131,7 @@ render_sources = files(
 compositor_sources = files(
   'src/compositor/clipboard.c',
   'src/compositor/input.c',
+  'src/compositor/layer.c',
   'src/compositor/main.c',
   'src/compositor/manip.c',
   'src/compositor/output.c',
@@ -165,7 +166,7 @@ sources = core_sources + ui_sources + render_sources + compositor_sources + stag
 # Server headers of protocols wlroots implements and leaves the header of to us.
 wayland_scanner = find_program('wayland-scanner', native: true)
 server_protocols = []
-foreach name : ['wlr-output-power-management-unstable-v1']
+foreach name : ['wlr-output-power-management-unstable-v1', 'wlr-layer-shell-unstable-v1']
   server_protocols += custom_target(
     name + '-protocol.h',
     input: 'protocols' / name + '.xml',

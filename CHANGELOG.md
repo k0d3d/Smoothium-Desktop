@@ -4,6 +4,13 @@
 
 ### Added
 
+- The compositor implements `zwlr_layer_shell_v1` version 4. Background and
+  bottom surfaces draw below the scene, top and overlay above it; a surface is
+  arranged on its requested output from anchors, margins and size, takes pointer
+  input before the windows, and gets exclusive or on-demand keyboard focus.
+  Layer surfaces are hidden and inert while the session is locked. This lets
+  screenshot tools place a fullscreen selector on the right output above the
+  panel. Exclusive zones and popups are not arranged yet.
 - The desktop portal bridge now serves `GlobalShortcuts` beside `ScreenCast`.
   Applications can bind triggers such as `CTRL+SHIFT+F9` through
   `org.freedesktop.portal.GlobalShortcuts`; the compositor matches them in the
@@ -49,6 +56,9 @@
 
 ### Tests
 
+- `tests/layer-shell-smoke.sh` runs slurp under a headless session; the layer
+  surface takes the pointer and returns the selected rectangle, with no
+  layer-shell error and a clean damage check.
 - 2026-12-14, GMKtec NucBox M7 seat, DP-3 and HDMI-A-1: fractional scaling at
   125%, 150% and 200% on one output with the other at 100% (the display log
   shows 1.25x, 1.5x and the return to 1x), pointer and window drags across the
@@ -122,7 +132,7 @@ and frozen at the tested GNOME-like floating baseline.
 - 52 unit tests over the pure policy modules and the token contract.
 - Headless smoke suites: baseline, desktop, activities, activities-two,
   edge-workspace, design, chrome, preferences, services, displays, recovery,
-  xwayland and lock.
+  xwayland, layer-shell and lock.
 - `tsc -p desktop` is clean.
 
 ### Known limits

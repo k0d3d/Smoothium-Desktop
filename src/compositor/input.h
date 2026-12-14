@@ -13,6 +13,7 @@
 #include "compositor/server.h"
 
 struct wlr_surface;
+struct layer_surface;
 
 void input_init(struct server *server);
 /* Stop hearing of new devices, before the backend goes. */
@@ -91,6 +92,8 @@ bool input_send_keys(struct server *server, struct window *window, const char *k
 void input_inject_text(struct server *server, const char *utf8, size_t length);
 void input_forget_window(struct server *server, struct window *window);
 void input_forget_page(struct server *server, struct web_page *page);
+/* A layer surface is going: pointer focus or a button grab on it ends. */
+void input_forget_layer(struct server *server, struct layer_surface *layer);
 void input_node_dead(struct server *server, struct node *node);
 /* A client asked to move or resize WINDOW, presented by NODE. */
 void input_client_move_request(struct server *server, struct window *window, struct node *node,

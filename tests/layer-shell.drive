@@ -1,0 +1,8 @@
+extent 1024 768
+spawn slurp > "$SMOOTHIUM_TEST_SCRATCH/slurp.out" 2> "$SMOOTHIUM_TEST_SCRATCH/slurp.err"
+sleep 900
+move 100 100
+down left
+glide 400 300 400
+up left
+sleep 700

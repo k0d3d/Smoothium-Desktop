@@ -13,7 +13,8 @@ motion stays smooth whatever the director is doing. It grew from the Stage idea
 of [Ataxia](../ataxia/docs/STAGE-WORLD.md), built directly in C on wlroots 0.20
 with nothing between the Wayland objects and the scene. Everything a node shows
 beyond its content, from fills and shadows to whole-screen effects, is a shader
-the world defines.
+the world defines. It implements `zwlr_layer_shell_v1` for screenshot selectors
+and panels, and serves the ScreenCast and GlobalShortcuts desktop portals.
 
 ```tsx
 import { Background, Window, useWindows } from "smoothium";

@@ -32,6 +32,7 @@ struct input;
 struct shares;
 struct captures;
 struct client_textures;
+struct layers;
 struct remote;
 struct clipboard;
 struct json_writer;
@@ -353,6 +354,7 @@ struct server {
     struct web *web;
     struct input *input;
     struct shares *share;
+    struct layers *layers;
     struct remote *remote;
     struct clipboard *clipboard;
     /* Screenshots on their way to the director (capture.c). */
@@ -466,6 +468,8 @@ void outputs_finish(struct server *server);
 struct output *output_by_name(struct server *server, const char *name);
 struct output *output_first(struct server *server);
 struct output *output_at(struct server *server, double layout_x, double layout_y);
+/* The compositor's OUTPUT for WLR_OUTPUT, if it is one of its outputs. */
+struct output *output_for_wlr(struct server *server, struct wlr_output *wlr_output);
 void output_request_frame(struct output *output);
 /* Seconds of one refresh of OUTPUT. */
 double output_refresh_seconds(struct output *output);

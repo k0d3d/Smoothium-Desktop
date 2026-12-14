@@ -21,6 +21,7 @@
 
 #include "stage/content.h"
 #include "compositor/input.h"
+#include "compositor/layer.h"
 #include "ui/instances.h"
 #include "render/render.h"
 #include "render/renderthread.h"
@@ -1621,6 +1622,53 @@ static void emit_init(struct emit *e, struct output *output, struct item_set *se
     vec_clear(e->surfaces);
 }
 
+struct layer_emit {
+    struct emit *emit;
+    uint64_t tag;
+    int index;
+};
+
+static void emit_layer_surface(struct wlr_surface *surface, int x, int y,
+                               struct layer_surface *layer, void *data) {
+    struct layer_emit *context = data;
+    struct emit *e = context->emit;
+    if (e->server->seat_state.locked) return;
+    if (!surface->mapped && !(surface->current.buffer_width > 0)) return;
+    struct wlr_texture *texture = wlr_surface_get_texture(surface);
+    if (!texture) return;
+    int width = surface->current.width, height = surface->current.height;
+    if (width <= 0 || height <= 0) return;
+    struct mat3 local = mat3_multiply(e->screen, mat3_translation(x, y));
+    struct item *item = emit_item(
+        e, (int64_t)(uintptr_t)layer, 0, context->index++,
+        mat3_box_bounds(local, (struct box){0, 0, width, height}, 1), ITEM_SURFACE);
+    if (!item) return;
+    item->node = NULL;
+    item->surface.transform = local;
+    item->surface.box = (struct box){0, 0, width, height};
+    item->surface.mask = item->surface.box;
+    item->surface.opacity = 1;
+    struct surface_draw draw = {
+        .surface = surface,
+        .texture = texture,
+        .width = width,
+        .height = height,
+        .transform = surface->current.transform,
+    };
+    wlr_surface_get_buffer_source_box(surface, &draw.source);
+    surface_uv(&draw, item->surface.uv);
+    item->signature = signature_of(e, &item->surface, sizeof item->surface);
+    uint64_t serial = layers_serial(layer);
+    item->signature = hash_bytes(item->signature, &serial, sizeof serial);
+    item->surface_ptr = surface;
+}
+
+static void emit_layers(struct output *output, struct emit *e, bool above, uint64_t tag) {
+    struct layer_emit context = {e, tag, 0};
+    e->tag = tag;
+    layers_visit(output, above, emit_layer_surface, &context);
+}
+
 static void build(struct output *output, struct emit *e) {
     struct server *server = output->server;
     struct display *display = output->display;
@@ -1630,6 +1678,10 @@ static void build(struct output *output, struct emit *e) {
     idmap_clear(&display->next_raster_scales);
     display->pointer_shaders = false;
     display->refine = false;
+    /* Layers behind the scene's windows, then the whole scene, then the layers above it. */
+    struct emit below;
+    emit_init(&below, output, display->scene, 3);
+    emit_layers(output, &below, false, 3);
     emit_init(e, output, display->scene, 0);
     struct mat3 camera = camera_transform(output), camera_inverse;
     if (!mat3_invert(camera, &camera_inverse)) camera_inverse = MAT3_IDENTITY;
@@ -1645,6 +1697,9 @@ static void build(struct output *output, struct emit *e) {
         e->space = e->space_inverse = &MAT4_IDENTITY;
         emit_children(e, &server->fallback.root, &identity, &MAT3_IDENTITY, 1);
     }
+    struct emit above;
+    emit_init(&above, output, display->scene, 4);
+    emit_layers(output, &above, true, 4);
     /* Hits are recorded bottom first; picking wants the topmost first. */
     size_t count = display->hits.length;
     struct hit *hits = display->hits.data;

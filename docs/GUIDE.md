@@ -832,6 +832,25 @@ Its text is rasterized only when it changes, and its sources are event-driven
 players; see [`lib/system`](../examples/lib/system)), so an idle bar costs
 one director wakeup and one small repaint a minute.
 
+## Layer surfaces
+
+The compositor implements `zwlr_layer_shell_v1` version 4. A layer surface is
+placed on the output it asks for, or on the output under the pointer when it
+asks for none, and arranged from its anchors, margins and requested size. It is
+drawn with the scene's display list: background and bottom below the scene's
+windows, top and overlay above them. Top and overlay surfaces take pointer input
+before the windows, and exclusive or on-demand keyboard interactivity gives them
+the keyboard; an on-demand surface gives it back when a click lands outside.
+While the session is locked, layer surfaces are neither drawn nor given input.
+
+This is what lets screenshot tools such as Enquadre, slurp and Flameshot put a
+fullscreen selector on the right output above the panel. `tests/layer-shell-smoke.sh`
+runs slurp against a headless session and checks the selection it returns.
+
+Not arranged yet: exclusive zones (a top or bottom panel does not reserve work
+area, and the shell's panel stays where it is) and popups (a menu's surface is
+not positioned). Touch input also goes to windows, not layer surfaces.
+
 ## Screen sharing and global shortcuts
 
 The compositor serves the desktop portal's ScreenCast and GlobalShortcuts

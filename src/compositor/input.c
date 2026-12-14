@@ -51,6 +51,7 @@
 #include "stage/display.h"
 #include "stage/link.h"
 #include "stage/stage.h"
+#include "compositor/layer.h"
 #include "remote/screencast.h"
 #include "web/web.h"
 
@@ -235,6 +236,9 @@ struct input {
     struct wlr_pointer_constraint_v1 *constraint;
     struct wl_listener constraint_destroy;
     struct web_page *keyboard_page;
+    /* A layer surface under the pointer, and one holding a pointer button. */
+    struct layer_surface *layer_pointer, *layer_grab;
+    int layer_buttons;
     /* What the seat holds while the session is locked; see hold_seat. */
     struct wlr_seat_pointer_grab lock_pointer;
     struct wlr_seat_keyboard_grab lock_keyboard;
@@ -802,28 +806,103 @@ static void manipulation_lost(struct server *server, bool stop) {
 
 static void input_update_cursor(struct server *server);
 
+static struct layer_surface *layer_at_pointer(struct server *server, struct wlr_surface **leaf,
+                                              double *sx, double *sy) {
+    double x, y;
+    struct output *output = input_pointer_output(server, &x, &y);
+    return output ? layers_at(output, x, y, leaf, sx, sy) : NULL;
+}
+
+static void layer_pointer_enter(struct server *server, struct layer_surface *layer,
+                                struct wlr_surface *leaf, double sx, double sy) {
+    struct input *in = input_of(server);
+    if (in->layer_pointer != layer || server->seat->pointer_state.focused_surface != leaf) {
+        /* set_hovered clears a window's focus; do it before entering the layer. */
+        set_entered(server, NULL);
+        set_hovered(server, NULL);
+        in->layer_pointer = layer;
+        wlr_seat_pointer_notify_enter(server->seat, leaf, sx, sy);
+    } else {
+        wlr_seat_pointer_notify_motion(server->seat, time_msec(), sx, sy);
+    }
+}
+
+/* A layer holding a pointer button keeps the motion wherever the pointer goes. */
+static void layer_pointer_grab_motion(struct server *server) {
+    struct input *in = input_of(server);
+    double x, y, sx = 0, sy = 0;
+    if (!in->layer_grab || !input_pointer_output(server, &x, &y)) return;
+    struct wlr_surface *leaf = layers_surface_at(in->layer_grab, x, y, &sx, &sy);
+    if (!leaf) return;
+    if (server->seat->pointer_state.focused_surface != leaf)
+        wlr_seat_pointer_notify_enter(server->seat, leaf, sx, sy);
+    wlr_seat_pointer_notify_motion(server->seat, time_msec(), sx, sy);
+}
+
+static void layer_pointer_leave(struct server *server) {
+    struct input *in = input_of(server);
+    if (!in->layer_pointer && !in->layer_grab) return;
+    in->layer_pointer = NULL;
+    wlr_seat_pointer_notify_clear_focus(server->seat);
+}
+
+/* A press on a layer, if one accepts it; clears an on-demand focus when none does. */
+static bool layer_press(struct server *server, uint32_t code) {
+    struct input *in = input_of(server);
+    if (server->seat_state.locked) return false;
+    struct wlr_surface *leaf = NULL;
+    double sx = 0, sy = 0;
+    struct layer_surface *layer = layer_at_pointer(server, &leaf, &sx, &sy);
+    if (!layer) {
+        layers_clicked_outside(server);
+        return false;
+    }
+    if (!in->layer_pointer || server->seat->pointer_state.focused_surface != leaf)
+        layer_pointer_enter(server, layer, leaf, sx, sy);
+    if (layers_keyboard_on_demand(layer) || layers_keyboard_exclusive(layer))
+        layers_focus_keyboard(server, layer);
+    wlr_seat_pointer_notify_button(server->seat, time_msec(), code,
+                                   WL_POINTER_BUTTON_STATE_PRESSED);
+    in->layer_grab = layer;
+    in->layer_buttons = 1;
+    return true;
+}
+
 static void pointer_moved(struct server *server) {
     struct input *in = input_of(server);
+    bool locked = server->seat_state.locked;
     if (in->manipulation && in->manipulation->node && in->manipulation->node->state != NODE_LIVE)
         manipulation_lost(server, false);
     if (in->manipulation) {
         manipulation_update(server);
     } else if (in->capture) {
         emit_capture(server, EVENT_POINTERMOVE, -1);
-    } else if (client_grab(in) && !drag_active(server)) {
-        deliver_motion(server, current_grab(server, client_grab(in)), true);
+    } else if (!locked && in->layer_grab) {
+        layer_pointer_grab_motion(server);
     } else {
-        struct hit *hit = pick_edges(server, node_input_target, &in->border_edges);
-        set_entered(server, hit ? hit->node : NULL);
-        /* On a resize border the window's node is entered, its client not. */
-        if (in->border_edges) {
-            set_hovered(server, NULL);
-        } else if (hit && (hit->window || hit->page)) {
-            set_hovered(server, hit);
-            deliver_motion(server, hit, false);
+        struct wlr_surface *leaf = NULL;
+        double sx = 0, sy = 0;
+        struct layer_surface *layer = locked ? NULL : layer_at_pointer(server, &leaf, &sx, &sy);
+        if (layer) {
+            layer_pointer_enter(server, layer, leaf, sx, sy);
         } else {
-            set_hovered(server, NULL);
-            if (hit && !in->warping) emit_pointer(server, hit->node, EVENT_POINTERMOVE, -1, hit);
+            if (in->layer_pointer) layer_pointer_leave(server);
+            if (client_grab(in) && !drag_active(server)) {
+                deliver_motion(server, current_grab(server, client_grab(in)), true);
+            } else {
+                struct hit *hit = pick_edges(server, node_input_target, &in->border_edges);
+                set_entered(server, hit ? hit->node : NULL);
+                /* On a resize border the window's node is entered, its client not. */
+                if (in->border_edges) {
+                    set_hovered(server, NULL);
+                } else if (hit && (hit->window || hit->page)) {
+                    set_hovered(server, hit);
+                    deliver_motion(server, hit, false);
+                } else {
+                    set_hovered(server, NULL);
+                    if (hit && !in->warping) emit_pointer(server, hit->node, EVENT_POINTERMOVE, -1, hit);
+                }
+            }
         }
     }
     input_update_cursor(server);
@@ -834,6 +913,10 @@ void input_repick(struct server *server, struct output *output) {
     struct input *in = input_of(server);
     double x, y;
     if (input_pointer_output(server, &x, &y) != output) return;
+    if (in->layer_pointer || in->layer_grab) {
+        pointer_moved(server);
+        return;
+    }
     if (in->capture || in->manipulation || in->button_count) return;
     struct hit *hit = pick_edges(server, node_input_target, &in->border_edges);
     bool client = hit && (hit->window || hit->page) && !in->border_edges;
@@ -1122,7 +1205,11 @@ static void press_scene(struct server *server, uint32_t code) {
 
 static void press(struct server *server, uint32_t code) {
     struct input *in = input_of(server);
-    if (in->manipulation) {
+    if (in->layer_grab) {
+        wlr_seat_pointer_notify_button(server->seat, time_msec(), code,
+                                       WL_POINTER_BUTTON_STATE_PRESSED);
+        in->layer_buttons++;
+    } else if (in->manipulation) {
         add_button(in, code, BUTTON_MANIPULATION);
     } else if (in->capture) {
         add_button(in, code, BUTTON_CAPTURE);
@@ -1138,7 +1225,7 @@ static void press(struct server *server, uint32_t code) {
             deliver_button(server, &copy, code, true, true);
             clear_hit(&copy);
         }
-    } else {
+    } else if (!layer_press(server, code)) {
         double now = now_seconds();
         double px = server->cursor->x, py = server->cursor->y;
         if (in->last_press_button == code && now - in->last_press_time <= MULTI_CLICK_TIME &&
@@ -1159,6 +1246,12 @@ static void press(struct server *server, uint32_t code) {
 
 static void release(struct server *server, uint32_t code) {
     struct input *in = input_of(server);
+    if (in->layer_buttons) {
+        wlr_seat_pointer_notify_button(server->seat, time_msec(), code,
+                                       WL_POINTER_BUTTON_STATE_RELEASED);
+        if (--in->layer_buttons == 0) in->layer_grab = NULL;
+        return;
+    }
     struct button target = {0};
     bool found = false;
     for (int i = 0; i < in->button_count; i++) {
@@ -1630,6 +1723,9 @@ void input_set_locked(struct server *server, bool locked) {
         in->client_gesture = 0;
         in->grab_surface = NULL;
         state->locked = true;
+        in->layer_pointer = NULL;
+        in->layer_grab = NULL;
+        in->layer_buttons = 0;
         set_hovered(server, NULL);
         hold_seat(server);
     } else {
@@ -2142,6 +2238,13 @@ static void handle_key(struct wl_listener *listener, void *data) {
         *key = (struct pressed_key){.keycode = event->keycode, .held_back = true};
         return;
     }
+    /* A layer asking for exclusive keyboard input hears every key first. */
+    if (!server->seat_state.locked && layers_keyboard_surface(server)) {
+        wlr_seat_set_keyboard(server->seat, keyboard->wlr_keyboard);
+        wlr_seat_keyboard_notify_key(server->seat, event->time_msec, event->keycode,
+                                     event->state);
+        return;
+    }
     if (pressed) {
         notify_watcher(server, "key", names.name, -1);
         hide_for_key(server);
@@ -2166,6 +2269,11 @@ static void handle_modifiers(struct wl_listener *listener, void *data) {
     struct server *server = keyboard->server;
     uint32_t modifiers = wlr_keyboard_get_modifiers(keyboard->wlr_keyboard);
     set_modifiers(server, stage_modifiers(modifiers));
+    if (!server->seat_state.locked && layers_keyboard_surface(server)) {
+        wlr_seat_set_keyboard(server->seat, keyboard->wlr_keyboard);
+        wlr_seat_keyboard_notify_modifiers(server->seat, &keyboard->wlr_keyboard->modifiers);
+        return;
+    }
     if (server->seat_state.focused_page && !server->seat_state.keyboard_grabbed &&
         !server->seat_state.locked)
         web_page_modifiers(server->seat_state.focused_page, modifiers);
@@ -2210,6 +2318,7 @@ static bool is_terminal_app_id(const char *app_id) {
 static const char *focused_input_kind(struct server *server) {
     struct seat_state *state = &server->seat_state;
     if (state->keyboard_grabbed) return "text";
+    if (layers_keyboard_surface(server)) return "none";
     if (state->focused_page || state->locked) return "none";
     struct window *window = state->focused;
     if (window && window_presentable(window) && is_terminal_app_id(window->app_id)) {
@@ -2224,7 +2333,8 @@ void keyboard_sync_focus(struct server *server) {
     struct seat_state *state = &server->seat_state;
     remote_input_kind(server, focused_input_kind(server));
     bool held = state->keyboard_grabbed || state->locked;
-    struct web_page *page = held ? NULL : state->focused_page;
+    struct wlr_surface *layer = held ? NULL : layers_keyboard_surface(server);
+    struct web_page *page = held || layer ? NULL : state->focused_page;
     if (page != in->keyboard_page) {
         if (in->keyboard_page) web_page_focus(in->keyboard_page, false);
         in->keyboard_page = page;
@@ -2232,7 +2342,8 @@ void keyboard_sync_focus(struct server *server) {
     }
     struct window *window = state->focused;
     struct wlr_surface *surface =
-        !page && !held && window && window_presentable(window) ? window->surface : NULL;
+        layer ? layer
+              : (!page && !held && window && window_presentable(window) ? window->surface : NULL);
     if (surface == server->seat->keyboard_state.focused_surface) return;
     if (!surface) {
         wlr_seat_keyboard_notify_clear_focus(server->seat);
@@ -2847,6 +2958,12 @@ static double window_scroll_factor(const struct node *node,
 
 static void dispatch_axis(struct server *server, struct wlr_pointer_axis_event *event) {
     struct input *in = input_of(server);
+    if (in->layer_grab || in->layer_pointer) {
+        wlr_seat_pointer_notify_axis(server->seat, event->time_msec, event->orientation,
+                                     event->delta, event->delta_discrete, event->source,
+                                     event->relative_direction);
+        return;
+    }
     if (event->delta) notify_watcher(server, "wheel", NULL, -1);
     struct node *binding = find_binding(server, KIND_WHEEL_BINDING, NULL, NULL);
     struct event message;
@@ -4050,6 +4167,27 @@ static void show_shape(struct server *server, int shape) {
  * the pointer moves. */
 static void input_update_cursor(struct server *server) {
     struct input *in = input_of(server);
+    if (in->layer_pointer || in->layer_grab) {
+        if (in->client_cursor_set && in->client_cursor &&
+            wlr_surface_has_buffer(in->client_cursor)) {
+            if (in->shown_surface != in->client_cursor)
+                wlr_cursor_set_surface(server->cursor, in->client_cursor, in->hotspot_x,
+                                       in->hotspot_y);
+            in->shown_surface = in->client_cursor;
+            in->shown_name = NULL;
+            in->shown_hidden = false;
+        } else if (in->client_cursor_set && in->client_cursor_shape) {
+            if (in->shown_name != in->client_cursor_shape || in->shown_surface || in->shown_hidden)
+                wlr_cursor_set_xcursor(server->cursor, server->xcursor_manager,
+                                       in->client_cursor_shape);
+            in->shown_name = in->client_cursor_shape;
+            in->shown_surface = NULL;
+            in->shown_hidden = false;
+        } else {
+            show_shape(server, CURSOR_DEFAULT);
+        }
+        return;
+    }
     struct hit *client = client_grab(in);
     if (!client && in->has_hovered) client = &in->hovered;
     if (in->key_hidden && !in->button_count && !in->manipulation && !in->capture &&
@@ -4420,6 +4558,18 @@ void input_forget_output(struct server *server, struct output *output) {
     if (in->gesture_manipulation && in->gesture_manipulation->output == output) {
         manipulation_free(in->gesture_manipulation);
         in->gesture_manipulation = NULL;
+    }
+}
+
+void input_forget_layer(struct server *server, struct layer_surface *layer) {
+    struct input *in = input_of(server);
+    if (in->layer_pointer == layer) {
+        in->layer_pointer = NULL;
+        wlr_seat_pointer_notify_clear_focus(server->seat);
+    }
+    if (in->layer_grab == layer) {
+        in->layer_grab = NULL;
+        in->layer_buttons = 0;
     }
 }
 
