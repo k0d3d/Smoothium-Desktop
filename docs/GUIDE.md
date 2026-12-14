@@ -832,18 +832,27 @@ Its text is rasterized only when it changes, and its sources are event-driven
 players; see [`lib/system`](../examples/lib/system)), so an idle bar costs
 one director wakeup and one small repaint a minute.
 
-## Screen sharing
+## Screen sharing and global shortcuts
 
-The compositor serves the desktop portal's ScreenCast backend itself, as
-`org.freedesktop.impl.portal.desktop.proscenium` on the session bus
-(`--no-screen-sharing` turns it off; headless sessions have none). On a seat it
-owns, it runs
+The compositor serves the desktop portal's ScreenCast and GlobalShortcuts
+backends itself, as `org.freedesktop.impl.portal.desktop.proscenium` on the
+session bus (`--no-screen-sharing` turns both off; headless sessions have none).
+On a seat it owns, it runs
 [`scripts/setup-desktop-session`](../scripts/setup-desktop-session), which
 installs [`data/proscenium.portal`](../data/proscenium.portal) and
 [`proscenium-portals.conf`](../data/proscenium-portals.conf) for the portal
-frontend and restarts the frontend, so ScreenCast requests reach the
-compositor; [`data/README.md`](../data/README.md) explains the files for other
-setups.
+frontend and restarts the frontend, so ScreenCast and GlobalShortcuts requests
+reach the compositor; [`data/README.md`](../data/README.md) explains the files
+for other setups.
+
+GlobalShortcuts lets an application ask for a trigger such as
+`CTRL+SHIFT+F9`; the compositor matches it in the seat's input path, before the
+focused client sees the key, and emits `Activated` through the portal, then
+`Deactivated` when the key goes up. Triggers are matched at the base layer of
+the keyboard layout, so a chord names the key as printed. A trigger that types
+text without Ctrl, Alt or Super, a Num Lock trigger, and a trigger already bound
+by another session are refused. Bindings end when their session or application
+does, and none run while the session is locked.
 
 What to share is the director's decision. Pending and running shares arrive
 through `useShares()`; the director answers each request with
@@ -1220,7 +1229,10 @@ decoding and the media worker. Two more are built on request
 plays the portal frontend against the ScreenCast backend, checks the frames
 PipeWire delivers when a PipeWire daemon is reachable, refuses requests and
 asserts that stopped shares leave no threads or file descriptors behind and an
-idle backend does not wake; [`test-web`](../tests/test-web.c)
+idle backend does not wake. It also binds a global shortcut, matches a
+simulated key press, checks `Activated` and `Deactivated`, and refuses typing,
+Num Lock, modifier, unknown and conflicting triggers.
+[`test-web`](../tests/test-web.c)
 renders a page through the Chromium helper and checks its pixels, messages,
 props and input, and that the helper pauses while no page is visible.
 

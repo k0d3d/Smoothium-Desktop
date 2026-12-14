@@ -15,6 +15,7 @@
 
 struct display_targets;
 struct motion;
+struct screencast;
 
 static inline struct box box_of(struct wlr_box b) {
     return (struct box){b.x, b.y, b.width, b.height};
@@ -90,6 +91,8 @@ bool shader_report_error(struct server *server, struct node *node, const struct 
 /* share.c */
 void share_init(struct server *server);
 void share_finish(struct server *server);
+/* The portal bridge share.c owns, or NULL when screen sharing is off. */
+struct screencast *share_cast(struct server *server);
 void shares_describe(struct server *server, struct json_writer *writer);
 bool share_accept(struct server *server, uint32_t id, const struct capture_source *source,
                   struct protocol_error *error);

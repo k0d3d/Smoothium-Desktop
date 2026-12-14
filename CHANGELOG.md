@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Added
+
+- The desktop portal bridge now serves `GlobalShortcuts` beside `ScreenCast`.
+  Applications can bind triggers such as `CTRL+SHIFT+F9` through
+  `org.freedesktop.portal.GlobalShortcuts`; the compositor matches them in the
+  seat's input path and emits `Activated` and `Deactivated`. Text-typing
+  triggers without Ctrl, Alt or Super, Num Lock triggers, conflicting triggers
+  and triggers bound while the session is locked are refused, and bindings end
+  with their session or application. `data/proscenium.portal` and
+  `proscenium-portals.conf` route the interface, and
+  `scripts/setup-desktop-session` adds the routing to an existing config.
+
 ### Fixed
 
 - Reconnecting a monitor no longer leaves the outputs auto-placed at the end of
@@ -29,6 +41,11 @@
 
 ### Tests
 
+- `tests/test-screencast.c` binds a global shortcut, matches a simulated key
+  press, checks `Activated` and `Deactivated`, and checks that typing keys,
+  Num Lock triggers, unknown keys and a trigger held by another session are
+  refused, that `ListShortcuts` returns the binding and that closing the
+  session removes it.
 - `tests/pam-helper-smoke.sh` checks usage, missing-service, wrong-password and
   permitting-stack paths without touching a real account.
 - `tests/logind-smoke.sh` drives the sleep/lock bridge against a stand-in

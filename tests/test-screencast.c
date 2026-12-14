@@ -23,6 +23,7 @@
 #define BACKEND SCREENCAST_BUS_NAME
 #define PORTAL_PATH "/org/freedesktop/portal/desktop"
 #define SCREEN_CAST "org.freedesktop.impl.portal.ScreenCast"
+#define GLOBAL_SHORTCUTS "org.freedesktop.impl.portal.GlobalShortcuts"
 #define SESSION "org.freedesktop.impl.portal.Session"
 #define REQUEST "org.freedesktop.impl.portal.Request"
 #define APP "org.proscenium.Test"
@@ -202,6 +203,13 @@ static int call_portal(GDBusConnection *bus, const char *method, GVariant *argum
     return response_code(reply, NULL);
 }
 
+static int call_shortcuts(const char *method, GVariant *arguments, struct reply *reply) {
+    call_async(frontend, PORTAL_PATH, GLOBAL_SHORTCUTS, method, arguments, reply);
+    wait_flag(&reply->done, 5000);
+    if (reply->error) fprintf(stderr, "shortcuts %s: %s\n", method, reply->error->message);
+    return response_code(reply, NULL);
+}
+
 static void make_path(char *path, size_t size, const char *kind) {
     snprintf(path, size, "/org/freedesktop/portal/desktop/%s/%s/t%u", kind, client_part, ++tokens);
 }
@@ -220,6 +228,119 @@ static int create_session(char *session, size_t size) {
                     g_variant_new("(oos@a{sv})", request, session, APP, empty_options()), &reply);
     reply_finish(&reply);
     return code;
+}
+
+/* Global shortcut sessions and their signals. */
+
+struct shortcut_signal {
+    char name[24];
+    char session[256];
+    char id[256];
+    uint64_t timestamp;
+};
+
+static struct shortcut_signal shortcut_signals[32];
+static size_t shortcut_signal_count;
+
+static void shortcut_signalled(GDBusConnection *bus, const char *sender, const char *path,
+                               const char *interface, const char *signal, GVariant *parameters,
+                               void *data) {
+    if (shortcut_signal_count >= ARRAY_LENGTH(shortcut_signals)) {
+        return;
+    }
+    struct shortcut_signal *event = &shortcut_signals[shortcut_signal_count++];
+    const char *session, *id;
+    GVariant *options;
+    g_variant_get(parameters, "(&o&st@a{sv})", &session, &id, &event->timestamp, &options);
+    g_strlcpy(event->name, signal, sizeof event->name);
+    g_strlcpy(event->session, session, sizeof event->session);
+    g_strlcpy(event->id, id, sizeof event->id);
+    g_variant_unref(options);
+}
+
+static size_t count_shortcut_signals(const char *name) {
+    size_t count = 0;
+    for (size_t i = 0; i < shortcut_signal_count; i++) {
+        if (!strcmp(shortcut_signals[i].name, name)) {
+            count++;
+        }
+    }
+    return count;
+}
+
+static const struct shortcut_signal *wait_shortcut_signal(const char *name, unsigned ms) {
+    double deadline = now_seconds() + ms / 1000.0;
+    for (;;) {
+        for (size_t i = 0; i < shortcut_signal_count; i++) {
+            if (!strcmp(shortcut_signals[i].name, name)) {
+                return &shortcut_signals[i];
+            }
+        }
+        if (now_seconds() >= deadline) {
+            return NULL;
+        }
+        spin(10);
+    }
+}
+
+static int create_shortcut_session(char *session, size_t size, const char *app) {
+    char request[128];
+    make_path(request, sizeof(request), "request");
+    make_path(session, size, "session");
+    struct reply reply;
+    int code = call_shortcuts(
+        "CreateSession", g_variant_new("(oos@a{sv})", request, session, app, empty_options()),
+        &reply);
+    reply_finish(&reply);
+    return code;
+}
+
+static int bind_shortcut(const char *session, const char *id, const char *trigger,
+                         struct reply *reply) {
+    GVariantBuilder properties;
+    g_variant_builder_init(&properties, G_VARIANT_TYPE_VARDICT);
+    g_variant_builder_add(&properties, "{sv}", "description",
+                          g_variant_new_string("Capture the screen"));
+    if (trigger) {
+        g_variant_builder_add(&properties, "{sv}", "preferred_trigger",
+                              g_variant_new_string(trigger));
+    }
+    GVariantBuilder list;
+    g_variant_builder_init(&list, G_VARIANT_TYPE("a(sa{sv})"));
+    g_variant_builder_add(&list, "(sa{sv})", id, &properties);
+    return call_shortcuts(
+        "BindShortcuts",
+        g_variant_new("(o@a(sa{sv})s@a{sv})", session, g_variant_builder_end(&list), "",
+                      empty_options()),
+        reply);
+}
+
+/* Whether REPLY, a BindShortcuts or ListShortcuts answer, holds ID with TRIGGER. */
+static bool shortcut_bound(struct reply *reply, const char *id, const char *trigger) {
+    GVariant *results;
+    if (response_code(reply, &results) != 0) {
+        g_variant_unref(results);
+        return false;
+    }
+    GVariant *list = NULL;
+    bool found = false;
+    if (g_variant_lookup(results, "shortcuts", "@a(sa{sv})", &list)) {
+        GVariantIter iter;
+        const char *name;
+        GVariant *properties;
+        g_variant_iter_init(&iter, list);
+        while (g_variant_iter_loop(&iter, "(&s@a{sv})", &name, &properties)) {
+            if (strcmp(name, id)) {
+                continue;
+            }
+            const char *label = "";
+            g_variant_lookup(properties, "trigger_description", "&s", &label);
+            found = !trigger || !strcmp(label, trigger);
+        }
+        g_variant_unref(list);
+    }
+    g_variant_unref(results);
+    return found;
 }
 
 static int select_sources(const char *session, uint32_t types, uint32_t cursor_mode) {
@@ -708,6 +829,103 @@ static void test_bad_selection(void) {
           "an unsupported source type is refused (response %d)", code);
 }
 
+static void test_shortcuts(void) {
+    guint subscription = g_dbus_connection_signal_subscribe(
+        frontend, NULL, GLOBAL_SHORTCUTS, NULL, PORTAL_PATH, NULL, G_DBUS_SIGNAL_FLAGS_NONE,
+        shortcut_signalled, NULL, NULL);
+    shortcut_signal_count = 0;
+
+    char session[128], refused[128];
+    CHECK(create_shortcut_session(session, sizeof session, APP) == 0 &&
+              exported(session, SESSION),
+          "a global shortcut session is created and exported");
+    CHECK(create_shortcut_session(refused, sizeof refused, "") == 2,
+          "a global shortcut session without an app id is refused");
+
+    struct reply reply;
+    int code = bind_shortcut(session, "capture", "CTRL+SHIFT+F9", &reply);
+    CHECK(code == 0 && shortcut_bound(&reply, "capture", "Ctrl+Shift+F9"),
+          "BindShortcuts binds the preferred trigger");
+    reply_finish(&reply);
+
+    struct reply list;
+    code = call_shortcuts("ListShortcuts",
+                          g_variant_new("(o@a{sv})", session, empty_options()), &list);
+    CHECK(code == 0 && shortcut_bound(&list, "capture", "Ctrl+Shift+F9"),
+          "ListShortcuts returns the bound trigger");
+    reply_finish(&list);
+
+    shortcut_signal_count = 0;
+    const char *names[] = {"F9"};
+    struct screencast_shortcut shortcut = {0};
+    bool matched = screencast_shortcut_press(
+        bridge, SCREENCAST_MOD_CONTROL | SCREENCAST_MOD_SHIFT, names, 1, &shortcut);
+    const struct shortcut_signal *activated = wait_shortcut_signal("Activated", 2000);
+    CHECK(matched && !strcmp(shortcut.session, session) && !strcmp(shortcut.id, "capture"),
+          "a key press matches the portal's bound trigger");
+    CHECK(activated && activated->timestamp && !strcmp(activated->session, session) &&
+              !strcmp(activated->id, "capture"),
+          "the portal hears Activated with the session and shortcut id");
+    screencast_shortcut_release(bridge, &shortcut);
+    CHECK(wait_shortcut_signal("Deactivated", 2000) != NULL,
+          "the portal hears Deactivated when the key goes up");
+
+    shortcut_signal_count = 0;
+    memset(&shortcut, 0, sizeof shortcut);
+    CHECK(!screencast_shortcut_press(bridge, SCREENCAST_MOD_CONTROL, names, 1, &shortcut),
+          "a different set of modifiers does not match");
+    spin(100);
+    CHECK(count_shortcut_signals("Activated") == 0, "no activation is emitted for it");
+
+    code = bind_shortcut(session, "typing", "a", &reply);
+    CHECK(code == 0 && !shortcut_bound(&reply, "typing", NULL),
+          "a bare key that types text is refused");
+    reply_finish(&reply);
+    code = bind_shortcut(session, "num", "NUM+1", &reply);
+    CHECK(code == 0 && !shortcut_bound(&reply, "num", NULL),
+          "a Num Lock trigger is refused");
+    reply_finish(&reply);
+    code = bind_shortcut(session, "modifier", "SHIFT", &reply);
+    CHECK(code == 0 && !shortcut_bound(&reply, "modifier", NULL),
+          "a trigger that is only a modifier is refused");
+    reply_finish(&reply);
+    code = bind_shortcut(session, "modifier-key", "CTRL+Shift_L", &reply);
+    CHECK(code == 0 && !shortcut_bound(&reply, "modifier-key", NULL),
+          "a modifier key as the shortcut's key is refused");
+    reply_finish(&reply);
+    code = bind_shortcut(session, "unknown", "CTRL+NoSuchKey", &reply);
+    CHECK(code == 0 && !shortcut_bound(&reply, "unknown", NULL),
+          "an unknown key is refused");
+    reply_finish(&reply);
+    code = bind_shortcut(session, "empty", NULL, &reply);
+    CHECK(code == 0 && !shortcut_bound(&reply, "empty", NULL),
+          "a shortcut with no preferred trigger is left unbound");
+    reply_finish(&reply);
+
+    /* The same trigger in another session is refused while the first holds it. */
+    code = bind_shortcut(session, "capture", "CTRL+SHIFT+F9", &reply);
+    reply_finish(&reply);
+    char other[128];
+    CHECK(create_shortcut_session(other, sizeof other, APP) == 0,
+          "a second shortcut session is created");
+    code = bind_shortcut(other, "capture", "CTRL+SHIFT+F9", &reply);
+    CHECK(code == 0 && !shortcut_bound(&reply, "capture", NULL),
+          "a trigger already bound by another session is refused");
+    reply_finish(&reply);
+    close_object(other, SESSION);
+
+    close_object(session, SESSION);
+    spin(50);
+    CHECK(was_closed(session), "closing a shortcut session tells the frontend");
+    shortcut_signal_count = 0;
+    memset(&shortcut, 0, sizeof shortcut);
+    CHECK(!screencast_shortcut_press(bridge, SCREENCAST_MOD_CONTROL | SCREENCAST_MOD_SHIFT, names,
+                                     1, &shortcut),
+          "closing the session removes its trigger");
+
+    g_dbus_connection_signal_unsubscribe(frontend, subscription);
+}
+
 static void test_quota(void) {
     char sessions[33][128];
     int created = 0;
@@ -784,6 +1002,7 @@ int main(void) {
     test_refusals();
     test_request_close();
     test_bad_selection();
+    test_shortcuts();
     test_quota();
     test_client_vanishes();
 

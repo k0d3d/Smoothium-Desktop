@@ -18,11 +18,13 @@
 #include <sys/eventfd.h>
 #include <unistd.h>
 #include <wlr/util/log.h>
+#include <xkbcommon/xkbcommon.h>
 
 #define PORTAL_PATH "/org/freedesktop/portal/desktop"
 #define SESSION_PREFIX "/org/freedesktop/portal/desktop/session/"
 #define FRONTEND "org.freedesktop.portal.Desktop"
 #define SCREEN_CAST "org.freedesktop.impl.portal.ScreenCast"
+#define GLOBAL_SHORTCUTS "org.freedesktop.impl.portal.GlobalShortcuts"
 #define SESSION "org.freedesktop.impl.portal.Session"
 #define REQUEST "org.freedesktop.impl.portal.Request"
 
@@ -37,7 +39,15 @@ enum { RESPONSE_SUCCESS, RESPONSE_CANCELLED, RESPONSE_OTHER };
 #define MAX_PREPARED_PER_CLIENT 32
 #define MAX_STREAMS 8
 
-enum command_type { COMMAND_ACCEPT, COMMAND_CLOSE, COMMAND_FRAME, COMMAND_REPEAT, COMMAND_QUIT };
+enum command_type {
+    COMMAND_ACCEPT,
+    COMMAND_CLOSE,
+    COMMAND_FRAME,
+    COMMAND_REPEAT,
+    COMMAND_ACTIVATE,
+    COMMAND_DEACTIVATE,
+    COMMAND_QUIT
+};
 
 struct command {
     enum command_type type;
@@ -47,6 +57,8 @@ struct command {
     uint32_t width, height;
     /* COMMAND_FRAME: width * height * 4 bytes, tightly packed, from malloc. */
     uint8_t *pixels;
+    /* COMMAND_ACTIVATE and COMMAND_DEACTIVATE: the bound shortcut's session path and id. */
+    char *session, *shortcut;
 };
 
 struct session {
@@ -70,6 +82,22 @@ struct session {
     uint8_t *pixels;
 };
 
+/* One shortcut bound through the portal; the compositor's input code matches it. */
+struct shortcut {
+    struct shortcut *next;
+    char *id, *description, *trigger, *key;
+    uint32_t modifiers;
+};
+
+struct shortcut_session {
+    struct screencast *screencast;
+    struct shortcut_session *next;
+    gint references;
+    char *path, *sender, *app;
+    guint registration;
+    struct shortcut *shortcuts;
+};
+
 struct screencast {
     GThread *thread;
     GMainContext *context;
@@ -84,12 +112,14 @@ struct screencast {
     /* The bridge thread's own. */
     GDBusConnection *bus;
     GDBusNodeInfo *info;
-    guint registration, watch;
+    guint registration, shortcuts_registration, watch;
     GSource *commands_source, *pipewire_source;
     struct pw_loop *pw_loop;
     struct pw_context *pw_context;
     struct pw_core *core;
     struct session *sessions;
+    /* Global shortcut sessions; their shortcuts are guarded by `lock` too. */
+    struct shortcut_session *shortcut_sessions;
     uint32_t next_id;
 };
 
@@ -122,6 +152,32 @@ static const char introspection[] =
     "<signal name='Closed'/>"
     "</interface>"
     "<interface name='" REQUEST "'><method name='Close'/></interface>"
+    "<interface name='" GLOBAL_SHORTCUTS "'>"
+    "<property name='version' type='u' access='read'/>"
+    "<method name='CreateSession'>"
+    "<arg type='o' direction='in'/><arg type='o' direction='in'/>"
+    "<arg type='s' direction='in'/><arg type='a{sv}' direction='in'/>"
+    "<arg type='u' direction='out'/><arg type='a{sv}' direction='out'/>"
+    "</method>"
+    "<method name='BindShortcuts'>"
+    "<arg type='o' direction='in'/><arg type='a(sa{sv})' direction='in'/>"
+    "<arg type='s' direction='in'/><arg type='a{sv}' direction='in'/>"
+    "<arg type='u' direction='out'/><arg type='a{sv}' direction='out'/>"
+    "</method>"
+    "<method name='ListShortcuts'>"
+    "<arg type='o' direction='in'/><arg type='a{sv}' direction='in'/>"
+    "<arg type='u' direction='out'/><arg type='a{sv}' direction='out'/>"
+    "</method>"
+    "<signal name='Activated'>"
+    "<arg type='o'/><arg type='s'/><arg type='t'/><arg type='a{sv}'/>"
+    "</signal>"
+    "<signal name='Deactivated'>"
+    "<arg type='o'/><arg type='s'/><arg type='t'/><arg type='a{sv}'/>"
+    "</signal>"
+    "<signal name='ShortcutsChanged'>"
+    "<arg type='o'/><arg type='a(sa{sv})'/>"
+    "</signal>"
+    "</interface>"
     "</node>";
 
 static void respond(GDBusMethodInvocation *invocation, uint32_t code) {
@@ -166,6 +222,8 @@ static void post_event(struct session *session, enum screencast_event_type type)
 static void free_command(void *data) {
     struct command *command = data;
     free(command->pixels);
+    free(command->session);
+    free(command->shortcut);
     free(command);
 }
 
@@ -250,6 +308,74 @@ static void watch_names(struct screencast *screencast, bool watch) {
     }
 }
 
+static struct shortcut_session *shortcut_session_ref(struct shortcut_session *session) {
+    g_atomic_int_inc(&session->references);
+    return session;
+}
+
+static void free_shortcuts(struct shortcut *shortcut) {
+    while (shortcut) {
+        struct shortcut *next = shortcut->next;
+        free(shortcut->id);
+        free(shortcut->description);
+        free(shortcut->trigger);
+        free(shortcut->key);
+        free(shortcut);
+        shortcut = next;
+    }
+}
+
+static void shortcut_session_unref(void *data) {
+    struct shortcut_session *session = data;
+    if (!g_atomic_int_dec_and_test(&session->references)) {
+        return;
+    }
+    /* The input thread may be matching the bindings this session still lists. */
+    g_mutex_lock(&session->screencast->lock);
+    free_shortcuts(session->shortcuts);
+    session->shortcuts = NULL;
+    g_mutex_unlock(&session->screencast->lock);
+    free(session->path);
+    free(session->sender);
+    free(session->app);
+    free(session);
+}
+
+static struct shortcut_session *find_shortcut_session(struct screencast *screencast,
+                                                       const char *path) {
+    for (struct shortcut_session *session = screencast->shortcut_sessions; session;
+         session = session->next) {
+        if (!strcmp(session->path, path)) {
+            return session;
+        }
+    }
+    return NULL;
+}
+
+static void close_shortcut_session(struct shortcut_session *session) {
+    struct screencast *screencast = session->screencast;
+    if (session->registration) {
+        guint registration = session->registration;
+        session->registration = 0;
+        g_dbus_connection_emit_signal(screencast->bus, session->sender, session->path, SESSION,
+                                      "Closed", NULL, NULL);
+        g_dbus_connection_unregister_object(screencast->bus, registration);
+    }
+    g_mutex_lock(&screencast->lock);
+    for (struct shortcut_session **link = &screencast->shortcut_sessions; *link;
+         link = &(*link)->next) {
+        if (*link == session) {
+            *link = session->next;
+            break;
+        }
+    }
+    g_mutex_unlock(&screencast->lock);
+    shortcut_session_unref(session);
+    if (!screencast->sessions && !screencast->shortcut_sessions) {
+        watch_names(screencast, false);
+    }
+}
+
 static struct session *find_session(struct screencast *screencast, uint32_t id) {
     for (struct session *session = screencast->sessions; session; session = session->next) {
         if (session->id == id) {
@@ -300,7 +426,7 @@ static void close_session(struct session *session) {
             break;
         }
     }
-    if (!screencast->sessions) {
+    if (!screencast->sessions && !screencast->shortcut_sessions) {
         watch_names(screencast, false);
     }
     for (struct session *other = screencast->sessions; other; other = other->next) {
@@ -532,6 +658,336 @@ static const GDBusInterfaceVTable portal_vtable = {
     .get_property = get_property,
 };
 
+/* Global shortcuts: the portal's bindings, matched by the compositor's input code. */
+
+static GDBusInterfaceInfo *interface_info(struct screencast *screencast, const char *name) {
+    for (int i = 0; screencast->info->interfaces[i]; i++) {
+        if (!strcmp(screencast->info->interfaces[i]->name, name)) {
+            return screencast->info->interfaces[i];
+        }
+    }
+    return NULL;
+}
+
+static bool modifier_keysym(xkb_keysym_t symbol) {
+    switch (symbol) {
+    case XKB_KEY_Shift_L:
+    case XKB_KEY_Shift_R:
+    case XKB_KEY_Control_L:
+    case XKB_KEY_Control_R:
+    case XKB_KEY_Alt_L:
+    case XKB_KEY_Alt_R:
+    case XKB_KEY_Super_L:
+    case XKB_KEY_Super_R:
+    case XKB_KEY_Meta_L:
+    case XKB_KEY_Meta_R:
+    case XKB_KEY_Hyper_L:
+    case XKB_KEY_Hyper_R:
+    case XKB_KEY_Caps_Lock:
+    case XKB_KEY_Num_Lock:
+    case XKB_KEY_ISO_Level3_Shift:
+    case XKB_KEY_ISO_Level5_Shift: return true;
+    default: return false;
+    }
+}
+
+/*
+ * Parse a trigger from the shortcuts specification: modifiers joined by `+`
+ * with the base-layer keysym, e.g. "CTRL+SHIFT+t" or "LOGO+Print". NUM is
+ * refused because the seat does not model Num Lock. A key that types text
+ * needs a modifier that cannot be typed with, so an application cannot take
+ * ordinary typing away from the session.
+ */
+static bool parse_trigger(const char *trigger, char **key, uint32_t *modifiers, char **label) {
+    if (!trigger || !*trigger) {
+        return false;
+    }
+    char **parts = g_strsplit(trigger, "+", -1);
+    guint count = g_strv_length(parts);
+    uint32_t mods = 0;
+    GString *text = g_string_new(NULL);
+    bool ok = count > 0;
+    for (guint i = 0; ok && i + 1 < count; i++) {
+        const char *part = parts[i];
+        while (g_ascii_isspace(*part)) {
+            part++;
+        }
+        gsize length = strlen(part);
+        while (length && g_ascii_isspace(part[length - 1])) {
+            length--;
+        }
+        char name[16];
+        if (!length || length >= sizeof name) {
+            ok = false;
+            break;
+        }
+        memcpy(name, part, length);
+        name[length] = 0;
+        uint32_t bit;
+        const char *shown;
+        if (!g_ascii_strcasecmp(name, "CTRL") || !g_ascii_strcasecmp(name, "CONTROL")) {
+            bit = SCREENCAST_MOD_CONTROL;
+            shown = "Ctrl";
+        } else if (!g_ascii_strcasecmp(name, "ALT")) {
+            bit = SCREENCAST_MOD_ALT;
+            shown = "Alt";
+        } else if (!g_ascii_strcasecmp(name, "SHIFT")) {
+            bit = SCREENCAST_MOD_SHIFT;
+            shown = "Shift";
+        } else if (!g_ascii_strcasecmp(name, "LOGO") || !g_ascii_strcasecmp(name, "SUPER") ||
+                   !g_ascii_strcasecmp(name, "META")) {
+            bit = SCREENCAST_MOD_LOGO;
+            shown = "Super";
+        } else {
+            ok = false;
+            break;
+        }
+        if (mods & bit) {
+            ok = false;
+            break;
+        }
+        mods |= bit;
+        if (text->len) {
+            g_string_append_c(text, '+');
+        }
+        g_string_append(text, shown);
+    }
+    const char *keysym = parts[count ? count - 1 : 0];
+    while (g_ascii_isspace(*keysym)) {
+        keysym++;
+    }
+    char name[64];
+    g_strlcpy(name, keysym, sizeof name);
+    for (char *p = name + strlen(name); p > name && g_ascii_isspace(p[-1]); p--) {
+        p[-1] = 0;
+    }
+    xkb_keysym_t symbol = xkb_keysym_from_name(name, XKB_KEYSYM_NO_FLAGS);
+    if (symbol == XKB_KEY_NoSymbol) {
+        symbol = xkb_keysym_from_name(name, XKB_KEYSYM_CASE_INSENSITIVE);
+    }
+    if (!*name || symbol == XKB_KEY_NoSymbol) {
+        ok = false;
+    }
+    if (ok && modifier_keysym(symbol)) {
+        ok = false;
+    }
+    /* Typing keys need Ctrl, Alt or Super: shift alone still types. */
+    if (ok && !(mods & (SCREENCAST_MOD_CONTROL | SCREENCAST_MOD_ALT | SCREENCAST_MOD_LOGO)) &&
+        xkb_keysym_to_utf32(symbol)) {
+        ok = false;
+    }
+    if (ok) {
+        char canonical[64];
+        xkb_keysym_get_name(symbol, canonical, sizeof canonical);
+        *key = g_strdup(canonical);
+        *modifiers = mods;
+        if (text->len) {
+            g_string_append_c(text, '+');
+        }
+        g_string_append(text, name);
+        *label = g_string_free(text, FALSE);
+    } else {
+        g_string_free(text, TRUE);
+    }
+    g_strfreev(parts);
+    return ok;
+}
+
+static struct shortcut *conflicting_shortcut(struct screencast *screencast,
+                                             const struct shortcut_session *owner, const char *key,
+                                             uint32_t modifiers) {
+    for (struct shortcut_session *session = screencast->shortcut_sessions; session;
+         session = session->next) {
+        if (session == owner) {
+            continue;
+        }
+        for (struct shortcut *shortcut = session->shortcuts; shortcut; shortcut = shortcut->next) {
+            if (shortcut->modifiers == modifiers && !g_ascii_strcasecmp(shortcut->key, key)) {
+                return shortcut;
+            }
+        }
+    }
+    return NULL;
+}
+
+/* The reply to BindShortcuts and ListShortcuts: the session's bound shortcuts. */
+static GVariant *shortcuts_results(struct shortcut_session *session) {
+    GVariantBuilder list, results;
+    g_variant_builder_init(&list, G_VARIANT_TYPE("a(sa{sv})"));
+    for (struct shortcut *shortcut = session->shortcuts; shortcut; shortcut = shortcut->next) {
+        GVariantBuilder properties;
+        g_variant_builder_init(&properties, G_VARIANT_TYPE_VARDICT);
+        g_variant_builder_add(&properties, "{sv}", "description",
+                              g_variant_new_string(shortcut->description));
+        g_variant_builder_add(&properties, "{sv}", "trigger_description",
+                              g_variant_new_string(shortcut->trigger));
+        g_variant_builder_add(&list, "(sa{sv})", shortcut->id, &properties);
+    }
+    g_variant_builder_init(&results, G_VARIANT_TYPE_VARDICT);
+    g_variant_builder_add(&results, "{sv}", "shortcuts", g_variant_builder_end(&list));
+    return g_variant_new("(ua{sv})", RESPONSE_SUCCESS, &results);
+}
+
+static void shortcut_close_method(GDBusConnection *bus, const char *sender, const char *path,
+                                  const char *interface, const char *method, GVariant *parameters,
+                                  GDBusMethodInvocation *invocation, void *data) {
+    struct shortcut_session *session = data;
+    if (strcmp(sender, session->sender)) {
+        g_dbus_method_invocation_return_error_literal(
+            invocation, G_DBUS_ERROR, G_DBUS_ERROR_ACCESS_DENIED, "Session owner required");
+        return;
+    }
+    close_shortcut_session(session);
+    g_dbus_method_invocation_return_value(invocation, NULL);
+}
+
+static const GDBusInterfaceVTable shortcut_session_vtable = {
+    .method_call = shortcut_close_method,
+    .get_property = get_property,
+};
+
+static void create_shortcut_session(struct screencast *screencast,
+                                    GDBusMethodInvocation *invocation, const char *sender,
+                                    const char *path, const char *app) {
+    char *client = session_client(path);
+    if (!client || !app || !*app || find_shortcut_session(screencast, path)) {
+        free(client);
+        respond(invocation, RESPONSE_OTHER);
+        return;
+    }
+    free(client);
+    struct shortcut_session *session = xcalloc(1, sizeof(*session));
+    session->references = 1;
+    session->screencast = screencast;
+    session->path = xstrdup(path);
+    session->sender = xstrdup(sender);
+    session->app = xstrdup(app);
+    session->registration = g_dbus_connection_register_object(
+        screencast->bus, path, interface_info(screencast, SESSION), &shortcut_session_vtable,
+        shortcut_session_ref(session), shortcut_session_unref, NULL);
+    if (!session->registration) {
+        shortcut_session_unref(session);
+        respond(invocation, RESPONSE_OTHER);
+        return;
+    }
+    g_mutex_lock(&screencast->lock);
+    session->next = screencast->shortcut_sessions;
+    screencast->shortcut_sessions = session;
+    g_mutex_unlock(&screencast->lock);
+    watch_names(screencast, true);
+    respond(invocation, RESPONSE_SUCCESS);
+}
+
+static void bind_shortcuts(struct screencast *screencast, struct shortcut_session *session,
+                           GVariant *shortcuts, GDBusMethodInvocation *invocation) {
+    g_mutex_lock(&screencast->lock);
+    free_shortcuts(session->shortcuts);
+    session->shortcuts = NULL;
+    GVariantIter iter;
+    g_variant_iter_init(&iter, shortcuts);
+    const char *id;
+    GVariant *properties;
+    while (g_variant_iter_loop(&iter, "(&s@a{sv})", &id, &properties)) {
+        const char *description = "";
+        const char *trigger = NULL;
+        g_variant_lookup(properties, "description", "&s", &description);
+        if (!id || !*id ||
+            !g_variant_lookup(properties, "preferred_trigger", "&s", &trigger) || !trigger) {
+            continue;
+        }
+        char *key, *label;
+        uint32_t modifiers;
+        if (!parse_trigger(trigger, &key, &modifiers, &label)) {
+            continue;
+        }
+        if (conflicting_shortcut(screencast, session, key, modifiers)) {
+            free(key);
+            free(label);
+            continue;
+        }
+        struct shortcut *shortcut = xcalloc(1, sizeof(*shortcut));
+        shortcut->id = xstrdup(id);
+        shortcut->description = xstrdup(description);
+        shortcut->trigger = label;
+        shortcut->key = key;
+        shortcut->modifiers = modifiers;
+        shortcut->next = session->shortcuts;
+        session->shortcuts = shortcut;
+    }
+    GVariant *reply = shortcuts_results(session);
+    g_mutex_unlock(&screencast->lock);
+    g_dbus_method_invocation_return_value(invocation, reply);
+}
+
+static void global_shortcuts_method(GDBusConnection *bus, const char *sender, const char *path,
+                                    const char *interface, const char *name, GVariant *parameters,
+                                    GDBusMethodInvocation *invocation, void *data) {
+    struct screencast *screencast = data;
+    if (!from_frontend(screencast, sender)) {
+        g_dbus_method_invocation_return_error_literal(
+            invocation, G_DBUS_ERROR, G_DBUS_ERROR_ACCESS_DENIED, "Desktop portal required");
+        return;
+    }
+    if (!strcmp(name, "CreateSession")) {
+        const char *request, *handle, *app;
+        GVariant *options;
+        g_variant_get(parameters, "(&o&o&s@a{sv})", &request, &handle, &app, &options);
+        create_shortcut_session(screencast, invocation, sender, handle, app);
+        g_variant_unref(options);
+        return;
+    }
+    const char *handle;
+    if (!strcmp(name, "BindShortcuts")) {
+        const char *parent;
+        GVariant *shortcuts, *options;
+        g_variant_get(parameters, "(&o@a(sa{sv})&s@a{sv})", &handle, &shortcuts, &parent, &options);
+        struct shortcut_session *session = find_shortcut_session(screencast, handle);
+        if (!session || strcmp(session->sender, sender)) {
+            respond(invocation, RESPONSE_OTHER);
+        } else {
+            bind_shortcuts(screencast, session, shortcuts, invocation);
+        }
+        g_variant_unref(shortcuts);
+        g_variant_unref(options);
+        return;
+    }
+    if (!strcmp(name, "ListShortcuts")) {
+        GVariant *options;
+        g_variant_get(parameters, "(&o@a{sv})", &handle, &options);
+        struct shortcut_session *session = find_shortcut_session(screencast, handle);
+        if (!session || strcmp(session->sender, sender)) {
+            respond(invocation, RESPONSE_OTHER);
+        } else {
+            g_mutex_lock(&screencast->lock);
+            GVariant *reply = shortcuts_results(session);
+            g_mutex_unlock(&screencast->lock);
+            g_dbus_method_invocation_return_value(invocation, reply);
+        }
+        g_variant_unref(options);
+        return;
+    }
+    respond(invocation, RESPONSE_OTHER);
+}
+
+static const GDBusInterfaceVTable global_shortcuts_vtable = {
+    .method_call = global_shortcuts_method,
+    .get_property = get_property,
+};
+
+/* Emit the activation signal the frontend forwards to the application. */
+static void emit_shortcut(struct screencast *screencast, const char *session, const char *id,
+                          bool activated) {
+    GVariantBuilder options;
+    g_variant_builder_init(&options, G_VARIANT_TYPE_VARDICT);
+    g_dbus_connection_emit_signal(
+        screencast->bus, NULL, PORTAL_PATH, GLOBAL_SHORTCUTS,
+        activated ? "Activated" : "Deactivated",
+        g_variant_new("(ost@a{sv})", session, id,
+                      (uint64_t)(g_get_monotonic_time() / 1000),
+                      g_variant_builder_end(&options)),
+        NULL);
+}
+
 static void stream_state_changed(void *data, enum pw_stream_state old, enum pw_stream_state state,
                                  const char *error) {
     struct session *session = data;
@@ -682,6 +1138,12 @@ static void keep_spare(struct screencast *screencast, struct command *command) {
 }
 
 static void run_command(struct screencast *screencast, struct command *command) {
+    if (command->type == COMMAND_ACTIVATE || command->type == COMMAND_DEACTIVATE) {
+        emit_shortcut(screencast, command->session, command->shortcut,
+                      command->type == COMMAND_ACTIVATE);
+        free_command(command);
+        return;
+    }
     struct session *session = find_session(screencast, command->id);
     if (!session || session->closed) {
         free_command(command);
@@ -690,6 +1152,8 @@ static void run_command(struct screencast *screencast, struct command *command) 
     switch (command->type) {
     case COMMAND_ACCEPT: accept_session(session, command); break;
     case COMMAND_CLOSE: close_session(session); break;
+    case COMMAND_ACTIVATE:
+    case COMMAND_DEACTIVATE: break; /* handled before the session lookup */
     case COMMAND_FRAME:
         if (session->pixels && command->width == session->width &&
             command->height == session->height) {
@@ -749,6 +1213,13 @@ static void name_owner_changed(GDBusConnection *bus, const char *sender, const c
             close_session(session);
         }
     }
+    for (struct shortcut_session *session = screencast->shortcut_sessions, *next; session;
+         session = next) {
+        next = session->next;
+        if (!strcmp(session->sender, name)) {
+            close_shortcut_session(session);
+        }
+    }
 }
 
 /*
@@ -778,6 +1249,14 @@ static bool serve(struct screencast *screencast) {
         NULL, &error);
     if (!screencast->registration) {
         wlr_log(WLR_ERROR, "Screen sharing could not export the portal: %s", error->message);
+        g_error_free(error);
+        return false;
+    }
+    screencast->shortcuts_registration = g_dbus_connection_register_object(
+        screencast->bus, PORTAL_PATH, interface_info(screencast, GLOBAL_SHORTCUTS),
+        &global_shortcuts_vtable, screencast, NULL, &error);
+    if (!screencast->shortcuts_registration) {
+        wlr_log(WLR_ERROR, "Global shortcuts could not export the portal: %s", error->message);
         g_error_free(error);
         return false;
     }
@@ -817,8 +1296,14 @@ static gpointer run(gpointer data) {
     while (screencast->sessions) {
         close_session(screencast->sessions);
     }
+    while (screencast->shortcut_sessions) {
+        close_shortcut_session(screencast->shortcut_sessions);
+    }
     pipewire_disconnect(screencast);
     if (screencast->bus) {
+        if (screencast->shortcuts_registration) {
+            g_dbus_connection_unregister_object(screencast->bus, screencast->shortcuts_registration);
+        }
         if (screencast->registration) {
             g_dbus_connection_unregister_object(screencast->bus, screencast->registration);
         }
@@ -995,4 +1480,55 @@ void screencast_repeat_frame(struct screencast *screencast, uint32_t id) {
     command->type = COMMAND_REPEAT;
     command->id = id;
     enqueue(screencast, command);
+}
+
+static void queue_shortcut(struct screencast *screencast, enum command_type type,
+                           const char *session, const char *shortcut) {
+    struct command *command = xcalloc(1, sizeof(*command));
+    command->type = type;
+    command->session = xstrdup(session);
+    command->shortcut = xstrdup(shortcut);
+    enqueue(screencast, command);
+}
+
+bool screencast_shortcut_press(struct screencast *screencast, uint32_t modifiers,
+                               const char *const *keysyms, int count,
+                               struct screencast_shortcut *out) {
+    if (!screencast || !out || count <= 0) {
+        return false;
+    }
+    bool found = false;
+    g_mutex_lock(&screencast->lock);
+    for (struct shortcut_session *session = screencast->shortcut_sessions; session && !found;
+         session = session->next) {
+        for (struct shortcut *shortcut = session->shortcuts; shortcut; shortcut = shortcut->next) {
+            if (shortcut->modifiers != modifiers) {
+                continue;
+            }
+            for (int i = 0; i < count; i++) {
+                if (keysyms[i] && !g_ascii_strcasecmp(keysyms[i], shortcut->key)) {
+                    g_strlcpy(out->session, session->path, sizeof out->session);
+                    g_strlcpy(out->id, shortcut->id, sizeof out->id);
+                    found = true;
+                    break;
+                }
+            }
+            if (found) {
+                break;
+            }
+        }
+    }
+    g_mutex_unlock(&screencast->lock);
+    if (found) {
+        queue_shortcut(screencast, COMMAND_ACTIVATE, out->session, out->id);
+    }
+    return found;
+}
+
+void screencast_shortcut_release(struct screencast *screencast,
+                                 const struct screencast_shortcut *shortcut) {
+    if (!screencast || !shortcut) {
+        return;
+    }
+    queue_shortcut(screencast, COMMAND_DEACTIVATE, shortcut->session, shortcut->id);
 }

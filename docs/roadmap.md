@@ -74,6 +74,13 @@ set changes in `desktop/desktop.tsx`. It is unit-tested but not yet accepted.
 - [ ] **XWayland on the physical seat.** Start an X11 client, check focus,
   scaling, drag and drop, clipboard, screen capture and output hotplug. The
   headless `tests/xwayland-smoke.sh` covers startup and a client window only.
+- [ ] **Global shortcuts.** Bind a trigger through
+  `org.freedesktop.portal.GlobalShortcuts` and check it fires from a focused
+  client, repeats once, emits `Deactivated`, does not fire while the session is
+  locked, and disappears when the application exits. `tests/test-screencast.c`
+  covers the backend against a stand-in frontend; the real portal frontend and
+  a client that adopts the portal are the gap. Enquadre still needs to bind its
+  capture shortcut through the portal on Wayland.
 
 ### P2 — necessary, after P1
 
@@ -337,7 +344,7 @@ Adapt existing Omarchy services where practical. Start testing display handling,
 - NetworkManager, Bluetooth, audio, media controls, brightness, battery and power profiles.
 - Notifications, clipboard, idle inhibition, screen locking, suspend and resume.
 - PAM authentication, polkit, keyring, autostart and D-Bus activation environment.
-- Screenshots, recording, screen sharing and XDG portal routing. Verify the existing Proscenium ScreenCast backend and GTK fallback before adding backends.
+- Screenshots, recording, screen sharing and XDG portal routing. Verify the existing Proscenium ScreenCast backend and GTK fallback before adding backends. GlobalShortcuts now serves applications that bind triggers through the portal; verify it with a real client on the seat.
 - Validate input methods, accessibility, XWayland and monitor layout requirements on hardware.
 - Test an independent GDM session with the new world and retain the GNOME fallback.
 

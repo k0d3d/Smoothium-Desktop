@@ -357,3 +357,8 @@ void share_finish(struct server *server) {
     free(shares);
     server->share = NULL;
 }
+
+struct screencast *share_cast(struct server *server) {
+    struct shares *shares = server->share;
+    return shares ? shares->cast : NULL;
+}

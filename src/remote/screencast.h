@@ -1,14 +1,17 @@
 /*
- * Screen sharing transport: the desktop portal's ScreenCast backend on the
- * session bus and one PipeWire stream per running share, served by a thread of
- * its own. What to share and its pixels are the owner's business (`share.c`);
- * this module never touches GL or the scene. The owner thread never blocks on
- * it: requests arrive as events behind an eventfd, answers and frames leave as
- * queued commands. With no share running nothing wakes, and PipeWire is only
+ * Screen sharing transport and the desktop portal's global shortcut backend,
+ * served by a thread of its own on the session bus. Screen sharing keeps one
+ * PipeWire stream per running share; what to share and its pixels are the
+ * owner's business (`share.c`). Shortcut triggers are matched by the owner's
+ * input code and arrive here as queued activations. This module never touches
+ * GL or the scene. The owner thread never blocks on it: requests arrive as
+ * events behind an eventfd, answers, frames and activations leave as queued
+ * commands. With no share running nothing wakes, and PipeWire is only
  * connected while a stream exists.
  *
  * Install `data/proscenium.portal` and `data/proscenium-portals.conf` so the
- * portal frontend routes ScreenCast here (see `data/README.md`).
+ * portal frontend routes ScreenCast and GlobalShortcuts here (see
+ * `data/README.md`).
  */
 #pragma once
 
@@ -20,6 +23,18 @@
 /* Largest stream; larger sources should be scaled down to fit. */
 #define SCREENCAST_MAX_WIDTH 3840
 #define SCREENCAST_MAX_HEIGHT 2160
+
+/* Trigger modifiers, numbered as the compositor's `enum modifier` numbers them. */
+#define SCREENCAST_MOD_SHIFT (1u << 0)
+#define SCREENCAST_MOD_CONTROL (1u << 1)
+#define SCREENCAST_MOD_ALT (1u << 2)
+#define SCREENCAST_MOD_LOGO (1u << 3)
+
+/* A bound global shortcut, as the input code knows it while a key is held. */
+struct screencast_shortcut {
+    char session[256];
+    char id[256];
+};
 
 /* Portal source types, also the bits of a request's `sources`. */
 enum screencast_source {
@@ -91,3 +106,19 @@ void screencast_push_frame(struct screencast *screencast, uint32_t id, uint8_t *
                            uint32_t width, uint32_t height);
 /* Send share ID's last frame again, which keeps a still stream alive without a copy. */
 void screencast_repeat_frame(struct screencast *screencast, uint32_t id);
+
+/*
+ * Match a key press to the portal's bound shortcuts and emit Activated. KEYSYMS
+ * are the key's names at the base layer, in the order input tried them, and
+ * MODIFIERS is the same bit set as `enum modifier`. Fills *OUT with the session
+ * and shortcut id when it matches, and the caller must pass it to
+ * screencast_shortcut_release when the key goes up. False when no shortcut
+ * matches. Never blocks for long: the shortcut table is behind a short lock.
+ */
+bool screencast_shortcut_press(struct screencast *screencast, uint32_t modifiers,
+                               const char *const *keysyms, int count,
+                               struct screencast_shortcut *out);
+
+/* Emit Deactivated for a shortcut that screencast_shortcut_press activated. */
+void screencast_shortcut_release(struct screencast *screencast,
+                                 const struct screencast_shortcut *shortcut);

@@ -230,7 +230,7 @@ test_screencast = executable(
   'test-screencast',
   'tests/test-screencast.c', 'src/remote/screencast.c', 'src/core/util.c',
   include_directories: test_include,
-  dependencies: [wlroots, glib, gio, gio_unix, pipewire, threads],
+  dependencies: [wlroots, glib, gio, gio_unix, pipewire, threads, xkbcommon],
   build_by_default: false,
 )
 dbus_run_session = find_program('dbus-run-session', required: false)

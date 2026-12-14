@@ -51,7 +51,14 @@
 #include "stage/display.h"
 #include "stage/link.h"
 #include "stage/stage.h"
+#include "remote/screencast.h"
 #include "web/web.h"
+
+/* A portal trigger's modifier bits are the seat's. */
+_Static_assert(MOD_SHIFT == SCREENCAST_MOD_SHIFT, "portal modifier mismatch");
+_Static_assert(MOD_CONTROL == SCREENCAST_MOD_CONTROL, "portal modifier mismatch");
+_Static_assert(MOD_ALT == SCREENCAST_MOD_ALT, "portal modifier mismatch");
+_Static_assert(MOD_LOGO == SCREENCAST_MOD_LOGO, "portal modifier mismatch");
 
 /* Keys repeat as GNOME's keyboard does, unless the world says otherwise: after half a
  * second, 33 a second. */
@@ -136,6 +143,8 @@ struct pressed_key {
     bool grabbed;
     /* Pressed while locked, or switching terminals: no one hears of it, its release neither. */
     bool held_back;
+    /* A portal shortcut activation this press began; freed on release. */
+    struct screencast_shortcut *portal;
 };
 
 /* A key as the director hears of it: its keysym's name and the text it types. */
@@ -1224,14 +1233,12 @@ void input_install_shortcuts(struct server *server) {
     }
 }
 
-/* The shortcut a key press matches; later declarations win, so duplicates never tie. SYMS
+/* The shortcut a key press matches; later declarations win, so duplicates never tie. NAMES
  * are the key's keysyms with the modifiers held and without them, so Shift+Tab matches
  * "Shift+Tab" as well as "ISO_Left_Tab". LOCKED, only those that run while locked match. */
-static struct shortcut *match_shortcut(struct input *in, uint32_t keycode, const xkb_keysym_t *syms,
-                                       int count, uint32_t modifiers, bool locked) {
-    char names[16][64];
-    count = MIN(count, 16);
-    for (int s = 0; s < count; s++) xkb_keysym_get_name(syms[s], names[s], sizeof names[s]);
+static struct shortcut *match_shortcut(struct input *in, uint32_t keycode,
+                                       const char *const *names, int count, uint32_t modifiers,
+                                       bool locked) {
     for (size_t i = in->shortcuts.length; i-- > 0;) {
         struct shortcut *shortcut = vec_at(&in->shortcuts, i);
         if (shortcut->modifiers != modifiers || (locked && !shortcut->while_locked)) continue;
@@ -1307,8 +1314,9 @@ static bool lock_heard(struct server *server) {
 }
 
 /* True when a shortcut, or the director holding the keyboard, took the key, or the lock
- * held it back. A key keeps going where its press went until it is released. */
-static bool take_key(struct server *server, uint32_t keycode, const xkb_keysym_t *syms, int count,
+ * held it back. A key keeps going where its press went until it is released. MATCH are the
+ * key's keysym names, for shortcuts; NAMES is the key itself, for the director. */
+static bool take_key(struct server *server, uint32_t keycode, const char *const *match, int count,
                      const struct key_names *names, bool pressed) {
     struct input *in = input_of(server);
     struct pressed_key *held = NULL;
@@ -1323,9 +1331,15 @@ static bool take_key(struct server *server, uint32_t keycode, const xkb_keysym_t
     if (!pressed) {
         if (!held) return false;
         struct node *node = held->shortcut;
+        struct screencast_shortcut *portal = held->portal;
         bool grabbed = held->grabbed, held_back = held->held_back;
         vec_remove(&in->pressed, held_index);
         if (in->repeat_keycode == keycode) stop_repeat(in);
+        if (portal) {
+            screencast_shortcut_release(share_cast(server), portal);
+            free(portal);
+            return true;
+        }
         if (grabbed) {
             if (link_connected(server)) send_key(server, keycode, names, false, false);
             return true;
@@ -1342,17 +1356,31 @@ static bool take_key(struct server *server, uint32_t keycode, const xkb_keysym_t
             if (link_connected(server)) send_key(server, keycode, names, true, true);
             return true;
         }
-        if (held->held_back) return true;
+        if (held->held_back || held->portal) return true;
         if (!held->shortcut) return false;
         if (held->repeat) emit_simple(server, held->shortcut, EVENT_PRESS);
         return true;
     }
     bool connected = link_connected(server), locked = server->seat_state.locked;
     struct shortcut *shortcut =
-        connected ? match_shortcut(in, keycode, syms, count, server->seat_state.modifiers, locked)
+        connected ? match_shortcut(in, keycode, match, count, server->seat_state.modifiers, locked)
                   : NULL;
+    struct screencast_shortcut *portal = NULL;
+    if (!shortcut && !locked) {
+        struct screencast *cast = share_cast(server);
+        struct screencast_shortcut found;
+        if (cast && screencast_shortcut_press(cast, server->seat_state.modifiers, match, count,
+                                              &found)) {
+            portal = xmalloc(sizeof *portal);
+            *portal = found;
+        }
+    }
     struct pressed_key *key = vec_push(&in->pressed);
     *key = (struct pressed_key){.keycode = keycode};
+    if (portal) {
+        key->portal = portal;
+        return true;
+    }
     if (!shortcut) {
         if (!connected || !server->seat_state.keyboard_grabbed || !lock_heard(server)) {
             /* Locked, what neither a shortcut nor the lock's own grab takes goes nowhere. */
@@ -2094,6 +2122,16 @@ static void handle_key(struct wl_listener *listener, void *data) {
                                                                 layout, 0, &base);
         for (int i = 0; i < base_count && match_count < 16; i++) match[match_count++] = base[i];
     }
+    char shortcut_name_bufs[16][64];
+    const char *shortcut_names[16];
+    int shortcut_name_count = 0;
+    if (pressed) {
+        for (int i = 0; i < match_count; i++) {
+            xkb_keysym_get_name(match[i], shortcut_name_bufs[i], sizeof shortcut_name_bufs[i]);
+            shortcut_names[i] = shortcut_name_bufs[i];
+        }
+        shortcut_name_count = match_count;
+    }
     if (trace_motion())
         wlr_log(WLR_INFO, "trace: key %s %s at=%.4f (event %u ms)", names.name,
                 pressed ? "pressed" : "released", now_seconds(), event->time_msec);
@@ -2108,7 +2146,8 @@ static void handle_key(struct wl_listener *listener, void *data) {
         notify_watcher(server, "key", names.name, -1);
         hide_for_key(server);
     }
-    if (take_key(server, event->keycode, match, match_count, &names, pressed)) return;
+    if (take_key(server, event->keycode, shortcut_names, shortcut_name_count, &names, pressed))
+        return;
     /* While the director holds the keyboard, keys pressed before reach no one; nor do they
      * while the session is locked. */
     if (server->seat_state.keyboard_grabbed || server->seat_state.locked) return;

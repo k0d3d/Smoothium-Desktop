@@ -13,6 +13,12 @@ data=$(cd "$(dirname "$0")/../data" && pwd)
 config="${XDG_CONFIG_HOME:-$HOME/.config}/xdg-desktop-portal"
 mkdir -p "$config"
 [ -e "$config/proscenium-portals.conf" ] || cp "$data/proscenium-portals.conf" "$config/"
+# Earlier installs route only ScreenCast; add the shortcut backend to their copy.
+if ! grep -q '^org\.freedesktop\.impl\.portal\.GlobalShortcuts=' \
+    "$config/proscenium-portals.conf"; then
+    sed -i '/^\[preferred\]/a org.freedesktop.impl.portal.GlobalShortcuts=proscenium' \
+        "$config/proscenium-portals.conf"
+fi
 # The frontend reads backends from one directory: the system's plus ours.
 portals="${XDG_DATA_HOME:-$HOME/.local/share}/proscenium/portals"
 mkdir -p "$portals"
