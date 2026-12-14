@@ -371,7 +371,7 @@ The owner asked for a real design language other agents can implement, then a fe
 - Glass Quick Settings, calendar, notifications, clipboard, Displays, Share picker, dock previews and Switchboard surfaces with radius 20 / padding 12 / inner 8; iconography on every Quick Settings row and media transport; accent rationed to active rims, focus, the workspace thumb and the running dot.
 - Inter for UI and JetBrains Mono for telemetry, with Cantarell/FiraCode fallbacks; window controls use symbolic close/restore; the bar shows the installed app name, not the raw app id.
 - Design board at `desktop/design.tsx` (`sh tests/design-smoke.sh`), headless capture via `DESKTOP_SHOT`, and screenshots via Print, Super+Shift+S or Quick Settings → Screenshot (saved to `~/Pictures/Screenshots`, copied to the clipboard).
-- 52 unit tests, TypeScript and the full headless suite pass, including the two-monitor overview, edge workspace, lock, recovery and design-board smokes.
+- 54 unit tests, TypeScript and the full headless suite pass, including the two-monitor overview, edge workspace, lock, recovery and design-board smokes.
 
 **Review findings**
 
