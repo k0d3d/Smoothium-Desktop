@@ -10,7 +10,7 @@
  */
 
 import { useRef, useState, type ComponentType } from "react";
-import { Reserve, useOutputs, type OutputInfo } from "proscenium";
+import { Reserve, useOutputs, type OutputInfo } from "smoothium";
 import { BarMenu, type OpenMenu } from "./BarMenu.js";
 import { BarStrip } from "./BarStrip.js";
 import { barLayout } from "./layout.js";

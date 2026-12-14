@@ -6,7 +6,7 @@ import {
   type CameraInfo,
   type OutputInfo,
   type Rectangle,
-} from "proscenium";
+} from "smoothium";
 import { union } from "../lib/geometry.js";
 
 /**

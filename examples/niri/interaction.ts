@@ -5,7 +5,7 @@
  * settles with niri's snapping and the input's own velocity.
  */
 
-import { warpPointer } from "proscenium";
+import { warpPointer } from "smoothium";
 import { dragThreshold, gaps, overview as overviewConfig, pullOutDistance, workspaceGap } from "./config.js";
 import { rubberBand, rubberBandSlope, SwipeTracker, type Driven, type LiveMap } from "./live.js";
 import {

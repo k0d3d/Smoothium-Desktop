@@ -1,5 +1,5 @@
 {
-  "name": "proscenium-examples",
+  "name": "smoothium-examples",
   "private": true,
   "description": "Packages the example worlds' pages bundle. React and React DOM come from the SDK, so a page has only the one copy.",
   "dependencies": {

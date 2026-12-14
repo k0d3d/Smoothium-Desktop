@@ -6,7 +6,7 @@ import {
   type Rectangle,
   type StageDragEvent,
   type StageResizeEvent,
-} from "proscenium";
+} from "smoothium";
 import { focusRing, motion, workspaceGap } from "../niri/config.js";
 import { SwipeBinding, WheelBinds } from "../niri/Input.js";
 import type { GestureHost } from "../niri/interaction.js";

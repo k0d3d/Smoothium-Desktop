@@ -8,8 +8,8 @@
  */
 
 import { useContext, useEffect, useMemo, useState } from "react";
-import { Box, Rect, Text, translate, usePersistentState } from "proscenium";
-import { Pressable } from "proscenium/ui";
+import { Box, Rect, Text, translate, usePersistentState } from "smoothium";
+import { Pressable } from "smoothium/ui";
 import { useTime } from "../../lib/system/clock.js";
 import { useSession } from "../session.js";
 import { alpha, useLook } from "../style.js";

@@ -1,4 +1,4 @@
-# Proscenium Desktop Design Language
+# Smoothium Desktop Design Language
 
 **Status:** This is the authoritative target contract. The desktop is mid-migration from an opaque GNOME-imported chrome to this language. Code that disagrees with this document is a bug, not an alternative style. Where a value here is not yet implemented, Section 10 says so; do not treat "it is not in the code" as permission to invent something else.
 
@@ -6,7 +6,7 @@
 
 ## 1. Purpose, aesthetic and non-goals
 
-**Purpose.** Define the visual and interaction contract for the Proscenium desktop shell, so every rule maps to a real Proscenium prop and an agent can change the UI without inventing a parallel style.
+**Purpose.** Define the visual and interaction contract for the Smoothium desktop shell, so every rule maps to a real Smoothium prop and an agent can change the UI without inventing a parallel style.
 
 **Aesthetic.** Smoked Glass & Precision Steel: dark, quiet chrome; real backdrop blur; 1px rim light; keyboard-first structure.
 
@@ -14,7 +14,7 @@
 
 ### 1.1 What the shell is made of
 
-Proscenium is a C/wlroots Wayland compositor. The shell is React/TSX, rendered by a custom scene engine into scene nodes. There is no DOM, no CSS, no cascade, and no stylesheet. Every visual rule below is a prop on a host node or a value from a TypeScript token module.
+Smoothium is a C/wlroots Wayland compositor. The shell is React/TSX, rendered by a custom scene engine into scene nodes. There is no DOM, no CSS, no cascade, and no stylesheet. Every visual rule below is a prop on a host node or a value from a TypeScript token module.
 
 Host nodes used by the desktop:
 
@@ -26,15 +26,15 @@ Host nodes used by the desktop:
 | `Group` | Transform/clip container. No fill, border, shadow or blur of its own. |
 | `Text` | Pango text: font, size, weight, color, width, align, lineHeight, maxLines, markup. |
 | `Image` | Decoded raster or SVG: src, fit, radius, border, shadow, blur. |
-| `Icon` | SDK component (`proscenium/ui`), an `Image` plus a tint shader. Props: src, size, tint. |
+| `Icon` | SDK component (`smoothium/ui`), an `Image` plus a tint shader. Props: src, size, tint. |
 | `Window`, `Mirror` | A client window, and a live non-interactive copy for previews. |
-| `Slider` | SDK component (`proscenium/ui`). |
+| `Slider` | SDK component (`smoothium/ui`). |
 | `Reserve` | Screen space that window work areas leave free. |
 | `Shortcut`, `GestureBinding`, `PointerBinding` | Input. |
 
 ---
 
-## 2. Proscenium implementation contract
+## 2. Smoothium implementation contract
 
 ### 2.1 Concept → prop
 
@@ -51,7 +51,7 @@ Host nodes used by the desktop:
 | text style | `Text` props or a `TextProps` object spread through `style` | No stylesheet, no class names. |
 | icon | `<Icon src size tint>` or `<Image>` for full-colour app icons | The host `Image` has no `tint`; `Icon` is the composed component that adds one. App icons are never clipped or masked. |
 | hover / press | `onPointerEnter`, `onPointerLeave`, `onPointerDown`, `onPointerUp` + React state | There are no pseudo-classes. Press applies on pointer down; only the release eases. |
-| keyboard focus | `useFocusable()` (`proscenium/ui`) + a 1px accent `border` | Show the ring only when `focusVisible` is true. |
+| keyboard focus | `useFocusable()` (`smoothium/ui`) + a 1px accent `border` | Show the ring only when `focusVisible` is true. |
 | transition | `transition={tween(seconds, easing)}` or `spring({ duration, bounce })` | One motion for all props, or per prop: `{ default, transform, opacity }`. |
 | entrance / exit | `initial`, `exit` | `initial` applies on mount only; `exit` on removal. |
 | anchored scale | `originX`, `originY` (fractions of the node's size) | 1 = right/bottom edge. |
@@ -67,7 +67,7 @@ Host nodes used by the desktop:
 
 Do not write any of these. The replacement is in the right column.
 
-| Web/CSS idea | Status in Proscenium |
+| Web/CSS idea | Status in Smoothium |
 | --- | --- |
 | CSS, stylesheets, `className`, specificity, `!important`, cascade | None. Props and `style` objects only. |
 | CSS custom properties `var(--token)` | Import constants from `desktop/ui/tokens.ts`. |
@@ -220,7 +220,7 @@ All durations are seconds because `tween`/`spring` take seconds. `tokens.ts` is 
 
 ### 3.8 Configurable knobs
 
-These are profile values in `~/.config/proscenium/desktop.json`, surfaced by `desktop-config` and read in `desktop/settings.ts`.
+These are profile values in `~/.config/smoothium/desktop.json`, surfaced by `desktop-config` and read in `desktop/settings.ts`.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -245,7 +245,7 @@ The rim is a paint, not a CSS border: the edge is 1px `#FFFFFF33 → #FFFFFF0A` 
 | Accent | 1px accent rim on focus, selection and the focused window; the 16×6 workspace thumb; the 4px running dot; an accent icon on an active toggle. | A solid accent fill on a 168×56 tile, a row, a primary button or the Quick Settings panel; accent as a hover fill; accent body or label text; a second accent hue. A primary action is `surfacePressed` + 1px accent rim + `text` label. |
 | Icons | Full-colour application icons with their own silhouette; `fit="contain"`; symbolic Adwaita only for launchers, actions and status. | Any radius/clip mask on an app icon; a coloured plate behind it; a tint shader over it; substituting a symbolic glyph for an application icon. |
 
-Never describe glass as free. Profile it on the integrated GPU before making the claim: `PROSCENIUM_FRAME_LOG=1`, glass on and off, p95 frame time and compositor CPU. Matte is the fallback, at the same geometry.
+Never describe glass as free. Profile it on the integrated GPU before making the claim: `SMOOTHIUM_FRAME_LOG=1`, glass on and off, p95 frame time and compositor CPU. Matte is the fallback, at the same geometry.
 
 ---
 
@@ -312,7 +312,7 @@ Three regions in one `Box flexDirection="row" alignItems="center" paddingX={12}`
 - Windows, workspaces and the active workspace are shared across outputs; workspace switching moves all outputs together (GNOME baseline).
 - A popup opens on the output whose trigger was used: a click records that output as the chrome output, and the popup never opens on another one. Quick Settings and Calendar therefore follow the bar they were clicked on.
 - Overview opens on the output under the pointer (the last output the pointer entered), falling back to the focused output. Switchboard opens on the focused output. The clipboard/bell tray, notification popups and Displays follow the chrome output; the Share picker opens on the primary output until a share request carries an output.
-- `Print` captures the output under the pointer to `$XDG_PICTURES_DIR/Screenshots/Proscenium-<timestamp>.png` and copies the PNG to the clipboard; it notifies on success or failure.
+- `Print` captures the output under the pointer to `$XDG_PICTURES_DIR/Screenshots/Smoothium-<timestamp>.png` and copies the PNG to the clipboard; it notifies on success or failure.
 - Each output's `Reserve` is its own; never reserve globally.
 
 ### 4.6 Rounding and nesting
@@ -705,7 +705,7 @@ Rules:
 - Quick Settings: no stagger, no per-row delay; it is one panel with one reveal.
 - Springs are reserved for popovers and the workspace thumb. Do not add a bounce to rows, banners or buttons.
 - Exits are ~30% faster than entries and use `exitCurve`; an exit that matches its entrance reads sluggish.
-- Glass is not free until profiled: A/B `theme.glass` on the integrated GPU with `PROSCENIUM_FRAME_LOG=1`; matte is the fallback at the same 20/12/8 geometry.
+- Glass is not free until profiled: A/B `theme.glass` on the integrated GPU with `SMOOTHIUM_FRAME_LOG=1`; matte is the fallback at the same 20/12/8 geometry.
 
 ---
 
@@ -720,7 +720,7 @@ Rules:
 - Every pointer action has a keyboard equivalent: bar buttons are in tab order, popups use arrows/Enter/Escape, and the dock has keyboard routes (Overview, app switcher) rather than being pointer-only.
 - Numeric readouts use `theme.monoFont`. Do not rely on tabular figures in a proportional face; the stack has no `tnum` control.
 - Minimum text size is 11px, used only for non-essential micro-labels; 13px is body.
-- Proscenium exposes no accessibility tree or ARIA. Accessibility here means contrast, hit size, focus visibility, keyboard completeness and readable text. Do not claim screen-reader support.
+- Smoothium exposes no accessibility tree or ARIA. Accessibility here means contrast, hit size, focus visibility, keyboard completeness and readable text. Do not claim screen-reader support.
 - Test on a bright wallpaper: glass over a bright desktop is the worst case for `textSecondary`. If a label fails, raise it to `text`, not to pure white.
 
 ---
@@ -730,7 +730,7 @@ Rules:
 ### 9.1 Writing UI
 
 1. Read `desktop/ui/tokens.ts` and `desktop/ui/motion.ts` first. If a value is missing, add a token; do not inline it.
-2. Use the primitives in `desktop/ui/primitives.tsx` (`Surface`, `IconButton`, `Workspaces`, `Divider`) before writing a new component. If a primitive exists in `proscenium/ui` (`Surface`, `Icon`, `IconButton`, `Slider`, `SegmentedControl`, `Tooltip`), use or wrap it; do not clone it.
+2. Use the primitives in `desktop/ui/primitives.tsx` (`Surface`, `IconButton`, `Workspaces`, `Divider`) before writing a new component. If a primitive exists in `smoothium/ui` (`Surface`, `Icon`, `IconButton`, `Slider`, `SegmentedControl`, `Tooltip`), use or wrap it; do not clone it.
 3. No raw hex, no raw durations, no off-grid spacing outside `tokens.ts`. The accent arrives from the profile.
 4. No CSS, no class names, no CSS variables, no pseudo-classes, no DOM queries.
 5. Compose with `Box` flex. Use `Screen` + `x`/`y` only for chrome anchored to an output. `position="absolute"` only for the workspace indicator and equivalent overlays.
@@ -746,7 +746,7 @@ Rules:
 
 ### 9.2 Verification
 
-Run from the Proscenium repository root:
+Run from the Smoothium repository root:
 
 ```sh
 node --experimental-strip-types --test "desktop/**/*.test.mjs"
@@ -778,9 +778,9 @@ DESIGN_SHOT=/tmp/design SIZE=1200x900 \
 
 Then repeat into `after/` and compare. The desktop hook writes `<output-name>.png` for each enabled output; the board writes `design.png`. There is no image-diff tool in the repository; compare by eye or with any external diff. Capture before and after of: bar, rail with hover, Quick Settings, Calendar, dock previews, Overview, Switchboard, and the design board.
 
-- Measure glass cost rather than guessing: run `PROSCENIUM_FRAME_LOG=1` during a workspace slide and while a popover is open, and compare `theme.glass` on and off on the integrated GPU. If frame p95 regresses, matte is the fallback; do not silently reduce blur below 24 without the owner, and do not call glass free before this A/B.
+- Measure glass cost rather than guessing: run `SMOOTHIUM_FRAME_LOG=1` during a workspace slide and while a popover is open, and compare `theme.glass` on and off on the integrated GPU. If frame p95 regresses, matte is the fallback; do not silently reduce blur below 24 without the owner, and do not call glass free before this A/B.
 - Check the white-wallpaper case: composite `glass` over `#FFFFFF` and confirm body text. Secondary text fails there; raise it to `text` or use matte.
-- Damage checking (`tests/headless.sh` runs with `PROSCENIUM_CHECK=1`) must stay pixel-identical. A translucent surface that does not repaint what moved behind it is a bug.
+- Damage checking (`tests/headless.sh` runs with `SMOOTHIUM_CHECK=1`) must stay pixel-identical. A translucent surface that does not repaint what moved behind it is a bug.
 
 ### 9.3 PR checklist
 
@@ -817,7 +817,7 @@ Everything in Sections 2–8. The right dock stays right as a floating 56px glas
 | Popups | Implementation-current widths: Quick Settings 364, Calendar 312, notification banners 360, Notifications 384, Clipboard 520, Displays 620, Share 492, dock previews 300. QS/Calendar/Displays/Share/dock previews use radius 20, Notifications and Clipboard are still 14; widths are measured, not frozen, and padding is not yet 20/12/8 everywhere. |
 | Overview / Switchboard | Overview opens on the pointer output; both are functional with live previews, search, keyboard and drag; their surfaces and radii are still hardcoded. |
 | Windows | 16px gaps, radius 12 (`theme.radius`), flat 1px border with accent focus, `elevation.window` shadow. |
-| Capture | `Print` writes `$XDG_PICTURES_DIR/Screenshots/Proscenium-<timestamp>.png` for the pointer output and copies the PNG to the clipboard. |
+| Capture | `Print` writes `$XDG_PICTURES_DIR/Screenshots/Smoothium-<timestamp>.png` for the pointer output and copies the PNG to the clipboard. |
 | Design board | `desktop/design.tsx` renders tokens, type roles and the new primitives; `tests/design-smoke.sh` checks it at 1200×900; `DESIGN_SHOT=/tmp/design` saves `design.png`. |
 | Tests | Reducer tests, token/settings tests, `tsc -p desktop`, `tests/desktop-smoke.sh`, `tests/design-smoke.sh`, the `DESKTOP_SHOT` hook. |
 

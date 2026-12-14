@@ -24,8 +24,8 @@ import {
   type ShareInfo,
   type StageKeyEvent,
   type StagePointerEvent,
-} from "proscenium";
-import { Pressable, ScrollView, type ScrollViewHandle } from "proscenium/ui";
+} from "smoothium";
+import { Pressable, ScrollView, type ScrollViewHandle } from "smoothium/ui";
 import { useMeta } from "../meta/MetaProvider.js";
 import { useCanvas } from "./Canvas.js";
 import { useWorkspaces } from "./Desk.js";

@@ -1,4 +1,4 @@
-import type { OutputConfig, OutputInfo } from "proscenium";
+import type { OutputConfig, OutputInfo } from "smoothium";
 
 /** One output's saved layout: logical position, on/off, scale and mode. */
 export interface SavedDisplay {

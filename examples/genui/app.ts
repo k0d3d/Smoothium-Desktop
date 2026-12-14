@@ -1,7 +1,7 @@
 // The app library: a program that owns its interfaces and runs their logic.
-// An app imports it as "proscenium-app" (run.mjs resolves it here):
+// An app imports it as "smoothium-app" (run.mjs resolves it here):
 //
-//     import { app } from "proscenium-app";
+//     import { app } from "smoothium-app";
 //
 //     const ui = app();
 //     const view = ui.open("main", { mode: "floating", title: "Timer", width: 300, spec });
@@ -45,7 +45,7 @@ export interface Told {
 export type MessageHandler = (message: unknown, told: Told) => unknown;
 
 export interface AppOptions {
-  /** Its name when run by hand; the world's name for it ($PROSCENIUM_APP) when the world started it. */
+  /** Its name when run by hand; the world's name for it ($SMOOTHIUM_APP) when the world started it. */
   name?: string;
   /** Shown beside its interfaces' titles; the app.json title when the world started it. */
   title?: string;
@@ -86,10 +86,10 @@ export class App {
 
   constructor(options: AppOptions) {
     // The world knows it by its folder's name, whatever it calls itself.
-    this.name = process.env.PROSCENIUM_APP || options.name || "app";
+    this.name = process.env.SMOOTHIUM_APP || options.name || "app";
     this.keepRunning = options.background === true;
-    this.title = options.title ?? (process.env.PROSCENIUM_APP_TITLE || this.name);
-    this.data = process.env.PROSCENIUM_APP_DATA || appStateFolder(this.name);
+    this.title = options.title ?? (process.env.SMOOTHIUM_APP_TITLE || this.name);
+    this.data = process.env.SMOOTHIUM_APP_DATA || appStateFolder(this.name);
     mkdirSync(this.data, { recursive: true });
     this.places = this.read("places.json", {});
     this.client = new UIClient({ name: this.title, app: this.name });
@@ -131,7 +131,7 @@ export class App {
     this.client.on("error", (message) => console.error(`[${this.name}] ${message}`));
     this.client.on("disconnect", () => {
       // Started by a world that is gone (it crashed): the next one starts this again.
-      if (process.env.PROSCENIUM_APP && process.ppid !== parent) process.exit(0);
+      if (process.env.SMOOTHIUM_APP && process.ppid !== parent) process.exit(0);
     });
     process.on("SIGTERM", () => this.quit());
     process.on("exit", () => {
@@ -232,7 +232,7 @@ export class App {
   }
 
   /**
-   * Run HANDLER for what programs tell the app (`proscenium-ui tell NAME JSON`,
+   * Run HANDLER for what programs tell the app (`smoothium-ui tell NAME JSON`,
    * or a client's tell()). What it returns, or its promise gives, is the answer
    * a program that waits gets; told.signal aborts if that program leaves first.
    */

@@ -13,7 +13,7 @@ const pal = getMarkdownPalette(true);
 test("renderInlineMarkdown protects code spans and extracts file:// links cleanly", () => {
   const links = [];
   const markup = renderInlineMarkdown(
-    "Check `a * b_c` in [AgentChatView.tsx](file:///home/sho/fun/proscenium/examples/agents/AgentChatView.tsx#L10-L20) with **bold**, *italic*, and ~~old~~.",
+    "Check `a * b_c` in [AgentChatView.tsx](file:///home/sho/fun/smoothium/examples/agents/AgentChatView.tsx#L10-L20) with **bold**, *italic*, and ~~old~~.",
     pal,
     links,
   );
@@ -26,7 +26,7 @@ test("renderInlineMarkdown protects code spans and extracts file:// links cleanl
   assert.ok(markup.includes(`weight="600" underline="single">AgentChatView.tsx</span>`));
   assert.ok(markup.includes(`background="${pal.codeBg}"`), "renders inline code background pill");
   assert.deepEqual(links, [
-    { label: "AgentChatView.tsx", path: "/home/sho/fun/proscenium/examples/agents/AgentChatView.tsx" },
+    { label: "AgentChatView.tsx", path: "/home/sho/fun/smoothium/examples/agents/AgentChatView.tsx" },
   ]);
 });
 

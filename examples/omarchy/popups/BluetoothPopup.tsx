@@ -8,7 +8,7 @@
  */
 
 import { useContext, useEffect, useState } from "react";
-import { Box } from "proscenium";
+import { Box } from "smoothium";
 import { useSession } from "../session.js";
 import { useLook } from "../style.js";
 import {

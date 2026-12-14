@@ -11,7 +11,7 @@ import {
   type Shading,
   type StageKeyEvent,
   type StagePointerEvent,
-} from "proscenium";
+} from "smoothium";
 import { useMeta } from "../../meta/MetaProvider.js";
 import { config } from "../config.js";
 import { dockMetrics } from "../DesktopDock.js";

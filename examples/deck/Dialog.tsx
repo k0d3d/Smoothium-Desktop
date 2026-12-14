@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { scale, spring, Window, type WindowInfo } from "proscenium";
+import { scale, spring, Window, type WindowInfo } from "smoothium";
 import type { Size } from "./layout.js";
 
 const motion = spring({ duration: 0.35, bounce: 0.18 });

@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { send } from "proscenium/page";
+import { send } from "smoothium/page";
 import { afterPaint } from "../painted.js";
 import "../fonts.js";
 import "./search.css";

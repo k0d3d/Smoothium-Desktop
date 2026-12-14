@@ -1,7 +1,7 @@
 /**
- * Pure TypeScript + GLSL Apple-Grade Liquid Glass SDF Engine for Proscenium.
+ * Pure TypeScript + GLSL Apple-Grade Liquid Glass SDF Engine for Smoothium.
  *
- * Zero C engine changes required: runs on Proscenium's native `paintShader`
+ * Zero C engine changes required: runs on Smoothium's native `paintShader`
  * stage with `reads: { backdrop: true, pointer: true, time: true }`.
  *
  * Optical model (iOS 26 / macOS Tahoe Liquid Glass):
@@ -15,7 +15,7 @@
  *     gentle ambient shimmer + luminance-adaptive contrast for Light & Dark UI
  */
 
-import { paintShader } from "proscenium";
+import { paintShader } from "smoothium";
 
 export const liquidGlassSurfaceShader = paintShader({
   uniforms: {

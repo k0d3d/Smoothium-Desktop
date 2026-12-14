@@ -160,7 +160,7 @@ export type RemotePosture =
 
 export type RemoteTouchMode = "direct" | "trackpad";
 
-/** A live collaborative remote viewer connected over Proscenium's remote server. */
+/** A live collaborative remote viewer connected over Smoothium's remote server. */
 export interface WirePeer {
   id: number;
   name: string;
@@ -331,7 +331,7 @@ export type ClientMessage =
   | { type: "send-keys"; id: number; key: string; modifiers: Modifier[]; window?: number }
   /** While WATCH, every press, scroll and gesture start is also told as an `input` message. */
   | { type: "watch-input"; watch: boolean }
-  /** What the remote viewer page calls itself, with its icons as PNG files; a null NAME is Proscenium's own. */
+  /** What the remote viewer page calls itself, with its icons as PNG files; a null NAME is Smoothium's own. */
   | { type: "remote-identity"; name: string | null; "short-name"?: string; icons?: string[] }
   | { type: "share-accept"; id: number; window?: number; output?: string; region?: WireRect }
   | { type: "share-cancel"; id: number }

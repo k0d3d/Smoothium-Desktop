@@ -171,7 +171,7 @@ struct output_frame {
     double time;
     /* When it was drawn (now_nanoseconds), for the trace. */
     int64_t drawn;
-    /* Started late (PROSCENIUM_LATE_START): the commit after which it misses the vblank it
+    /* Started late (SMOOTHIUM_LATE_START): the commit after which it misses the vblank it
      * was started for (now_nanoseconds), 0 when not known. */
     int64_t deadline;
     bool late;
@@ -208,7 +208,7 @@ struct output {
      * decaying, as frame_cost. */
     int64_t draw_cost;
     int streak;
-    /* PROSCENIUM_LATE_START: until when frames start pipelined, as without it, to make room
+    /* SMOOTHIUM_LATE_START: until when frames start pipelined, as without it, to make room
      * for a long job (outputs_room_for_long_job) or new nodes, or after missing vblanks
      * (late_paused_until, for late_pause); the last misses, as a ring; whether the newest
      * frame started while one before it had yet to show. */
@@ -333,7 +333,7 @@ struct server {
     char instance[32];
 
     struct renderer *renderer;
-    /* Where the renderer draws, unless NULL (PROSCENIUM_RENDER_THREAD=0, output buffers
+    /* Where the renderer draws, unless NULL (SMOOTHIUM_RENDER_THREAD=0, output buffers
      * that are not dma-bufs, or no renderer on a context sharing wlroots'): then the main
      * thread draws in wlroots' context. */
     struct render_thread *render_thread;
@@ -362,7 +362,7 @@ struct server {
 
     /* Options. */
     bool damage_debug;
-    /* PROSCENIUM_CHECK: compare every frame with a full redraw. */
+    /* SMOOTHIUM_CHECK: compare every frame with a full redraw. */
     bool check;
     bool screen_sharing;
     /* Suppresses intermediate handle_commit -> output_changed work while applying a batch. */
@@ -473,7 +473,7 @@ double output_refresh_seconds(struct output *output);
  * clock; INT64_MAX when none is wanted): how long work that cannot be split may take now. */
 int64_t output_free_until(struct output *output);
 bool outputs_room_for_long_job(struct server *server);
-/* Nodes came into the scene: with PROSCENIUM_LATE_START, the frames that first show them start
+/* Nodes came into the scene: with SMOOTHIUM_LATE_START, the frames that first show them start
  * pipelined, as without it. */
 void outputs_scene_grew(struct server *server);
 bool outputs_still(struct server *server);

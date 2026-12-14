@@ -15,7 +15,7 @@
  */
 
 import { type ReactNode } from "react";
-import { Group, type Rectangle, type StagePointerEvent } from "proscenium";
+import { Group, type Rectangle, type StagePointerEvent } from "smoothium";
 import { splitLines, type MinimumSize } from "../hypr/dwindle.js";
 import { masterLines, moveMasterLine } from "../hypr/master.js";
 import { mouseButton } from "./style.js";

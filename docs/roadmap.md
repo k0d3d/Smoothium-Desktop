@@ -1,8 +1,8 @@
-# GNOME to Proscenium: desktop implementation roadmap
+# GNOME to Smoothium: desktop implementation roadmap
 
 **Goal:** Make the floating, GNOME-like desktop reliable before bringing back personal extensions. Preserve the original profile as a separate option.
 
-**Current priority — baseline stabilization (14 December 2026).** This supersedes the extension priorities below. `~/.config/proscenium/baseline` selects the floating policy at shell startup. Keep the approved glass theme, synchronized dynamic workspaces, per-display Activities previews, app switching, notifications, capture and session controls. Leave automatic and manual tiling, edge holds, dock, Vitals, added panel buttons, clipboard UI, indicators, Stay Awake and usage ranking disabled.
+**Current priority — baseline stabilization (14 December 2026).** This supersedes the extension priorities below. `~/.config/smoothium/baseline` selects the floating policy at shell startup. Keep the approved glass theme, synchronized dynamic workspaces, per-display Activities previews, app switching, notifications, capture and session controls. Leave automatic and manual tiling, edge holds, dock, Vitals, added panel buttons, clipboard UI, indicators, Stay Awake and usage ranking disabled.
 
 ### Acceptance before restoring extras
 
@@ -12,7 +12,7 @@
 4. **Motion and theme:** check interrupted transitions, reduced motion, text clarity, preview sizing and glass contrast with light and dark content. Measure frame pacing on both monitors.
 5. **Exit:** repeat the above in daily use. Restore optional features individually only after owner confirmation.
 
-`sh tests/baseline-smoke.sh` in the Proscenium checkout exercises a real GTK header bar, Super drag, a reverse Activities transfer and a remote workspace drop on two virtual outputs. With Enquadre installed it also checks that an additional window opens. Physical validation is still required.
+`sh tests/baseline-smoke.sh` in the Smoothium checkout exercises a real GTK header bar, Super drag, a reverse Activities transfer and a remote workspace drop on two virtual outputs. With Enquadre installed it also checks that an additional window opens. Physical validation is still required.
 
 ## Physical-seat backlog
 
@@ -148,15 +148,15 @@ Twenty extensions were enabled, including `switchboard@tohju.dev` and `theme-stu
 
 ## 2. Architecture
 
-Proscenium is a standalone Wayland compositor built in C on wlroots 0.20. Its Node director runs a React/TSX scene called a **world**. Build the desktop as a separate world, with GNOME behavior as a profile. Reimplement behavior against Proscenium's APIs; GNOME Shell extensions depend on Mutter, Clutter and GJS and cannot run directly in this world.
+Smoothium is a standalone Wayland compositor built in C on wlroots 0.20. Its Node director runs a React/TSX scene called a **world**. Build the desktop as a separate world, with GNOME behavior as a profile. Reimplement behavior against Smoothium's APIs; GNOME Shell extensions depend on Mutter, Clutter and GJS and cannot run directly in this world.
 
 ```text
 Custom features and extensions
 Desktop shell                      React / TSX
 Window management policy           TypeScript
 Desktop services                   TypeScript / D-Bus
-Proscenium SDK
-Proscenium compositor              C
+Smoothium SDK
+Smoothium compositor              C
 wlroots / Wayland
 ```
 
@@ -170,7 +170,7 @@ Actual source layout after the standalone migration:
 
 ```text
 desktop/
-├── desktop.tsx              world entry; state persists as proscenium/desktop.json
+├── desktop.tsx              world entry; state persists as smoothium/desktop.json
 ├── design.tsx               design board; one page per token and primitive
 ├── settings.ts              profile merge, baseline gate, dock reserve
 ├── policy/                  pure reducers and their node:test suites
@@ -194,7 +194,7 @@ docs/                        this roadmap, the design language and measurements
 
 ### Existing code to reuse
 
-| Path in `~/Projects/proscenium` | Starting point |
+| Path in `~/Projects/smoothium` | Starting point |
 |---|---|
 | `examples/hypr/` | Reducer/provider pattern, workspace strip, swipes, native move and resize |
 | `examples/meta/`, `examples/cube.tsx` | Cameras, groups and scene transforms |
@@ -232,8 +232,8 @@ Reuse mechanisms selectively. The Hypr example's numbered per-output workspaces 
 Once the entry point exists, develop nested inside GNOME:
 
 ```sh
-cd ~/Projects/proscenium
-build/meson/proscenium --script desktop/desktop.tsx
+cd ~/Projects/smoothium
+build/meson/smoothium --script desktop/desktop.tsx
 ```
 
 **Exit:** Real applications open and respond to input inside the nested desktop. The basic session also runs headless.
@@ -344,7 +344,7 @@ Adapt existing Omarchy services where practical. Start testing display handling,
 - NetworkManager, Bluetooth, audio, media controls, brightness, battery and power profiles.
 - Notifications, clipboard, idle inhibition, screen locking, suspend and resume.
 - PAM authentication, polkit, keyring, autostart and D-Bus activation environment.
-- Screenshots, recording, screen sharing and XDG portal routing. Verify the existing Proscenium ScreenCast backend and GTK fallback before adding backends. GlobalShortcuts now serves applications that bind triggers through the portal; verify it with a real client on the seat.
+- Screenshots, recording, screen sharing and XDG portal routing. Verify the existing Smoothium ScreenCast backend and GTK fallback before adding backends. GlobalShortcuts now serves applications that bind triggers through the portal; verify it with a real client on the seat.
 - Validate input methods, accessibility, XWayland and monitor layout requirements on hardware.
 - Test an independent GDM session with the new world and retain the GNOME fallback.
 
@@ -423,7 +423,7 @@ Run checks continuously, with a final daily-driver review:
 From the Smoothium Desktop checkout:
 
 ```sh
-PROSCENIUM_CHECK=1 tests/headless.sh desktop/desktop.tsx tests/desktop.drive
+SMOOTHIUM_CHECK=1 tests/headless.sh desktop/desktop.tsx tests/desktop.drive
 ```
 
 Damage checks validate rendering consistency. Verify behavioral outcomes separately, including focus, workspace membership and geometry.
@@ -454,17 +454,17 @@ Keep the GNOME profile available while exploring alternative overviews, spatial 
 | 9 | Hardening | Ongoing |
 | 10 | Customization | Open-ended |
 
-These are rough estimates assuming substantial reuse of Proscenium examples. Treat 8–12 weeks as a possible usable baseline, not a full-parity commitment. Compositor-level compatibility work may extend the schedule.
+These are rough estimates assuming substantial reuse of Smoothium examples. Treat 8–12 weeks as a possible usable baseline, not a full-parity commitment. Compositor-level compatibility work may extend the schedule.
 
 ## 5. Installation snapshot at review
 
 | Component | Observed status |
 |---|---|
-| Source | `~/Projects/proscenium` |
+| Source | `~/Projects/smoothium` |
 | Branch and commit | `main`; standalone import tagged `v0.1-floating-baseline` |
 | SDK build artifacts | Present |
-| GDM entry | `/usr/share/wayland-sessions/proscenium.desktop`, `root:root`, mode `0644` |
-| Session launcher | `~/.local/bin/proscenium-session` → `scripts/desktop-session` |
+| GDM entry | `/usr/share/wayland-sessions/smoothium.desktop`, `root:root`, mode `0644` |
+| Session launcher | `~/.local/bin/smoothium-session` → `scripts/desktop-session` |
 | Portal configuration | Present |
 | Default world | Upstream `examples/deck.tsx`; the desktop launcher selects `desktop/desktop.tsx` |
 | Actual GDM login | Unverified |

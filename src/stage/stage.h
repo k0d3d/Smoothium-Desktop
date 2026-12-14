@@ -105,7 +105,7 @@ void share_window_changed(struct server *server, struct window *window);
 void share_window_gone(struct server *server, struct window *window);
 
 /* remote.c */
-/* Stream the first output (or PROSCENIUM_REMOTE_OUTPUT) to viewers at LISTEN: PORT or ADDRESS:PORT. */
+/* Stream the first output (or SMOOTHIUM_REMOTE_OUTPUT) to viewers at LISTEN: PORT or ADDRESS:PORT. */
 void remote_init(struct server *server, const char *listen, const char *token);
 void remote_finish(struct server *server);
 void remote_output_presented(struct server *server, struct output *output,
@@ -119,7 +119,7 @@ void remote_input_kind(struct server *server, const char *kind);
 void remote_touch_feedback(struct server *server, const char *kind);
 void remote_clipboard(struct server *server, const char *text, size_t length);
 /* Name the viewer page and give it icons as a `remote-identity` MESSAGE says; NULL, or one
- * without a name, makes it Proscenium Remote again. */
+ * without a name, makes it Smoothium Remote again. */
 bool remote_identity(struct server *server, const struct json_value *message,
                      struct protocol_error *error);
 void remote_peers_describe(struct server *server, struct json_writer *writer);

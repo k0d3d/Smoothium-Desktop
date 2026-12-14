@@ -1,5 +1,5 @@
 #!/bin/sh
-# Interfaces and apps from the shell: proscenium-ui show|ask|notify|catalog|apps|start|stop|restart|logs …
+# Interfaces and apps from the shell: smoothium-ui show|ask|notify|catalog|apps|start|stop|restart|logs …
 # (see examples/genui/cli.ts).
 here=$(cd "$(dirname "$0")/.." && pwd)
 exec node "$here/examples/genui/run.mjs" "$here/examples/genui/cli.ts" "$@"

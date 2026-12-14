@@ -5,7 +5,7 @@
  * their tallest, each window at the top left of its cell, in rows by where the
  * windows sit now: the canvas you had, straightened. Canvas coordinates.
  */
-import type { Rectangle } from "proscenium";
+import type { Rectangle } from "smoothium";
 import { tileGap } from "./tiling.js";
 import type { Point } from "./snapping.js";
 

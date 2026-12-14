@@ -3,7 +3,7 @@
  *
  *   Super+A      the assistant's chat, beside the right edge; again to put it away
  *
- * The world listens on $XDG_RUNTIME_DIR/proscenium-ui.sock (protocol.ts) for
+ * The world listens on $XDG_RUNTIME_DIR/smoothium-ui.sock (protocol.ts) for
  * programs that want interfaces: they send json-render specs and patches, get
  * the person's actions back, and own what they open until they disconnect. The
  * assistant (agent/) is one such program, a Pi agent started when the chat
@@ -18,8 +18,8 @@
 
 import { dirname, join } from "node:path";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Group, Shortcut, useOutputs, usePersistentState } from "proscenium";
-import { motion } from "proscenium/ui";
+import { Group, Shortcut, useOutputs, usePersistentState } from "smoothium";
+import { motion } from "smoothium/ui";
 import { barLayout } from "../components/bar/layout.js";
 import assistantMain from "./agent/main.ts?url";
 import runner from "./run.mjs?url";

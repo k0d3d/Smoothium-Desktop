@@ -1,4 +1,4 @@
-// Native overlay primitives built on proscenium/ui:
+// Native overlay primitives built on smoothium/ui:
 // - Menu: vibrant frosted glass context/popover menu with keyboard navigation,
 //   shortcut hints, icons, checkmarks, and in-place destructive confirmation.
 // - Dialog: elevated modal dialog with backdrop scrim, spring entrance, FocusScope trap,

@@ -15,7 +15,7 @@
  */
 
 import { createElement } from "react";
-import { effectShader, Group, instant, paintShader, tween, type Rectangle, type Shader, type Shading } from "proscenium";
+import { effectShader, Group, instant, paintShader, tween, type Rectangle, type Shader, type Shading } from "smoothium";
 import { useLook, type Look } from "./style.js";
 
 /** Distance to a rounded box centered at the origin: negative inside. */

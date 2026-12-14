@@ -2,7 +2,7 @@
  * Capture (Print): pictures and recordings of the screen.
  */
 
-import { Screen } from "proscenium";
+import { Screen } from "smoothium";
 import { RecordingEdge, TakenCard } from "./capture/TakenCard.js";
 import { Chooser } from "./capture/Viewfinder.js";
 import { useSurfaceIs } from "./session.js";

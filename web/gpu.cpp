@@ -12,7 +12,7 @@ bool WebGpu::current() {
 }
 bool WebGpu::initialize() {
     std::string path;
-    if (auto p = getenv("PROSCENIUM_WEB_RENDER_NODE")) path = p;
+    if (auto p = getenv("SMOOTHIUM_WEB_RENDER_NODE")) path = p;
     else {
         std::error_code ec;
         for (auto &p : std::filesystem::directory_iterator("/dev/dri", ec))

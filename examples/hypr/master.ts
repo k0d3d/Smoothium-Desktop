@@ -7,7 +7,7 @@
  * dwindle.ts measures, gaps not taken.
  */
 
-import type { Rectangle } from "proscenium";
+import type { Rectangle } from "smoothium";
 import type { MinimumSize } from "./dwindle.js";
 
 /** What a master workspace remembers of its sizes: the master's share, and each stacked window's weight (1 if none). */

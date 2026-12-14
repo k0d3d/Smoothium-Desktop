@@ -1,6 +1,6 @@
 // The components and actions generated interfaces may use, as a json-render
 // catalog: each component's props as a zod schema, the slots it takes and what
-// it is for. The renderer (render.tsx) draws each with proscenium/ui, and
+// it is for. The renderer (render.tsx) draws each with smoothium/ui, and
 // catalogPrompt() tells a model how to write specs for them.
 
 import { defineCatalog, defineSchema } from "@json-render/core";

@@ -1,4 +1,4 @@
-import { focus, type Rectangle, type StageDragEvent, type StageResizeEvent } from "proscenium";
+import { focus, type Rectangle, type StageDragEvent, type StageResizeEvent } from "smoothium";
 import { TilingWindow } from "../components/TilingWindow.js";
 import { bump } from "../lib/animations.js";
 import { useHypr } from "./HyprProvider.js";

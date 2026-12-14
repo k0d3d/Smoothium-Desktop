@@ -19,7 +19,7 @@ void input_init(struct server *server);
 void input_detach_backend(struct server *server);
 void input_finish(struct server *server);
 /* Offer virtual pointers and keyboards, as test drivers use: to every client, or with
- * DRIVE_ONLY to the proscenium-drive beside this binary alone. */
+ * DRIVE_ONLY to the smoothium-drive beside this binary alone. */
 void input_enable_virtual_devices(struct server *server, bool drive_only);
 /* Attach DEVICE, a keyboard or a pointer, as the backend's own devices are. */
 struct wlr_input_device;

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Box, scale, Screen, useOutputs } from "proscenium";
+import { Box, scale, Screen, useOutputs } from "smoothium";
 import { glassBorder, motion } from "../lib/theme.js";
 
 const height = 48;

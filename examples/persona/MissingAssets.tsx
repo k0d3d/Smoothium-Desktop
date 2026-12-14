@@ -1,4 +1,4 @@
-import { Box, Screen, Text, useOutputs } from "proscenium";
+import { Box, Screen, Text, useOutputs } from "smoothium";
 import { palette } from "./config.js";
 
 /** Says how to fetch the art, on every output, until it is there. */

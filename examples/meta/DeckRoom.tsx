@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { focus, Group, spring, Window, type StageDragEvent } from "proscenium";
+import { focus, Group, spring, Window, type StageDragEvent } from "smoothium";
 import { Hand } from "../deck/Cards.js";
 import { cardOf, dealCards, useDealing } from "../deck/DeckProvider.js";
 import { Dialog } from "../deck/Dialog.js";

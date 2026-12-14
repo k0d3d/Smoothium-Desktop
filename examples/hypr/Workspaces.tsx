@@ -10,7 +10,7 @@ import {
   type OutputInfo,
   type Rectangle,
   type StageDragEvent,
-} from "proscenium";
+} from "smoothium";
 import { windowMotion } from "../components/TilingWindow.js";
 import { boxAt, centered } from "../lib/geometry.js";
 import { wallpaper } from "../lib/settings.js";

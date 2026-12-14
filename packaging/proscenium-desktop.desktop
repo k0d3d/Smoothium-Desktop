@@ -1,6 +1,0 @@
-[Desktop Entry]
-Name=Proscenium Desktop
-Comment=The Proscenium desktop shell
-Exec=/home/k0d3d/.local/bin/proscenium-session
-TryExec=/home/k0d3d/.local/bin/proscenium-session
-Type=Application

@@ -1,4 +1,4 @@
-import { Group, Rect, type Rectangle } from "proscenium";
+import { Group, Rect, type Rectangle } from "smoothium";
 import { useScreenPixel } from "./ScreenSized.js";
 import type { Guide } from "./snapping.js";
 

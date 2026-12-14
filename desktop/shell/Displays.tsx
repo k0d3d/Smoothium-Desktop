@@ -1,5 +1,5 @@
-import type { OutputInfo } from "proscenium";
-import { Rect, Text } from "proscenium";
+import type { OutputInfo } from "smoothium";
+import { Rect, Text } from "smoothium";
 import {
   nextMode, place, type Placement, type SavedDisplay, type SavedDisplays,
 } from "../policy/displayLayout.js";

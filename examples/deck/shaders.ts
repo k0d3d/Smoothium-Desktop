@@ -1,6 +1,6 @@
 /** The deck's shaders: the table's swirl of paint, and a card's foil and burn. */
 
-import { effectShader, paintShader } from "proscenium";
+import { effectShader, paintShader } from "smoothium";
 import { noise } from "../lib/effects.js";
 
 /** Swirling paint in red, blue and ink, in chunky pixels, after Balatro's table; it turns with `time`. */

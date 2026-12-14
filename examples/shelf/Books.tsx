@@ -1,4 +1,4 @@
-import { Group, perspective, Rect, rotateX, useWindows } from "proscenium";
+import { Group, perspective, Rect, rotateX, useWindows } from "smoothium";
 import { Book } from "./Book.js";
 import { bookSize, chosen, hovered, openPose, shelfPoses, type Pose } from "./layout.js";
 import { useShelf } from "./ShelfProvider.js";

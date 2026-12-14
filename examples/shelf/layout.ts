@@ -14,7 +14,7 @@ import {
   translateZ,
   type Rectangle,
   type Transform,
-} from "proscenium";
+} from "smoothium";
 
 /** How a book stands: the top of its spine's outer edge at (x, y), and how it is turned. */
 export interface Pose {

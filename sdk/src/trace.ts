@@ -1,10 +1,10 @@
-// PROSCENIUM_TRACE_DIRECTOR=MS, for measuring: logs each time the director's
+// SMOOTHIUM_TRACE_DIRECTOR=MS, for measuring: logs each time the director's
 // event loop is held up MS or longer, with what it handled meanwhile, and
 // each commit whose layout or sending takes that long. Times are seconds on
-// the monotonic clock the compositor's PROSCENIUM_TRACE_ANIM lines use, so
+// the monotonic clock the compositor's SMOOTHIUM_TRACE_ANIM lines use, so
 // the two logs line up. Off, it costs a comparison per message.
 
-const setting = Number(process.env.PROSCENIUM_TRACE_DIRECTOR);
+const setting = Number(process.env.SMOOTHIUM_TRACE_DIRECTOR);
 /** Milliseconds a stall must last to be logged; 0 when tracing is off. */
 export const traceThreshold = Number.isFinite(setting) && setting > 0 ? setting : 0;
 
@@ -14,11 +14,11 @@ export function monotonic(): number {
 }
 
 /**
- * PROSCENIUM_TRACE_ANIM=1, as the compositor reads it: the director logs when it reads each
+ * SMOOTHIUM_TRACE_ANIM=1, as the compositor reads it: the director logs when it reads each
  * event, when its handlers have run, and when each commit renders and is sent, on the same
  * clock as the compositor's trace, so one input can be followed from the device to the frame.
  */
-export const traceMotion = process.env.PROSCENIUM_TRACE_ANIM === "1";
+export const traceMotion = process.env.SMOOTHIUM_TRACE_ANIM === "1";
 
 export function trace(message: string, at = monotonic()): void {
   console.error(`[stage] trace: ${message} at=${at.toFixed(4)}`);

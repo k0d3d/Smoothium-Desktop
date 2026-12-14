@@ -19,7 +19,7 @@ import {
   type Screenshot,
   type ShareSource,
   type StagePointerEvent,
-} from "proscenium";
+} from "smoothium";
 import { floatingStep, motion, screenshotPath } from "./config.js";
 import { keyCap } from "./HotkeyOverlay.js";
 import { useNiri } from "./NiriProvider.js";

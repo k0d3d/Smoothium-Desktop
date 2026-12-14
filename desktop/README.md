@@ -1,12 +1,12 @@
-# Proscenium Desktop
+# Smoothium Desktop
 
 The desktop shell that runs at login: a GNOME-like floating window manager,
 overview, top bar, dock, notifications, lock and session controls, written as a
-Proscenium world in React/TSX.
+Smoothium world in React/TSX.
 
 The world entry is `desktop.tsx`. Because the SDK names persistent state after
 the entry file, the session state lands in
-`$XDG_STATE_HOME/proscenium/desktop.json` — the same file the shell has always
+`$XDG_STATE_HOME/smoothium/desktop.json` — the same file the shell has always
 used, so the migration into this directory did not reset any windows or
 preferences.
 
@@ -22,19 +22,19 @@ preferences.
 | `ui/` | Design tokens, primitives, motion and the token contract test |
 | `design.tsx` | Design board: every token, type role and primitive on one page |
 
-`policy/` modules are plain TypeScript with no Proscenium imports, so they run
+`policy/` modules are plain TypeScript with no Smoothium imports, so they run
 under `node --test` and can be reasoned about without a compositor.
 
 ## Baseline mode
 
 The GNOME-like baseline is a policy layer, not a second shell. It is selected
-when `~/.config/proscenium/baseline` exists or `DESKTOP_BASELINE=1` is set.
+when `~/.config/smoothium/baseline` exists or `DESKTOP_BASELINE=1` is set.
 It turns off tiling, snapping, edge-hold transfer, the dock, Vitals, clipboard
 history, indicators, window buttons, the custom switchboard ranking and Stay
 Awake; it keeps Activities, Alt+Tab/Super+Tab, search, previews, workspaces,
 notifications, session controls, capture and the glass theme.
 
-The personal profile is `~/.config/proscenium/desktop.json`, managed by
+The personal profile is `~/.config/smoothium/desktop.json`, managed by
 `scripts/desktop-config`. Removing the baseline marker restores it on the next
 reload.
 
@@ -47,14 +47,14 @@ scripts/run-nested
 ```
 
 As the seat's session (the GDM entry calls this through
-`~/.local/bin/proscenium-session`):
+`~/.local/bin/smoothium-session`):
 
 ```sh
 scripts/desktop-session
 scripts/desktop-session --check    # validate Node, PAM, dbus and the profile
 ```
 
-`PROSCENIUM_WORLD` selects another world. `DESKTOP_OPTIONS` overrides the
+`SMOOTHIUM_WORLD` selects another world. `DESKTOP_OPTIONS` overrides the
 profile JSON for a single run.
 
 ## Test

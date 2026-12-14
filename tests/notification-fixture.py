@@ -17,7 +17,7 @@ def invoked(number, action):
 
 
 server.connect_to_signal("ActionInvoked", invoked)
-card = server.Notify("Test", 0, "", "Proscenium test", "Select this notification",
+card = server.Notify("Test", 0, "", "Smoothium test", "Select this notification",
                      ["default", "Open"], {}, 5000)
 GLib.timeout_add_seconds(5, loop.quit)
 loop.run()

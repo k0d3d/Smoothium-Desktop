@@ -10,7 +10,7 @@
  * on screen, as it does in niri.
  */
 
-import type { Rectangle } from "proscenium";
+import type { Rectangle } from "smoothium";
 import { gaps, presetHeights } from "./config.js";
 
 export type Width = { proportion: number } | { fixed: number };

@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useSyncExternalStore } from "react";
-import { instant, type Motion } from "proscenium";
+import { instant, type Motion } from "smoothium";
 
 type Listener = () => void;
 

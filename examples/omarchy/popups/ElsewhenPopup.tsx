@@ -5,8 +5,8 @@
  */
 
 import { useContext, useEffect, useMemo, useState } from "react";
-import { Box, Group, Rect } from "proscenium";
-import { Pressable, TextField } from "proscenium/ui";
+import { Box, Group, Rect } from "smoothium";
+import { Pressable, TextField } from "smoothium/ui";
 import { useTime } from "../../lib/system/clock.js";
 import { useEscape } from "../launcher/Overlay.js";
 import { useSession } from "../session.js";

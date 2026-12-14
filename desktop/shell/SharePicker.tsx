@@ -2,7 +2,7 @@ import { useState } from "react";
 import {
   acceptShare, cancelShare, Rect, Screen, Text, useKeyboardGrab, useOutputs, useWindows,
   type OutputInfo, type ShareInfo,
-} from "proscenium";
+} from "smoothium";
 import { sources } from "../policy/shareSources.js";
 
 function Request({request,output}: {request:ShareInfo;output:OutputInfo}) {

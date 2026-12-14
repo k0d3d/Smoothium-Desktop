@@ -1,4 +1,4 @@
-import { getCamera, type CameraMove, type OutputInfo, type Rectangle } from "proscenium";
+import { getCamera, type CameraMove, type OutputInfo, type Rectangle } from "smoothium";
 import { barLayout } from "../components/bar/layout.js";
 
 /** Below the bar: the part of OUTPUT windows are laid out in, in its own pixels. */

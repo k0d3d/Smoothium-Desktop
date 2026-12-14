@@ -1,4 +1,4 @@
-import type { StageDragEvent } from "proscenium";
+import type { StageDragEvent } from "smoothium";
 import { Card } from "./Card.js";
 import { useDeck, type DeckContextValue } from "./DeckProvider.js";
 import { Dialog } from "./Dialog.js";

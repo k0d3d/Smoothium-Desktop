@@ -1,7 +1,7 @@
 // Web elements as scene nodes: one component (html/Demo.tsx), written with
 // <div>, <span> and inline styles, drawn by the compositor on the left and by
 // Chromium on the right.
-import { Background, Screen, Text, Web, useOutputs } from "proscenium";
+import { Background, Screen, Text, Web, useOutputs } from "smoothium";
 import Demo from "./html/Demo.js";
 import page from "./pages/html-demo/index.tsx?url";
 

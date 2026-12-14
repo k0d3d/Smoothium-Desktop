@@ -22,7 +22,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
-import { screenshot, type ShareSource } from "proscenium";
+import { screenshot, type ShareSource } from "smoothium";
 
 export interface Clip {
   path: string;

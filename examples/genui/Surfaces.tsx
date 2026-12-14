@@ -13,8 +13,8 @@
 // away and the card fades in.
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { Box, getCamera, instant, Rect, Reserve, Screen, scale, Text, type StagePointerEvent } from "proscenium";
-import { makeStyles, StyleSheet, Surface } from "proscenium/ui";
+import { Box, getCamera, instant, Rect, Reserve, Screen, scale, Text, type StagePointerEvent } from "smoothium";
+import { makeStyles, StyleSheet, Surface } from "smoothium/ui";
 import { barLayout } from "../components/bar/layout.js";
 import type { HostSurface, UIHost } from "./host.js";
 import type { Anchor, Mode, Place } from "./protocol.js";

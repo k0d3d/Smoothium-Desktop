@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState } from "react";
-import { Group } from "proscenium";
+import { Group } from "smoothium";
 import { useTime } from "../../lib/system/clock.js";
 import { useLook } from "../style.js";
 import type { GlyphName } from "../ui.js";

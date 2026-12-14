@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Box, Group, instant, Rect, scale, Screen, Text, useOutputs, type OutputInfo } from "proscenium";
+import { Box, Group, instant, Rect, scale, Screen, Text, useOutputs, type OutputInfo } from "smoothium";
 import { Blade } from "./Blade.js";
 import { motion, palette } from "./config.js";
 import { usePersona, type MenuKind } from "./PersonaProvider.js";

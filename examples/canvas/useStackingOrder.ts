@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent } from "react";
-import { usePersistentState } from "proscenium";
+import { usePersistentState } from "smoothium";
 
 /**
  * Window ids bottom to top, and a function that raises some in a given order.

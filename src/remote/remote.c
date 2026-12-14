@@ -4,7 +4,7 @@
  *
  * stream.c serves viewers and encodes on a thread of its own. Here frames are
  * taken from the output itself: right after the renderer draws a frame, while
- * someone watches and at most PROSCENIUM_REMOTE_FPS (60) times a second, the
+ * someone watches and at most SMOOTHIUM_REMOTE_FPS (60) times a second, the
  * GPU scales a copy of the output buffer to the stream's size and starts
  * reading it into a pixel buffer behind a fence (a "tap" on the display). The
  * compositor's loop collects the pixels once the fence passes, so it never
@@ -144,7 +144,7 @@ struct remote {
     int viewers;
     int base_fps, max_width, max_height;
     double interval;
-    /* PROSCENIUM_REMOTE_OUTPUT, or the first output. */
+    /* SMOOTHIUM_REMOTE_OUTPUT, or the first output. */
     char wanted[64];
     /* The streamed output, and the one tapped, which differ while it changes. */
     struct output *output, *tapped;
@@ -183,9 +183,9 @@ struct remote {
     int peer_count;
 };
 
-static const struct wlr_pointer_impl pointer_impl = {.name = "proscenium-remote-pointer"};
-static const struct wlr_keyboard_impl keyboard_impl = {.name = "proscenium-remote-keyboard"};
-static const struct wlr_touch_impl touch_impl = {.name = "proscenium-remote-touch"};
+static const struct wlr_pointer_impl pointer_impl = {.name = "smoothium-remote-pointer"};
+static const struct wlr_keyboard_impl keyboard_impl = {.name = "smoothium-remote-keyboard"};
+static const struct wlr_touch_impl touch_impl = {.name = "smoothium-remote-touch"};
 
 static uint32_t time_msec(void) {
     return (uint32_t)(int64_t)(now_seconds() * 1000);
@@ -1748,16 +1748,16 @@ void remote_init(struct server *server, const char *listen, const char *token) {
     char drm_node[128] = "";
     query_egl_drm_node(server, &egl_display, drm_node, sizeof drm_node);
     if (drm_node[0]) wlr_log(WLR_INFO, "remote: EGL render node %s", drm_node);
-    int fps = CLAMP(env_int("PROSCENIUM_REMOTE_FPS", 60), 1, 240);
+    int fps = CLAMP(env_int("SMOOTHIUM_REMOTE_FPS", 60), 1, 240);
     struct stream_options options = {
         .address = address,
         .port = port,
-        .bitrate = env_int("PROSCENIUM_REMOTE_BITRATE", 0),
+        .bitrate = env_int("SMOOTHIUM_REMOTE_BITRATE", 0),
         .fps = fps,
         .token = token,
-        .origins = getenv("PROSCENIUM_REMOTE_ORIGINS"),
-        .cert_path = getenv("PROSCENIUM_REMOTE_CERT"),
-        .key_path = getenv("PROSCENIUM_REMOTE_KEY"),
+        .origins = getenv("SMOOTHIUM_REMOTE_ORIGINS"),
+        .cert_path = getenv("SMOOTHIUM_REMOTE_CERT"),
+        .key_path = getenv("SMOOTHIUM_REMOTE_KEY"),
         .drm_node = drm_node[0] ? drm_node : NULL,
     };
     struct stream *stream = stream_create(&options);
@@ -1782,7 +1782,7 @@ void remote_init(struct server *server, const char *listen, const char *token) {
         remote->tap.hw_pending_slots[i].y.fd = -1;
         remote->tap.hw_pending_slots[i].uv.fd = -1;
     }
-    const char *wanted = getenv("PROSCENIUM_REMOTE_OUTPUT");
+    const char *wanted = getenv("SMOOTHIUM_REMOTE_OUTPUT");
     if (wanted) snprintf(remote->wanted, sizeof remote->wanted, "%s", wanted);
     remote->readable = wl_event_loop_add_fd(server->loop, stream_get_fd(stream), WL_EVENT_READABLE,
                                             handle_events, remote);

@@ -8,7 +8,7 @@ import {
   type StageGestureEvent,
   type StagePointerEvent,
   type StageWheelEvent,
-} from "proscenium";
+} from "smoothium";
 import {
   edgesAt, OverviewGesture, shownBox, ViewGesture, workspaceAt, WorkspaceGesture, type GestureHost,
   type PointerAt,

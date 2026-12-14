@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { Box, Preload, Rect, Text, useClipboard, usePersistentState } from "proscenium";
+import { Box, Preload, Rect, Text, useClipboard, usePersistentState } from "smoothium";
 import { iconFile, launchApplication, useApplications, type ApplicationInfo } from "../lib/system/applications.js";
 import {
   hasAbout,

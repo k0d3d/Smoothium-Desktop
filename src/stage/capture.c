@@ -401,7 +401,7 @@ void capture_for_director(struct server *server, int64_t id, const struct captur
         capture->width = width;
         capture->height = height;
         const char *runtime = getenv("XDG_RUNTIME_DIR");
-        snprintf(capture->path, sizeof capture->path, "%s/proscenium-%d-capture-%lld.rgba",
+        snprintf(capture->path, sizeof capture->path, "%s/smoothium-%d-capture-%lld.rgba",
                  runtime ? runtime : "/tmp", getpid(), (long long)id);
         if (!server_gl_current(server)) {
             fail(capture, "The capture could not be rendered.");

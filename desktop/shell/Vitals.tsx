@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { useEffect, useState } from "react";
-import { Text } from "proscenium";
+import { Text } from "smoothium";
 import { bar, panel } from "../settings.js";
 import * as tokens from "../ui/tokens.js";
 

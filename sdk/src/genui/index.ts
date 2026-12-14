@@ -1,6 +1,6 @@
-// proscenium/genui: interfaces a model or a program writes as json-render specs
+// smoothium/genui: interfaces a model or a program writes as json-render specs
 // (https://github.com/vercel-labs/json-render), drawn natively with
-// proscenium/ui. A Surface holds a spec and its state and takes the JSON patches
+// smoothium/ui. A Surface holds a spec and its state and takes the JSON patches
 // they stream; GeneratedView draws one; catalogPrompt() teaches a model the
 // components it may use.
 

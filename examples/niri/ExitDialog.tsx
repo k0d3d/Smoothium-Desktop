@@ -1,4 +1,4 @@
-import { Box, Rect, scale, Screen, Text, useInput, useKeyboardGrab } from "proscenium";
+import { Box, Rect, scale, Screen, Text, useInput, useKeyboardGrab } from "smoothium";
 import { quit } from "../lib/system/session.js";
 import { motion } from "./config.js";
 import { keyCap } from "./HotkeyOverlay.js";

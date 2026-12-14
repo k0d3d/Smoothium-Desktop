@@ -4,7 +4,7 @@
  * out. A stack moves as one; expanded, its windows are laid out side by side
  * again where the stack sits. Canvas coordinates.
  */
-import type { Rectangle } from "proscenium";
+import type { Rectangle } from "smoothium";
 import type { Point } from "./snapping.js";
 import { bounds } from "./magnetism.js";
 import { tidy } from "./tidy.js";

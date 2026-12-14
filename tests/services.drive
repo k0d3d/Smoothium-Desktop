@@ -1,5 +1,5 @@
 extent 1024 768
-spawn /usr/bin/python3 tests/notification-fixture.py > "$PROSCENIUM_TEST_SCRATCH/action"
+spawn /usr/bin/python3 tests/notification-fixture.py > "$SMOOTHIUM_TEST_SCRATCH/action"
 sleep 900
 move 490 86
 click left
@@ -20,7 +20,7 @@ type first
 sleep 250
 key Return
 sleep 400
-spawn wl-paste --no-newline > "$PROSCENIUM_TEST_SCRATCH/selection"
+spawn wl-paste --no-newline > "$SMOOTHIUM_TEST_SCRATCH/selection"
 spawn /usr/bin/python3 tests/indicator-fixture.py
 sleep 1000
 move 694 16

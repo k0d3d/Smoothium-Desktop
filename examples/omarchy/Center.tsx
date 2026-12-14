@@ -14,8 +14,8 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Box, Rect, scale, Screen, useKeyboardGrab, useOutputs, type BoxProps, type StageKeyEvent } from "proscenium";
-import { focusNext, focusPrevious, Pressable } from "proscenium/ui";
+import { Box, Rect, scale, Screen, useKeyboardGrab, useOutputs, type BoxProps, type StageKeyEvent } from "smoothium";
+import { focusNext, focusPrevious, Pressable } from "smoothium/ui";
 import { useTime } from "../lib/system/clock.js";
 import { mediaCommand, useMedia, type MediaInfo } from "../lib/system/media.js";
 import { stopRecording, useCapture } from "./Capture.js";

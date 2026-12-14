@@ -42,7 +42,7 @@ import {
   type CameraInfo,
   type Motion,
   type OutputInfo,
-} from "proscenium";
+} from "smoothium";
 import { sharedDocument, type Drawing, type PaperDocument } from "./document.js";
 import paperPage from "./page/index.tsx?url";
 import {

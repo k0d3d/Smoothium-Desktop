@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Box, Rect, Spacer, Text } from "proscenium";
+import { Box, Rect, Spacer, Text } from "smoothium";
 import {
   Button,
   Checkbox,
@@ -12,8 +12,8 @@ import {
   Surface,
   TextField,
   useTheme,
-} from "proscenium/ui";
-import type { Rectangle } from "proscenium";
+} from "smoothium/ui";
+import type { Rectangle } from "smoothium";
 import type { Session } from "../herdr/client.js";
 import { icons } from "./icons.js";
 import { getShellPalette, SmallIconButton, type ThemePresetId } from "./components.js";

@@ -49,7 +49,7 @@ export default function Demo() {
         <div style={avatar}>SO</div>
         <div style={{ flex: 1 }}>
           <h2 style={{ fontSize: 17, fontWeight: 700, color: "#0f172a" }}>Seungheon Oh</h2>
-          <span style={{ color: "#64748b", fontSize: 12 }}>Proscenium · web elements</span>
+          <span style={{ color: "#64748b", fontSize: 12 }}>Smoothium · web elements</span>
         </div>
       </div>
       <p style={{ marginTop: 14, lineHeight: 1.5 }}>

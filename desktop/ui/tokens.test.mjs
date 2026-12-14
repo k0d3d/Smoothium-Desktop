@@ -17,7 +17,7 @@ const result = await build({
   write: false,
   format: "esm",
   platform: "node",
-  alias: { proscenium: sdk },
+  alias: { smoothium: sdk },
 });
 const tokens = await import("data:text/javascript;base64,"
   + Buffer.from(result.outputFiles[0].text).toString("base64"));

@@ -6,7 +6,7 @@ import {
   Spacer,
   Text,
   type WindowInfo,
-} from "proscenium";
+} from "smoothium";
 import {
   Button,
   Column,
@@ -20,7 +20,7 @@ import {
   TextField,
   blurTextFields,
   useTheme,
-} from "proscenium/ui";
+} from "smoothium/ui";
 import { icons, PERSONA_ICONS } from "./icons.js";
 import { paneName, type Session } from "../herdr/client.js";
 import type { TabKey } from "../herdr/Sidebar.js";

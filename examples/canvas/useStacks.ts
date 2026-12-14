@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useCompositorInstance, usePersistentState, type Rectangle } from "proscenium";
+import { useCompositorInstance, usePersistentState, type Rectangle } from "smoothium";
 import { pruneStacks, stackOf } from "./stacks.js";
 
 interface Saved {

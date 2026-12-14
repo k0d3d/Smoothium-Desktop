@@ -4,8 +4,8 @@
 // (a form, a list to triage, a review), which they wait on like a dialog. The
 // interfaces are this process's, so they close when the agent's session ends.
 //
-//     claude --mcp-config '{"mcpServers":{"proscenium":{"command":"…/scripts/proscenium-mcp"}}}'
-//     codex: [mcp_servers.proscenium] command = "…/scripts/proscenium-mcp", tool_timeout_sec = 3600
+//     claude --mcp-config '{"mcpServers":{"smoothium":{"command":"…/scripts/smoothium-mcp"}}}'
+//     codex: [mcp_servers.smoothium] command = "…/scripts/smoothium-mcp", tool_timeout_sec = 3600
 //
 // MCP over stdio is JSON-RPC, one message a line; nothing to install.
 
@@ -48,7 +48,7 @@ async function world(): Promise<UIClient> {
   for (let waited = 0; !client.isConnected && waited < 3000; waited += 100) {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  if (!client.isConnected) throw new Error("No Proscenium world is listening");
+  if (!client.isConnected) throw new Error("No Smoothium world is listening");
   return client;
 }
 
@@ -314,8 +314,8 @@ async function handle(message: Json): Promise<void> {
         return reply({ id, result: {
           protocolVersion: String(params.protocolVersion ?? "2025-06-18"),
           capabilities: { tools: {} },
-          serverInfo: { name: "proscenium", version: "1.0.0" },
-          instructions: "These tools put cards and interfaces on the person's screen in Proscenium and wait for what they do there. Prefer ask_person for a question; show_interface for anything richer (call interface_components first).",
+          serverInfo: { name: "smoothium", version: "1.0.0" },
+          instructions: "These tools put cards and interfaces on the person's screen in Smoothium and wait for what they do there. Prefer ask_person for a question; show_interface for anything richer (call interface_components first).",
         } });
       }
       case "ping":

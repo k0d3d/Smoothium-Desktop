@@ -13,7 +13,7 @@ assert.equal(selected["desktop.clock24"], false);
 const state = selected["desktop.v1"];
 assert.equal(state.stack.length, 2);
 assert.equal(state.stack.at(-1), Math.min(...state.stack));
-const final = JSON.parse(read("state/proscenium/desktop.json"));
+const final = JSON.parse(read("state/smoothium/desktop.json"));
 assert.deepEqual(final["desktop.v1"].stack, []);
 assert.match(read("log"), /check: .*: 0 of [1-9]\d* frames differed/);
 JS

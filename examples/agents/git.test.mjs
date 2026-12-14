@@ -13,22 +13,22 @@ import {
 
 test("parseWorktreePorcelain parses main, linked sibling, nested agent worktrees, and detached flags", () => {
   const raw = [
-    "worktree /home/sho/fun/proscenium",
+    "worktree /home/sho/fun/smoothium",
     "HEAD eb3dbe4aa6b5010faf576e5206979a0306c888b2",
     "branch refs/heads/webremote",
     "",
-    "worktree /home/sho/fun/proscenium-ui-refinement",
+    "worktree /home/sho/fun/smoothium-ui-refinement",
     "HEAD 0d3d0b1379fdf0bf3539eb89ecb73da63466222b",
     "branch refs/heads/ui-refinement",
     "locked reason here",
     "",
-    "worktree /home/sho/fun/proscenium/.claude/worktrees/agent-abc123",
+    "worktree /home/sho/fun/smoothium/.claude/worktrees/agent-abc123",
     "HEAD 67aacf2d1db5d793f08f4a8542deb79b779507d9",
     "detached",
     "prunable gitdir file points to non-existent location",
   ].join("\n");
 
-  const list = parseWorktreePorcelain(raw, "/home/sho/fun/proscenium-ui-refinement");
+  const list = parseWorktreePorcelain(raw, "/home/sho/fun/smoothium-ui-refinement");
   assert.equal(list.length, 3);
 
   assert.equal(list[0].isMain, true);
@@ -96,14 +96,14 @@ test("formatting helpers match Zed worktree/branch display conventions", () => {
   assert.equal(formatSyncBadge(0, 0), null);
   assert.equal(formatSyncBadge(3, 0), "↑3");
   assert.equal(formatSyncBadge(2, 1), "↑2 ↓1");
-  assert.equal(formatLinkedWorktreeLabel("proscenium", "proscenium-ui-refinement"), "ui-refinement");
-  assert.equal(formatLinkedWorktreeLabel("proscenium", "agent-a31a"), "agent-a31a");
+  assert.equal(formatLinkedWorktreeLabel("smoothium", "smoothium-ui-refinement"), "ui-refinement");
+  assert.equal(formatLinkedWorktreeLabel("smoothium", "agent-a31a"), "agent-a31a");
 });
 
-test("inspectRepo reads live proscenium repo and detects non-repo paths cleanly", async () => {
-  const snap = await inspectRepo("/home/sho/fun/proscenium/examples/agents");
+test("inspectRepo reads live smoothium repo and detects non-repo paths cleanly", async () => {
+  const snap = await inspectRepo("/home/sho/fun/smoothium/examples/agents");
   assert.equal(snap.isRepo, true);
-  assert.equal(snap.root, "/home/sho/fun/proscenium");
+  assert.equal(snap.root, "/home/sho/fun/smoothium");
   assert.ok(snap.repoName.length > 0);
   assert.ok(snap.worktrees.length >= 1);
   assert.ok(snap.headLabel);

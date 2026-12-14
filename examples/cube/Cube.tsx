@@ -11,7 +11,7 @@ import {
   translateZ,
   type Animation,
   type Paint,
-} from "proscenium";
+} from "smoothium";
 import { TilingWindow } from "../components/TilingWindow.js";
 import { font } from "../lib/theme.js";
 import { useCube } from "./CubeProvider.js";

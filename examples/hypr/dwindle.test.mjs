@@ -30,7 +30,7 @@ async function load(file) {
     plugins: [{
       name: "no-sdk",
       setup(build) {
-        build.onResolve({ filter: /^proscenium$/ }, () => ({ path: "proscenium", namespace: "stub" }));
+        build.onResolve({ filter: /^smoothium$/ }, () => ({ path: "smoothium", namespace: "stub" }));
         // A file imported for its path (`?url`), as the Omarchy world's rules reach: a path is all it gives.
         build.onResolve({ filter: /\?url$/ }, (args) => ({ path: args.path, namespace: "url" }));
         build.onLoad({ filter: /.*/, namespace: "url" }, (args) => ({ contents: `export default ${JSON.stringify(args.path)};`, loader: "js" }));

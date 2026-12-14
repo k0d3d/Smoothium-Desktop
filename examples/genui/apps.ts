@@ -2,9 +2,9 @@
 // running and starts again when it does. An app owns the interfaces it opens and
 // runs their logic itself (app.ts is its library); the world only draws them.
 //
-// Apps live in two places, the person's folder winning over Proscenium's:
-//   $XDG_DATA_HOME/proscenium/apps/NAME/   the person's own, and the ones the assistant writes
-//   examples/genui/apps/NAME/              the ones that ship with Proscenium
+// Apps live in two places, the person's folder winning over Smoothium's:
+//   $XDG_DATA_HOME/smoothium/apps/NAME/   the person's own, and the ones the assistant writes
+//   examples/genui/apps/NAME/              the ones that ship with Smoothium
 // Each holds main.ts (or main.js, main.mjs) and an app.json: { "title", "description" },
 // or a "command" ([program, ...args], run in the folder) for an app in any language.
 //
@@ -66,7 +66,7 @@ interface Kept {
 }
 
 // Kept across world reloads, which only make running apps reconnect.
-const kept = ((globalThis as Record<string, unknown>).__prosceniumApps ??= {
+const kept = ((globalThis as Record<string, unknown>).__smoothiumApps ??= {
   runs: new Map(), wanted: new Set(), backoff: new Map(), crashes: new Map(), restarts: new Map(), ended: new Map(),
   listeners: new Set(),
 }) as Kept;
@@ -82,7 +82,7 @@ const startMark = /(?:^|\n)=== \d{4}-\d\d-\d\dT[\d:.]+Z started\n/g;
 
 /**
  * Where apps run from (RUNNER, run.mjs), what they connect to (SOCKET) and where
- * Proscenium's own are (BUILTIN). The first call also starts the apps that were
+ * Smoothium's own are (BUILTIN). The first call also starts the apps that were
  * running when the last director stopped.
  */
 export function configureApps(options: { runner: string; socket: string; builtin: string }): void {
@@ -110,7 +110,7 @@ function changed(): void {
   for (const listener of [...kept.listeners]) listener();
 }
 
-/** Every app there is, by name; the person's hide Proscenium's of the same name. */
+/** Every app there is, by name; the person's hide Smoothium's of the same name. */
 export function listApps(): AppManifest[] {
   const found = new Map<string, AppManifest>();
   for (const [folder, builtin] of [[kept.builtin, true], [appsFolder(), false]] as const) {
@@ -203,8 +203,8 @@ export function startApp(name: string): { ok: boolean; error?: string } {
     writeSync(fd, startLine(new Date()));
     child = spawn(program!, args, {
       cwd: manifest.dir, stdio: ["ignore", fd, fd], detached: true,
-      env: { ...process.env, PROSCENIUM_UI_SOCKET: kept.socket, PROSCENIUM_APP: name, PROSCENIUM_APP_TITLE: manifest.title,
-             PROSCENIUM_APP_DIR: manifest.dir, PROSCENIUM_APP_DATA: state, NODE_ENV: "production" },
+      env: { ...process.env, SMOOTHIUM_UI_SOCKET: kept.socket, SMOOTHIUM_APP: name, SMOOTHIUM_APP_TITLE: manifest.title,
+             SMOOTHIUM_APP_DIR: manifest.dir, SMOOTHIUM_APP_DATA: state, NODE_ENV: "production" },
     });
   } catch (error) {
     return failed(error instanceof Error ? error.message : String(error));
@@ -366,7 +366,7 @@ function tail(file: string, bytes: number): string {
 export function trashApp(name: string): string {
   const manifest = findApp(name);
   if (!manifest) throw new Error(`No app "${name}"`);
-  if (manifest.builtin) throw new Error("That app ships with Proscenium: it can be stopped, not deleted");
+  if (manifest.builtin) throw new Error("That app ships with Smoothium: it can be stopped, not deleted");
   const kept = join(appsFolder(), ".trash", `${name}-${new Date().toISOString().replace(/[:.]/g, "-")}`);
   mkdirSync(kept, { recursive: true });
   move(manifest.dir, join(kept, "app"));

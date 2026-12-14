@@ -1,5 +1,5 @@
 import { memo, useContext, useEffect, useState, type ReactNode } from "react";
-import { Rect, Text, useOutputs, useRemote } from "proscenium";
+import { Rect, Text, useOutputs, useRemote } from "smoothium";
 import { useBattery, type BatteryInfo } from "../../lib/system/battery.js";
 import { run } from "../../lib/system/source.js";
 import { useMeta } from "../../meta/MetaProvider.js";

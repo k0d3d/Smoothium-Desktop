@@ -1,4 +1,4 @@
-import { type OutputInfo } from "proscenium";
+import { type OutputInfo } from "smoothium";
 import { useHypr } from "../hypr/HyprProvider.js";
 import { workspaceWindows } from "../hypr/tiling.js";
 import { useBattery, type BatteryInfo } from "../lib/system/battery.js";

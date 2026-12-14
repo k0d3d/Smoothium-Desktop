@@ -9,7 +9,7 @@ chord alt+F10
 sleep 350
 chord super+f
 sleep 600
-spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/full.json"
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/full.json"
 sleep 150
 chord super+f
 sleep 300
@@ -22,7 +22,7 @@ glide 480 320 300
 up left
 release super
 sleep 650
-spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/detached.json"
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/detached.json"
 sleep 150
 chord super+t
 sleep 250
@@ -33,7 +33,7 @@ glide 455 300 350
 up right
 release super
 sleep 650
-spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/resize.json"
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/resize.json"
 sleep 150
 move 600 300
 hold super
@@ -42,7 +42,7 @@ glide 2 300 450
 up left
 release super
 sleep 600
-spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/snap.json"
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/snap.json"
 sleep 150
 chord super+t
 sleep 250
@@ -50,13 +50,13 @@ chord super+shift+t
 sleep 450
 chord super+shift+Right
 sleep 700
-spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/second-monitor.json"
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/second-monitor.json"
 sleep 150
 chord super+shift+Left
 sleep 450
 chord super+shift+Page_Down
 sleep 700
-spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/moved.json"
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/moved.json"
 type echo desktop-two
 key Return
 hold super
@@ -66,7 +66,7 @@ key Down
 sleep 200
 release super
 sleep 700
-spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/back.json"
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/back.json"
 sleep 150
 chord alt+F4
 sleep 400

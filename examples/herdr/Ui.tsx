@@ -13,7 +13,7 @@
 //   - What an action has to say (done, failed, how to) is a toast at the bottom.
 
 import { useState, type ReactNode } from "react";
-import { Box, Rect, Spacer, Text, type Rectangle, type StagePointerEvent } from "proscenium";
+import { Box, Rect, Spacer, Text, type Rectangle, type StagePointerEvent } from "smoothium";
 import { useUiScale } from "./UiScale.js";
 
 export const look = {

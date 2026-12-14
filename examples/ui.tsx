@@ -1,10 +1,10 @@
-// Interactive showcase world for proscenium/ui:
+// Interactive showcase world for smoothium/ui:
 // 4 adaptive themes (Cupertino Glass, Obsidian Glass, GPUI Slate, Warm Paper),
 // zero-jitter hover/press/focus controls, vibrant frosted glass & ambient orbs,
 // squircle clipping, native TextField, ScrollView physics, Menu, Dialog, and Tooltip.
 
 import { useState } from "react";
-import { Background, Box, Rect, Screen, Shortcut, useOutputs, type StagePointerEvent } from "proscenium";
+import { Background, Box, Rect, Screen, Shortcut, useOutputs, type StagePointerEvent } from "smoothium";
 import {
   Badge,
   Button,
@@ -33,7 +33,7 @@ import {
   useToast,
   type MenuItem,
   type Theme,
-} from "proscenium/ui";
+} from "smoothium/ui";
 
 type ThemeKey = "glass" | "obsidian" | "gpui" | "paper";
 
@@ -99,7 +99,7 @@ export default function World() {
   const [checked, setChecked] = useState(true);
   const [progress, setProgress] = useState(0.62);
   const [indeterminate, setIndeterminate] = useState(false);
-  const [singleLine, setSingleLine] = useState("Native Proscenium UI — click, drag, double-click, Ctrl+Z/Y, or scroll horizontally when long");
+  const [singleLine, setSingleLine] = useState("Native Smoothium UI — click, drag, double-click, Ctrl+Z/Y, or scroll horizontally when long");
   const [notes, setNotes] = useState("Line one: try Tab / Shift+Tab between controls.\nLine two: drag to select or triple-click a line.\nLine three: rounded cards clip children cleanly!");
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -198,7 +198,7 @@ export default function World() {
               {compact ? (
                 <Column paddingX={14} paddingY={12} gap={10}>
                   <Row gap={8}>
-                    <Label variant="title" flexShrink={1}>Proscenium UI</Label>
+                    <Label variant="title" flexShrink={1}>Smoothium UI</Label>
                     <Badge count={preset.tag} tone="accent" />
                   </Row>
                   <Row gap={8}>
@@ -216,7 +216,7 @@ export default function World() {
                 <Row paddingX={20} paddingY={14} gap={12}>
                   <Column gap={2} flexGrow={1} flexShrink={1} minWidth={0}>
                     <Row gap={8}>
-                      <Label variant="title">Proscenium Native UI</Label>
+                      <Label variant="title">Smoothium Native UI</Label>
                       <Badge count={preset.tag} tone="accent" />
                     </Row>
                     <Label variant="caption" tone="muted">
@@ -411,7 +411,7 @@ export default function World() {
             x={menuAt?.x ?? 0}
             y={menuAt?.y ?? 0}
             bounds={bounds}
-            title="Proscenium UI"
+            title="Smoothium UI"
             items={menuItems}
             onClose={() => setMenuAt(null)}
           />

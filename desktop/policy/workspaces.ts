@@ -1,4 +1,4 @@
-import type { Rectangle } from "proscenium";
+import type { Rectangle } from "smoothium";
 
 type Box = { x: number; y: number; width?: number; height?: number };
 export interface State {

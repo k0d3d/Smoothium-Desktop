@@ -1,7 +1,7 @@
 /**
  * Graphical Polkit / PAM authentication agent controller: supervises
  * `polkitd.py` over line-delimited JSON so PolicyKit prompts appear as native
- * themed overlays in Proscenium without needing external polkit-gnome/kde agents.
+ * themed overlays in Smoothium without needing external polkit-gnome/kde agents.
  */
 
 import { spawn, type ChildProcess } from "node:child_process";
@@ -155,7 +155,7 @@ function stopHelper(): void {
 function startHelper(): void {
   if (runtime.proc || runtime.stopped) return;
   // Never hijack the host user session's Polkit agent inside headless tests.
-  if (process.env.PROSCENIUM_TEST_SCRATCH && process.env.OMARCHY_POLKIT_TEST !== "1") {
+  if (process.env.SMOOTHIUM_TEST_SCRATCH && process.env.OMARCHY_POLKIT_TEST !== "1") {
     if (process.env.OMARCHY_POLKIT_PREVIEW === "1" && !runtime.preview) {
       runtime.preview = true;
       polkitStore.set({

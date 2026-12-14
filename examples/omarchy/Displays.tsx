@@ -14,8 +14,8 @@ import {
   type OutputTransform,
   type StageKeyEvent,
   type StagePointerEvent,
-} from "proscenium";
-import { focusNext, focusPrevious } from "proscenium/ui";
+} from "smoothium";
+import { focusNext, focusPrevious } from "smoothium/ui";
 import { useSession, useSurfaceIs } from "./session.js";
 import { alpha, useLook } from "./style.js";
 import {

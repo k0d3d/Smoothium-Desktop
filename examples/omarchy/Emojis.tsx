@@ -15,7 +15,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Box, Group, instant, Rect, Text, useClipboard, useFocusedWindow, type StageKeyEvent, type StagePointerEvent, type StageWheelEvent } from "proscenium";
+import { Box, Group, instant, Rect, Text, useClipboard, useFocusedWindow, type StageKeyEvent, type StagePointerEvent, type StageWheelEvent } from "smoothium";
 import { pasteInto } from "./Clipboard.js";
 import { omarchyPath } from "./launcher/omarchy.js";
 import { EmptyState, Field, metrics, Overlay, OverlayLayer, Presence, useFixedFrame, useSettled } from "./launcher/Overlay.js";

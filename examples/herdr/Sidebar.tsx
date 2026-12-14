@@ -11,7 +11,7 @@
 // right-clicking it or its ⋯ asks the world for its menu, which holds the rest.
 
 import { useState } from "react";
-import { Box, Group, Rect, Spacer, Text, type OutputInfo, type WindowInfo } from "proscenium";
+import { Box, Group, Rect, Spacer, Text, type OutputInfo, type WindowInfo } from "smoothium";
 import { UiScreen } from "./UiScale.js";
 import { isMenuPress, MoreButton, rowFill, SelectedBar, usePointAt } from "./Ui.js";
 import { looks, paneName, type AgentStatus, type Pane, type Session, type Snapshot, type Tab } from "./client.js";

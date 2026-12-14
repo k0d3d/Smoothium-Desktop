@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { memo, useState } from "react";
-import { Group, Image, instant, Rect, scale, type OutputInfo, type UniformValue } from "proscenium";
+import { Group, Image, instant, Rect, scale, type OutputInfo, type UniformValue } from "smoothium";
 import fullBackground from "./assets/wallpaper/bg.png?url";
 import smallBackground from "./assets/wallpaper/bg-2560.png?url";
 import fullBars from "./assets/wallpaper/bars.png?url";

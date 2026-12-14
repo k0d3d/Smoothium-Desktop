@@ -17,7 +17,7 @@ import {
 import { detectProcessAgentAndSession, isTerminalAppId, parseAgentAppId } from "./personas.ts";
 
 test("encodeClaudeProjectDir matches Claude project directory naming", () => {
-  assert.equal(encodeClaudeProjectDir("/home/sho/fun/proscenium"), "-home-sho-fun-proscenium");
+  assert.equal(encodeClaudeProjectDir("/home/sho/fun/smoothium"), "-home-sho-fun-smoothium");
   assert.equal(
     encodeClaudeProjectDir("/home/sho/fun/Lean-blaster/.claude/worktrees/foo/"),
     "-home-sho-fun-Lean-blaster--claude-worktrees-foo",
@@ -29,7 +29,7 @@ test("parseClaudeJsonl pairs tool_use calls with tool_result outputs and preserv
     JSON.stringify({
       type: "user",
       uuid: "u1",
-      cwd: "/home/sho/fun/proscenium",
+      cwd: "/home/sho/fun/smoothium",
       timestamp: "2026-12-02T17:00:00Z",
       message: { role: "user", content: "Fix the scroll bug in src/input.c" },
     }),
@@ -43,7 +43,7 @@ test("parseClaudeJsonl pairs tool_use calls with tool_result outputs and preserv
         usage: { input_tokens: 1200, output_tokens: 340 },
         content: [
           { type: "thinking", thinking: "Let me inspect src/input.c first." },
-          { type: "tool_use", id: "call_1", name: "Read", input: { file_path: "/home/sho/fun/proscenium/src/input.c" } },
+          { type: "tool_use", id: "call_1", name: "Read", input: { file_path: "/home/sho/fun/smoothium/src/input.c" } },
         ],
       },
     }),
@@ -79,7 +79,7 @@ test("parseClaudeJsonl pairs tool_use calls with tool_result outputs and preserv
   assert.equal(session.turns[1].blocks[0].kind, "thinking");
   assert.equal(session.turns[1].blocks[1].kind, "tool");
   assert.equal(session.turns[1].blocks[1].name, "Read");
-  assert.equal(session.turns[1].blocks[1].filePath, "/home/sho/fun/proscenium/src/input.c");
+  assert.equal(session.turns[1].blocks[1].filePath, "/home/sho/fun/smoothium/src/input.c");
   assert.equal(session.turns[1].blocks[1].status, "done");
   assert.equal(session.turns[1].blocks[1].output, "int main() { return 0; }");
   assert.equal(session.turns[1].blocks[2].kind, "text");
@@ -87,7 +87,7 @@ test("parseClaudeJsonl pairs tool_use calls with tool_result outputs and preserv
 
 test("parseCodexJsonl extracts reasoning, tool calls/outputs, and assistant replies", () => {
   const sample = [
-    JSON.stringify({ type: "session_meta", payload: { cwd: "/home/sho/fun/proscenium", model: "gpt-5.4" } }),
+    JSON.stringify({ type: "session_meta", payload: { cwd: "/home/sho/fun/smoothium", model: "gpt-5.4" } }),
     JSON.stringify({
       type: "response_item",
       timestamp: "2026-12-02T17:01:00Z",
@@ -167,7 +167,7 @@ test("parseAntigravityJsonl extracts user prompts, thinking, tool calls/outputs,
       input_tokens: 1000,
       output_tokens: 200,
       thinking: "Inspecting local transcripts first.",
-      tool_calls: [{ name: "read_file", arguments: { Path: "/home/sho/fun/proscenium/src/render.c" } }],
+      tool_calls: [{ name: "read_file", arguments: { Path: "/home/sho/fun/smoothium/src/render.c" } }],
     }),
     JSON.stringify({
       type: "GENERIC",
@@ -189,18 +189,18 @@ test("parseAntigravityJsonl extracts user prompts, thinking, tool calls/outputs,
   assert.equal(session.turns.length, 2);
   assert.equal(session.turns[1].blocks.length, 3);
   assert.equal(session.turns[1].blocks[1].kind, "tool");
-  assert.equal(session.turns[1].blocks[1].filePath, "/home/sho/fun/proscenium/src/render.c");
+  assert.equal(session.turns[1].blocks[1].filePath, "/home/sho/fun/smoothium/src/render.c");
   assert.equal(session.turns[1].blocks[1].status, "done");
   assert.equal(session.turns[1].blocks[2].text, "Native chat view is live!");
 });
 
 test("watchTranscriptSession streams appended JSONL lines via inotify and handles split chunks", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "proscenium-transcript-"));
+  const dir = await mkdtemp(join(tmpdir(), "smoothium-transcript-"));
   const filePath = join(dir, "live.jsonl");
   const line1 = JSON.stringify({
     type: "user",
     uuid: "u1",
-    cwd: "/home/sho/fun/proscenium",
+    cwd: "/home/sho/fun/smoothium",
     timestamp: "2026-12-02T18:00:00Z",
     message: { role: "user", content: "Hello streaming" },
   });
@@ -230,11 +230,11 @@ test("watchTranscriptSession streams appended JSONL lines via inotify and handle
         source: "claude",
         sessionId: "live",
         title: "live",
-        cwd: "/home/sho/fun/proscenium",
+        cwd: "/home/sho/fun/smoothium",
         updatedAt: Date.now(),
         sourcePath: filePath,
       },
-      cwd: "/home/sho/fun/proscenium",
+      cwd: "/home/sho/fun/smoothium",
       label: "Claude",
     },
     (u) => {
@@ -287,7 +287,7 @@ test("extractLiveCliPeek filters TUI chrome and returns the latest meaningful st
 });
 
 test("isTerminalAppId and parseAgentAppId exclude non-terminal GUI apps from Chat mode", () => {
-  assert.equal(isTerminalAppId("proscenium.agent/claude/ag_claude_1"), true);
+  assert.equal(isTerminalAppId("smoothium.agent/claude/ag_claude_1"), true);
   assert.equal(isTerminalAppId("foot"), true);
   assert.equal(isTerminalAppId("com.mitchellh.ghostty"), true);
   assert.equal(isTerminalAppId("chromium"), false);

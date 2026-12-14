@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Box, Rect, Reserve, Screen, Spacer, Text, useFocusedWindow } from "proscenium";
+import { Box, Rect, Reserve, Screen, Spacer, Text, useFocusedWindow } from "smoothium";
 import { useTime } from "../lib/system/clock.js";
 import { sameTarget, type Target } from "./model.js";
 import { showEverything } from "./navigation.js";

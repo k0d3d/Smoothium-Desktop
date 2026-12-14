@@ -1,4 +1,4 @@
-import { Screen, spring, Window } from "proscenium";
+import { Screen, spring, Window } from "smoothium";
 import { useDeck } from "./DeckProvider.js";
 import { Dialog } from "./Dialog.js";
 

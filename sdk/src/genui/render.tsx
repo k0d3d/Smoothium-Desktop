@@ -1,7 +1,7 @@
 // Draws a generated interface: walks its json-render spec from the root,
 // resolving visibility, repeats, dynamic props and two-way bindings against its
 // state with json-render's own functions, and renders each element with
-// proscenium/ui. Events run the element's `on` bindings: setState, pushState and
+// smoothium/ui. Events run the element's `on` bindings: setState, pushState and
 // removeState change the state here, and any other action goes to `onAction`,
 // for whoever owns the interface.
 //
@@ -1038,7 +1038,7 @@ function Sparkline({ props, box }: Rendered) {
   );
 }
 
-const imageFolder = join(process.env.XDG_RUNTIME_DIR || tmpdir(), "proscenium-genui-images");
+const imageFolder = join(process.env.XDG_RUNTIME_DIR || tmpdir(), "smoothium-genui-images");
 
 /** SRC as a file the compositor can open: an absolute path as it is, an https URL fetched once. */
 function useImageFile(src: string): string | null {

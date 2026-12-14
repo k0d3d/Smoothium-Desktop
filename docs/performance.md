@@ -1,6 +1,6 @@
 # Performance and stability
 
-Measured on the development machine on 13 December 2026: headless Proscenium on an AMD integrated GPU, one 1920×1080 output at 60 Hz, the imported GNOME profile, Node 24. The compositor and its Node director were sampled with `pidstat` for five seconds after each scenario settled. Frame costs came from `PROSCENIUM_FRAME_LOG=1` during a workspace slide and the overview opening.
+Measured on the development machine on 13 December 2026: headless Smoothium on an AMD integrated GPU, one 1920×1080 output at 60 Hz, the imported GNOME profile, Node 24. The compositor and its Node director were sampled with `pidstat` for five seconds after each scenario settled. Frame costs came from `SMOOTHIUM_FRAME_LOG=1` during a workspace slide and the overview opening.
 
 ## Settled cost
 

@@ -5,7 +5,7 @@
  * they come back from JSON as strings.
  */
 
-import type { CameraMove, Rectangle } from "proscenium";
+import type { CameraMove, Rectangle } from "smoothium";
 import { initialHyprState, type Layout } from "../hypr/state.js";
 import type { Env } from "../niri/model.js";
 import { clearSpot, type Room, type Size } from "./geometry.js";

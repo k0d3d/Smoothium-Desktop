@@ -114,7 +114,7 @@ import {
   useOutputs,
   useWindowIds,
   WheelBinding,
-} from "proscenium";
+} from "smoothium";
 import { CanvasWindow } from "./canvas/CanvasWindow.js";
 import { Guides } from "./canvas/Guides.js";
 import { strengths } from "./canvas/magnetism.js";
@@ -124,7 +124,7 @@ import { PaperToolbar } from "./canvas/paper/Toolbar.js";
 import { Selection } from "./canvas/Selection.js";
 import { closure } from "./canvas/stacks.js";
 import { arrangements, presetKeys, titles, type Preset } from "./canvas/tiling.js";
-import { Toast, useToast, type ToastMessage } from "proscenium/ui";
+import { Toast, useToast, type ToastMessage } from "smoothium/ui";
 import { RoomFrames, RoomHeaders, SelectionMenu } from "./canvas/RoomFrames.js";
 import { NiriRoomKeys } from "./canvas/NiriRoomKeys.js";
 import { RoomGestures, RoomTouchBar, useNiriBackgroundSwipe } from "./canvas/RoomGestures.js";

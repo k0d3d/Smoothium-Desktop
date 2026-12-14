@@ -2,7 +2,7 @@ import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import { useEffect, useState } from "react";
-import { Box, Rect, Spacer, Text } from "proscenium";
+import { Box, Rect, Spacer, Text } from "smoothium";
 import {
   Button,
   Divider,
@@ -14,8 +14,8 @@ import {
   Surface,
   TextField,
   useTheme,
-} from "proscenium/ui";
-import type { Rectangle } from "proscenium";
+} from "smoothium/ui";
+import type { Rectangle } from "smoothium";
 import { listDirectories } from "../herdr/files.js";
 import { icons } from "./icons.js";
 import { getShellPalette, SmallIconButton, type ThemePresetId } from "./components.js";

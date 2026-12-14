@@ -1,5 +1,5 @@
 project(
-  'proscenium',
+  'smoothium',
   'c',
   version: '0.1.0',
   meson_version: '>=1.3',
@@ -175,7 +175,7 @@ foreach name : ['wlr-output-power-management-unstable-v1']
 endforeach
 
 executable(
-  'proscenium',
+  'smoothium',
   sources, server_protocols, remote_page, remote_client_js, remote_icon_192, remote_icon_512,
   include_directories: include_directories('src', 'web'),
   dependencies: compositor_deps,
@@ -187,8 +187,8 @@ cmake = find_program('cmake', required: get_option('web'))
 if cmake.found()
   web_build = meson.current_build_dir() / 'web'
   custom_target(
-    'proscenium-web-helper',
-    output: 'proscenium-web-helper.stamp',
+    'smoothium-web-helper',
+    output: 'smoothium-web-helper.stamp',
     command: [
       'sh', '-c',
       '"$0" -S "$1" -B "$2" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null'
@@ -247,7 +247,7 @@ executable(
   build_by_default: get_option('web').enabled(),
 )
 
-# proscenium-drive plays scripted input into headless sessions (tests/headless.sh).
+# smoothium-drive plays scripted input into headless sessions (tests/headless.sh).
 wayland_client = dependency('wayland-client')
 drive_protocols = []
 foreach name : ['wlr-virtual-pointer-unstable-v1', 'virtual-keyboard-unstable-v1']
@@ -265,5 +265,5 @@ foreach name : ['wlr-virtual-pointer-unstable-v1', 'virtual-keyboard-unstable-v1
     command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'],
   )
 endforeach
-executable('proscenium-drive', 'tests/drive.c', drive_protocols,
+executable('smoothium-drive', 'tests/drive.c', drive_protocols,
            dependencies: [wayland_client, xkbcommon])

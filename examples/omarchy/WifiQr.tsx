@@ -5,8 +5,8 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Box, Rect, Screen, Text, useClipboard, useKeyboardGrab, useOutputs, type StageKeyEvent } from "proscenium";
-import { Pressable } from "proscenium/ui";
+import { Box, Rect, Screen, Text, useClipboard, useKeyboardGrab, useOutputs, type StageKeyEvent } from "smoothium";
+import { Pressable } from "smoothium/ui";
 import { useSession, useSurfaceIs } from "./session.js";
 import { alpha, useLook } from "./style.js";
 import { call } from "./system/exec.js";

@@ -69,7 +69,7 @@ export interface VoiceState {
   error: string | null;
 }
 
-const configDir = join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "proscenium");
+const configDir = join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "smoothium");
 const keyFile = join(configDir, "gemini-key");
 const prefsFile = join(configDir, "voice.json");
 const envFile = join(configDir, "env");
@@ -79,7 +79,7 @@ const defaultModel =
   process.env.GEMINI_LIVE_MODEL ??
   "models/gemini-4-live";
 
-const systemInstruction = `You are Omarchy's built-in voice assistant on a Linux Wayland desktop running Proscenium.
+const systemInstruction = `You are Omarchy's built-in voice assistant on a Linux Wayland desktop running Smoothium.
 You can handle simple quick actions directly AND delegate any complex multi-step work to a smarter autonomous background agent.
 
 Guidelines:

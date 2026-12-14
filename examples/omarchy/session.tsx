@@ -6,7 +6,7 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { useOutputs, usePersistentState, useRemote, type OutputInfo } from "proscenium";
+import { useOutputs, usePersistentState, useRemote, type OutputInfo } from "smoothium";
 import { backgroundOf } from "./backgrounds.js";
 import { config, type DockBackground, type DockVisibility } from "./config.js";
 import { LookContext, makeLook } from "./style.js";

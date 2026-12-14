@@ -19,7 +19,7 @@ import {
   type OutputInfo,
   type Rectangle,
   type WindowInfo,
-} from "proscenium";
+} from "smoothium";
 import { cardOf } from "../deck/DeckProvider.js";
 import { deckTable } from "../deck/layout.js";
 import type { Direction } from "../lib/geometry.js";

@@ -9,7 +9,7 @@
  * commands. With no share running nothing wakes, and PipeWire is only
  * connected while a stream exists.
  *
- * Install `data/proscenium.portal` and `data/proscenium-portals.conf` so the
+ * Install `data/smoothium.portal` and `data/smoothium-portals.conf` so the
  * portal frontend routes ScreenCast and GlobalShortcuts here (see
  * `data/README.md`).
  */
@@ -19,7 +19,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define SCREENCAST_BUS_NAME "org.freedesktop.impl.portal.desktop.proscenium"
+#define SCREENCAST_BUS_NAME "org.freedesktop.impl.portal.desktop.smoothium"
 /* Largest stream; larger sources should be scaled down to fit. */
 #define SCREENCAST_MAX_WIDTH 3840
 #define SCREENCAST_MAX_HEIGHT 2160

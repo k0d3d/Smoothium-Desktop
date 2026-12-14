@@ -21,18 +21,18 @@ How the TypeScript director (`node`, [`sdk`](../sdk)) and the compositor
 ## Transport
 
 **Socket.** The compositor listens on a Unix stream socket, by default
-`$XDG_RUNTIME_DIR/proscenium-<compositor pid>.sock`, created with mode `0600`
+`$XDG_RUNTIME_DIR/smoothium-<compositor pid>.sock`, created with mode `0600`
 and a backlog of 4. At startup an existing file at that path is probed: if
 nothing accepts on it, the file is deleted; if something does, startup fails
 with "Another compositor is listening".
 
-**Launch.** `proscenium --script WORLD.tsx` starts the director as
-`node --enable-source-maps sdk/bin/proscenium.mjs WORLD.tsx` with:
+**Launch.** `smoothium --script WORLD.tsx` starts the director as
+`node --enable-source-maps sdk/bin/smoothium.mjs WORLD.tsx` with:
 
 | Variable | Meaning |
 | --- | --- |
-| `PROSCENIUM_SOCKET` | The socket path (`--socket` overrides it). |
-| `PROSCENIUM_PARENT` | The compositor's pid. Before each connection attempt the director exits if this is no longer its parent pid, so an orphaned director never retries forever. |
+| `SMOOTHIUM_SOCKET` | The socket path (`--socket` overrides it). |
+| `SMOOTHIUM_PARENT` | The compositor's pid. Before each connection attempt the director exits if this is no longer its parent pid, so an orphaned director never retries forever. |
 | `WAYLAND_DISPLAY` | The compositor's display, for clients the director launches. |
 
 **Framing.** Each message is one JSON object encoded as UTF-8 and terminated by
@@ -155,7 +155,7 @@ and the runtime then shuts down.
 
 | Message | Fields | Effect |
 | --- | --- | --- |
-| `hello` | `protocol: 3`, `client` (the SDK sends `"proscenium"`) | Handshake; answered by `welcome`. |
+| `hello` | `protocol: 3`, `client` (the SDK sends `"smoothium"`) | Handshake; answered by `welcome`. |
 | `commit` | `ops`: array of [ops](#scene-transactions) | One scene transaction. |
 | `focus` | `window`: id or `null` | Focuses the window on the first seat, or clears focus. |
 | `close` | `window`: id | Asks the client to close. |
@@ -171,14 +171,14 @@ and the runtime then shuts down.
 | `idle-inhibit` | `inhibit`: boolean | While `true`, idling is inhibited as by a shown window's idle inhibitor (`idle-inhibit` feature): `idle` thresholds are not reached, and once the last inhibitor lets go, the director's or a window's, idle counts from then. Not reported in `idle-inhibited`, which tells of windows. A director that goes away lets go. |
 | `output-power` | `on`: boolean, optional `output` (a name; `null` or missing for all), optional `wake-on-input` (boolean, default `true`) | Powers outputs off or on as DPMS does (`output-power` feature): disabled, with mode, place and size kept, drawing nothing; on, repainted whole. A commit that fails is tried again until it takes. `wake-on-input` belongs to each output powered off: with it, a key press, pointer motion, button press, wheel, touch or gesture powers that output on, and still goes where it would have; releases do not. An output powered off by a client (wlr-output-power-management) wakes so too. A director that goes away leaves every output to wake at input. An output not known is ignored. |
 | `watch-input` | `watch`: boolean | While `true`, every key and button press, wheel motion and gesture start is also told to the director as an `input` message; each still reaches its target. |
-| `remote-identity` | `name`: string or `null`; optional `short-name`; optional `icons`: one or two paths | Names the [remote access](GUIDE.md#remote-access) viewer page: `name` (1 to 63 bytes on one line) is its title, its web manifest's name and the badge on its own cards, `short-name` (the same limits; `name` by default) goes under an installed app's icon, and `icons` are its favicon and app icons: square PNG files, 32 to 1024 pixels a side and at most 1 MiB each, the smaller served as `icon-192.png` and the larger as `icon-512.png`, one as both. The compositor reads the files once. A `null` name is "Proscenium Remote" with Proscenium's icons again, as is the director going away; a message that is refused changes nothing. Accepted and ignored without `--remote`. |
+| `remote-identity` | `name`: string or `null`; optional `short-name`; optional `icons`: one or two paths | Names the [remote access](GUIDE.md#remote-access) viewer page: `name` (1 to 63 bytes on one line) is its title, its web manifest's name and the badge on its own cards, `short-name` (the same limits; `name` by default) goes under an installed app's icon, and `icons` are its favicon and app icons: square PNG files, 32 to 1024 pixels a side and at most 1 MiB each, the smaller served as `icon-192.png` and the larger as `icon-512.png`, one as both. The compositor reads the files once. A `null` name is "Smoothium Remote" with Smoothium's icons again, as is the director going away; a message that is refused changes nothing. Accepted and ignored without `--remote`. |
 | `share-accept` | `id`, then `window`, or `output` (default: the first) with optional `region {x, y, width, height}` in output-logical pixels | Starts a screen share. The client must have asked for that kind of source, and the region must lie within the output and be at least 8×8. |
 | `share-cancel` | `id` | Declines a pending share or stops a running one. |
 | `capture` | `id` (non-negative integer), then a source as in `share-accept` | Takes a screenshot; answered by `captured`. A region may be as small as 1×1. |
 | `measure` | `requests: [{key, props}]`, at most 1000 per message | Asks for text sizes; answered by `measured`. |
 
 ```json
-{"type":"hello","protocol":3,"client":"proscenium"}
+{"type":"hello","protocol":3,"client":"smoothium"}
 {"type":"camera","output":null,"x":400,"y":300,"zoom":2,"transition":{"type":"spring","stiffness":170,"damping":26,"mass":1}}
 {"type":"capture","id":3,"output":"eDP-1","region":{"x":0,"y":0,"width":640,"height":400}}
 ```
@@ -525,7 +525,7 @@ duration on screen. All outputs share one clock: the first frame on any output
 starts the motion. A camera moved by a `camera` message or a `camera` node's
 props starts the same way, at the same moment as the nodes the same commit
 moves, so a node moved by the camera's travel with the same transition stays put
-on screen on every frame. `PROSCENIUM_TRACE_ANIM=1` logs, per frame, what it sampled,
+on screen on every frame. `SMOOTHIUM_TRACE_ANIM=1` logs, per frame, what it sampled,
 how long it took and when it was presented.
 
 Omitted fields take the defaults shown above. The SDK's
@@ -785,7 +785,7 @@ compositor returns its logical `width` and `height`. The SDK:
   so `captured` may follow later messages. Answers keep the order of the
   requests, and a director that went or was replaced hears none of its own.
 - *Handoff:* it writes the pixels to
-  `$XDG_RUNTIME_DIR/proscenium-<compositor pid>-capture-<id>.rgba` as
+  `$XDG_RUNTIME_DIR/smoothium-<compositor pid>-capture-<id>.rgba` as
   `width × height × 4` bytes of RGBA, top row first, then sends the path.
   Encoding stays off the compositor's loop.
 - *Cleanup:* from then on the file belongs to the director, which reads it,

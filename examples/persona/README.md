@@ -1,10 +1,10 @@
 # Persona
 
-A Persona 3 Reload shell for Proscenium, after
+A Persona 3 Reload shell for Smoothium, after
 [**Persona-Quickshell**](https://github.com/Yujonpradhananga/Persona-Quickshell)
 by **Yujon Pradhananga**, a Quickshell (QML) configuration for Hyprland. Its
 look, layout, timings and art are his. This world rebuilds it in React on
-Proscenium, over the [hypr](../hypr.tsx) example's tiling.
+Smoothium, over the [hypr](../hypr.tsx) example's tiling.
 
 ## Running
 
@@ -12,14 +12,14 @@ The art, video and fonts are not part of this repository. Fetch them once:
 
 ```sh
 scripts/fetch-persona                                 # about 40 MB into examples/persona/assets
-build/meson/proscenium --script examples/persona.tsx  # or scripts/run-session examples/persona.tsx
+build/meson/smoothium --script examples/persona.tsx  # or scripts/run-session examples/persona.tsx
 ```
 
 `scripts/fetch-persona` needs Python 3, network access, and ffmpeg or VLC
 (`cvlc`), and preferably Pillow or ffmpeg for the wallpaper's smaller copies. It
 downloads Persona-Quickshell at a pinned commit and converts its H.264 videos to
 VP9, which Chromium as CEF builds it can play. It also installs the stand-in
-fonts into `~/.local/share/fonts/proscenium-persona` for the compositor's own
+fonts into `~/.local/share/fonts/smoothium-persona` for the compositor's own
 text. Without the assets, the world still tiles windows and says how to fetch
 them.
 

@@ -10,7 +10,7 @@ import { existsSync, readdirSync, readFileSync, watch, type FSWatcher } from "no
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { useEffect } from "react";
-import { launch } from "proscenium";
+import { launch } from "smoothium";
 import { onPath } from "../launcher/actions.js";
 import { hasCommand, omarchyPath, runInTerminal } from "../launcher/omarchy.js";
 import type { SessionValue } from "../session.js";

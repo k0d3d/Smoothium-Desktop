@@ -4,12 +4,12 @@
 // and the Wi-Fi network and its signal when it is wireless; other connections
 // that are up under it.
 //
-//     proscenium-ui start network
+//     smoothium-ui start network
 
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
-import { app } from "proscenium-app";
+import { app } from "smoothium-app";
 
 const ui = app({ name: "network", title: "Network" });
 

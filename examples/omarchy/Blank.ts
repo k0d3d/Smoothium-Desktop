@@ -14,7 +14,7 @@
  */
 
 import { useEffect, useRef } from "react";
-import { setOutputPower, useFeature, useIdle, useOutputs } from "proscenium";
+import { setOutputPower, useFeature, useIdle, useOutputs } from "smoothium";
 import { config } from "./config.js";
 
 export function useBlank(locked: boolean, checking: boolean): void {

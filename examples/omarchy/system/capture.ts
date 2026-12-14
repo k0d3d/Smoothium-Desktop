@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { copyData, launch, screenshot, type Rectangle } from "proscenium";
+import { copyData, launch, screenshot, type Rectangle } from "smoothium";
 import { nightTint, type CaptureMode, type SessionValue } from "../session.js";
 import { call } from "./exec.js";
 import { encodeShot } from "./pngencode.js";

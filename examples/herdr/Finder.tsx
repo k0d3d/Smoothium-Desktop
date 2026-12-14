@@ -2,7 +2,7 @@
 // everything, centered. It stays mounted, so it opens at once; autoFocus gives
 // it the keyboard whenever it shows.
 
-import { Rect, scale, spring, Web, type OutputInfo } from "proscenium";
+import { Rect, scale, spring, Web, type OutputInfo } from "smoothium";
 import finderPage from "../pages/finder/index.tsx?url";
 import type { FinderMode, FinderProject, FinderProps } from "../pages/finder/index.js";
 import { usePageChannel } from "./channel.js";

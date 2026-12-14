@@ -40,7 +40,7 @@ const showcase: Partial<Spec> = {
     chart: { type: "BarChart", props: { data: [{ label: "Mon", value: 3.5 }, { label: "Tue", value: 5 },
       { label: "Wed", value: 2 }, { label: "Thu", value: 4.2 }, { label: "Fri", value: 1 }], unit: "h", orientation: "vertical", height: 90 },
              children: [] },
-    table: { type: "Table", props: { columns: ["Project", "Hours"], rows: [["Proscenium", 12.5], ["Errands", 3]] }, children: [] },
+    table: { type: "Table", props: { columns: ["Project", "Hours"], rows: [["Smoothium", 12.5], ["Errands", 3]] }, children: [] },
   },
 };
 
@@ -49,7 +49,7 @@ const reading: Partial<Spec> = {
   elements: {
     card: { type: "Card", props: { title: "Release notes", subtitle: "v0.4 · generative UI" }, children: ["md", "code", "kv", "progress"] },
     md: { type: "Markdown", props: { text: "Interfaces are **json-render** specs, drawn natively:\n\n- no Wayland surface\n- no buffers to copy\n- `state` changes cost one small commit\n\n> Drag a card by its title bar." }, children: [] },
-    code: { type: "Code", props: { text: "proscenium-ui ask \"Ship it?\" --choices Yes,No" }, children: [] },
+    code: { type: "Code", props: { text: "smoothium-ui ask \"Ship it?\" --choices Yes,No" }, children: [] },
     kv: { type: "KeyValue", props: { label: "Components", value: 27 }, children: [] },
     progress: { type: "ProgressBar", props: { label: "Rollout", value: 0.7, showValue: true, tone: "success" }, children: [] },
   },

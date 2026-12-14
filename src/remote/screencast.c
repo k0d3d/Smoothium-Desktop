@@ -1100,10 +1100,10 @@ static void accept_session(struct session *session, const struct command *comman
     session->y = command->y;
     session->pixels = xcalloc((size_t)session->width * session->height, 4);
     session->stream = pw_stream_new(
-        screencast->core, "Proscenium screen sharing",
+        screencast->core, "Smoothium screen sharing",
         pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY, "Capture",
                           PW_KEY_MEDIA_ROLE, "Screen", PW_KEY_MEDIA_CLASS, "Video/Source",
-                          PW_KEY_NODE_DESCRIPTION, "Proscenium selected source", NULL));
+                          PW_KEY_NODE_DESCRIPTION, "Smoothium selected source", NULL));
     if (!session->stream) {
         close_session(session);
         return;

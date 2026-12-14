@@ -1700,7 +1700,7 @@ static void sample_channel(struct channel *channel, double time, bool *moving, b
     if (!motion_loops(channel->motion)) *finite = true;
 }
 
-/* PROSCENIUM_TRACE_ANIM: how far along what moves of NODE is at TIME, after sampling. */
+/* SMOOTHIUM_TRACE_ANIM: how far along what moves of NODE is at TIME, after sampling. */
 static void trace_motion_of(const struct node *node, double time) {
     for (int key = 0; key < PROP_COUNT; key++) {
         const struct channel *channel = node->channels[key].items;

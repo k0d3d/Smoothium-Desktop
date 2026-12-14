@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Box, Rect, Spacer, Text } from "proscenium";
+import { Box, Rect, Spacer, Text } from "smoothium";
 import {
   Button,
   Column,
@@ -10,7 +10,7 @@ import {
   SelectableText,
   TextField,
   type ScrollViewHandle,
-} from "proscenium/ui";
+} from "smoothium/ui";
 import { getShellPalette, type ThemePresetId } from "./components.js";
 import { icons, PERSONA_ICONS } from "./icons.js";
 import type { AgentPersona } from "./personas.js";

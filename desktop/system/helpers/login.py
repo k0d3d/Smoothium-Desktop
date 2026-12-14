@@ -33,7 +33,7 @@ def inhibit():
     global inhibitor
     if inhibitor is None:
         try:
-            inhibitor = manager.Inhibit("sleep", "Proscenium", "Lock the desktop", "delay").take()
+            inhibitor = manager.Inhibit("sleep", "Smoothium", "Lock the desktop", "delay").take()
         except dbus.DBusException as error:
             print("desktop: cannot delay sleep:", error, file=sys.stderr)
 

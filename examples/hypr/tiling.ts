@@ -1,4 +1,4 @@
-import type { OutputInfo, Rectangle } from "proscenium";
+import type { OutputInfo, Rectangle } from "smoothium";
 import { layout as layoutTree, withGaps, type Gaps } from "./dwindle.js";
 import { masterNodes } from "./master.js";
 import { normalizeHypr, type HyprState } from "./state.js";

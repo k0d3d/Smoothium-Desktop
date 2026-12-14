@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Box, type Motion } from "proscenium";
+import { Box, type Motion } from "smoothium";
 import { after, revealAfter, useLook } from "./style.js";
 
 interface ExpandProps {

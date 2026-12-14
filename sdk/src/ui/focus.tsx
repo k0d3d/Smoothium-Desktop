@@ -1,4 +1,4 @@
-// Unified keyboard focus & scope engine for proscenium/ui:
+// Unified keyboard focus & scope engine for smoothium/ui:
 // - Single coordinated keyboard grab and outside-click blur across all controls.
 // - Tab / Shift+Tab traversal in mount order, constrained to active FocusScope traps.
 // - Distinguishes keyboard vs. pointer modality so focus rings (:focus-visible)
@@ -151,7 +151,7 @@ export function focusPrevious(): boolean {
   return true;
 }
 
-/** Clear keyboard focus from any active proscenium/ui control. */
+/** Clear keyboard focus from any active smoothium/ui control. */
 export function blurAll(): void {
   if (blurTimer) {
     clearTimeout(blurTimer);
@@ -350,7 +350,7 @@ export interface FocusableState {
   markPressed: () => void;
 }
 
-/** Participate in proscenium/ui keyboard focus, Tab traversal, and :focus-visible styling. */
+/** Participate in smoothium/ui keyboard focus, Tab traversal, and :focus-visible styling. */
 export function useFocusable(options: UseFocusableOptions = {}): FocusableState {
   const { disabled = false, autoFocus = false, onKeyDown, onFocusChange } = options;
   const id = useId();

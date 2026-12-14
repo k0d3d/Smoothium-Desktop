@@ -6,7 +6,7 @@
  * one the window niri focuses gets the keyboard.
  */
 
-import { focus, Shortcut } from "proscenium";
+import { focus, Shortcut } from "smoothium";
 import { layoutBinds, workspaceBinds } from "../niri/Keybindings.js";
 import type { NiriAction } from "../niri/state.js";
 import type { CanvasRoom, Rooms } from "./useRooms.js";

@@ -6,7 +6,7 @@ chord super+Return
 sleep 1200
 move 300 300
 click left
-type echo hello from proscenium
+type echo hello from smoothium
 key Return
 glide 900 300 300
 click left

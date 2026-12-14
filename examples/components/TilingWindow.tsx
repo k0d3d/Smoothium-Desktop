@@ -8,7 +8,7 @@ import {
   type Rectangle,
   type StageDragEvent,
   type StageResizeEvent,
-} from "proscenium";
+} from "smoothium";
 import { burn } from "../lib/effects.js";
 
 export const windowMotion = spring({ duration: 0.38, bounce: 0.12 });

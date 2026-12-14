@@ -1,6 +1,6 @@
 /**
  * Full-featured, zero-dependency GitHub Flavored Markdown (GFM) parser and Pango rich-text
- * syntax highlighter for Proscenium's native GPU glyph renderer.
+ * syntax highlighter for Smoothium's native GPU glyph renderer.
  *
  * Supports:
  * - Headings (H1-H6) with inline formatting
@@ -10,7 +10,7 @@
  * - Blockquotes and GitHub-style alerts ([!NOTE], [!TIP], [!IMPORTANT], [!WARNING], [!CAUTION])
  * - Nested bullet, ordered, and GitHub task lists (- [ ] / - [x]) with hanging indents
  * - Horizontal rules (---, ***, ___)
- * - Extraction of clickable `file://` links for one-tap opening in Proscenium's Code pane
+ * - Extraction of clickable `file://` links for one-tap opening in Smoothium's Code pane
  */
 
 export type AlertKind = "note" | "tip" | "important" | "warning" | "caution";
@@ -231,7 +231,7 @@ export function computeTableColumnWeights(
 }
 
 /**
- * Parses a full Markdown string into structured native Proscenium blocks.
+ * Parses a full Markdown string into structured native Smoothium blocks.
  */
 export function parseMarkdownBlocks(raw: string, pal: MarkdownPalette): ChatMarkdownBlock[] {
   const blocks: ChatMarkdownBlock[] = [];

@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Box, Group, Screen, Shortcut, Text, translate, useKeyboardGrab, useRemote, type LayoutBox, type Motion, type StageKeyEvent } from "proscenium";
+import { Box, Group, Screen, Shortcut, Text, translate, useKeyboardGrab, useRemote, type LayoutBox, type Motion, type StageKeyEvent } from "smoothium";
 import { useMeta } from "../meta/MetaProvider.js";
 import { useWorkspaces } from "./Desk.js";
 import { useLocked } from "./Lock.js";

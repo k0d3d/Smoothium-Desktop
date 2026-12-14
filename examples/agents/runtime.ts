@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { readdir, readFile, readlink, stat, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { launch } from "proscenium";
+import { launch } from "smoothium";
 import {
   AGENT_PERSONAS,
   agentAppId,
@@ -122,7 +122,7 @@ export function spawnAgent(kind: AgentKind, cwd: string, isDark: boolean): Agent
   ];
 
   // Create the tmux session (and server daemon, if not running yet) in an isolated user systemd
-  // scope outside proscenium.service so compositor restarts never kill running agent harnesses.
+  // scope outside smoothium.service so compositor restarts never kill running agent harnesses.
   void (async () => {
     const scoped = await runCmd(
       "systemd-run",
@@ -131,7 +131,7 @@ export function spawnAgent(kind: AgentKind, cwd: string, isDark: boolean): Agent
         "--scope",
         "--quiet",
         "--collect",
-        `--description=Proscenium Agent (${sessionId})`,
+        `--description=Smoothium Agent (${sessionId})`,
         "--",
         "tmux",
         ...tmuxCreateArgs,
@@ -237,7 +237,7 @@ export async function killAgentSession(sessionId: string): Promise<void> {
   await runCmd("tmux", ["kill-session", "-t", sessionId]);
 }
 
-const ATTACHED_SESSIONS_FILE = join(tmpdir(), `proscenium-attached-${process.getuid?.() ?? "user"}.json`);
+const ATTACHED_SESSIONS_FILE = join(tmpdir(), `smoothium-attached-${process.getuid?.() ?? "user"}.json`);
 
 export async function saveAttachedSessions(sessionIds: readonly string[]): Promise<void> {
   try {
@@ -452,7 +452,7 @@ export async function discoverWorkspaces(): Promise<WorkspaceOption[]> {
     }
   };
 
-  await addIfDir("/home/sho/fun/proscenium", "proscenium");
+  await addIfDir("/home/sho/fun/smoothium", "smoothium");
   const funDir = join(home, "fun");
   try {
     const entries = await readdir(funDir, { withFileTypes: true });
@@ -478,7 +478,7 @@ export async function discoverWorkspaces(): Promise<WorkspaceOption[]> {
 
 export function syncFootThemes(isDark: boolean): void {
   const sig = isDark ? "-USR1" : "-USR2";
-  execFile("pkill", [sig, "-f", "foot -a (proscenium\\.agent/|herdr\\.console/)"], () => {});
+  execFile("pkill", [sig, "-f", "foot -a (smoothium\\.agent/|herdr\\.console/)"], () => {});
 }
 
 export function spawnHerdrConsole(

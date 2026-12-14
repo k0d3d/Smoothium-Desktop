@@ -1,4 +1,4 @@
-import { Box, Rect } from "proscenium";
+import { Box, Rect } from "smoothium";
 import { useTime } from "../../lib/system/clock.js";
 import { colors } from "../../lib/theme.js";
 import { RollingText } from "./BarText.js";

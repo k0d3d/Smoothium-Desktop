@@ -1,4 +1,4 @@
-import { Box, Screen, Text, useInput } from "proscenium";
+import { Box, Screen, Text, useInput } from "smoothium";
 import { escapeMarkup } from "./markup.js";
 import { useNiri } from "./NiriProvider.js";
 import { terminal } from "./Keybindings.js";

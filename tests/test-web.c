@@ -13,7 +13,7 @@
  * through AppArmor; the test loads only its own page, so it runs the helper with
  * --no-sandbox rather than requiring that setup.
  *
- *   test-web [HELPER]   HELPER defaults to build/web/proscenium-web-helper
+ *   test-web [HELPER]   HELPER defaults to build/web/smoothium-web-helper
  *
  * Exits 77, skipped, without a helper or a GPU.
  */
@@ -47,8 +47,8 @@ static const char page_html[] =
     "input{position:absolute;left:0;top:0;width:10px;height:10px;border:0;padding:0;\n"
     "outline:none;background:transparent}</style></head>\n"
     "<body><input id=field><script>\n"
-    "const send = (name, value) => proscenium.postMessage('stage', {name, value});\n"
-    "addEventListener('proscenium-message', (event) => {\n"
+    "const send = (name, value) => smoothium.postMessage('stage', {name, value});\n"
+    "addEventListener('smoothium-message', (event) => {\n"
     "  if (event.detail.name !== 'props') return;\n"
     "  document.body.style.background = event.detail.value.color;\n"
     "  if (event.detail.value.tag) mark(event.detail.value.tag);\n"
@@ -375,7 +375,7 @@ static int remove_entry(const char *path, const struct stat *st, int type, struc
 int main(int argc, char **argv) {
     wlr_log_init(WLR_INFO, NULL);
     char helper[PATH_MAX];
-    if (!realpath(argc > 1 ? argv[1] : "build/web/proscenium-web-helper", helper)) {
+    if (!realpath(argc > 1 ? argv[1] : "build/web/smoothium-web-helper", helper)) {
         printf("skip: no web helper; build it with cmake -S web -B build/web\n");
         return SKIP;
     }
@@ -386,7 +386,7 @@ int main(int argc, char **argv) {
         return SKIP;
     }
 
-    char directory[] = "/tmp/proscenium-test-web-XXXXXX";
+    char directory[] = "/tmp/smoothium-test-web-XXXXXX";
     if (!mkdtemp(directory)) return 1;
     char src[PATH_MAX], wrapper[PATH_MAX];
     /* A space in the name tests the file URL's escaping. */

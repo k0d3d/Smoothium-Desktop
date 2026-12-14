@@ -1,10 +1,10 @@
-# Proscenium
+# Smoothium
 
 > **Personal fork.** This checkout carries a complete desktop shell in
-> [`desktop/`](desktop/README.md), built on the Proscenium compositor and SDK.
+> [`desktop/`](desktop/README.md), built on the Smoothium compositor and SDK.
 > The upstream example worlds are untouched and still build. The fork is
-> independent of upstream `SeungheonOh/proscenium`; see
-> [`NOTICE`](NOTICE) and [`docs/roadmap.md`](docs/roadmap.md).
+> independent of upstream; see [`NOTICE`](NOTICE) for the attribution and
+> [`docs/roadmap.md`](docs/roadmap.md).
 
 A Wayland compositor whose scene is a React program. A TSX "world" declares
 windows, text, images, web pages, shaders, cameras and input bindings; the
@@ -16,7 +16,7 @@ beyond its content, from fills and shadows to whole-screen effects, is a shader
 the world defines.
 
 ```tsx
-import { Background, Window, useWindows } from "proscenium";
+import { Background, Window, useWindows } from "smoothium";
 
 export default function World() {
   const windows = useWindows();
@@ -48,7 +48,7 @@ scripts/desktop-config            # edit the imported profile
 ```
 
 The default state is the tested **baseline**: tiling, snapping, the dock and
-the personal extras are off. Remove `~/.config/proscenium/baseline`, or unset
+the personal extras are off. Remove `~/.config/smoothium/baseline`, or unset
 `DESKTOP_BASELINE`, to run the personal profile.
 
 ## Build
@@ -74,12 +74,12 @@ Ubuntu (without it the helper cannot start its sandbox).
 ## Run
 
 ```sh
-build/meson/proscenium --script examples/deck.tsx             # nested in a session, or on a tty
-build/meson/proscenium --headless --size 1280x720 --script examples/hypr.tsx
+build/meson/smoothium --script examples/deck.tsx             # nested in a session, or on a tty
+build/meson/smoothium --headless --size 1280x720 --script examples/hypr.tsx
 scripts/run-session examples/meta.tsx                         # as the desktop, a systemd user unit
 ```
 
-The compositor starts the director (`node sdk/bin/proscenium.mjs WORLD.tsx`),
+The compositor starts the director (`node sdk/bin/smoothium.mjs WORLD.tsx`),
 which reloads the world whenever its sources change; a crashing or missing
 director leaves windows in a fallback cascade rather than hiding them. Options:
 `--socket PATH`, `--no-xwayland`, `--no-screen-sharing`, `--run-for SECONDS`,
@@ -133,9 +133,9 @@ renderer's and media worker's. The desktop adds `node --experimental-strip-types
 `tests/baseline-smoke.sh` for the end-to-end baseline. Whole sessions run
 headless: with `--headless`
 the compositor offers virtual pointers and keyboards, and
-`build/meson/proscenium-drive` plays scripted input through them (see
+`build/meson/smoothium-drive` plays scripted input through them (see
 `tests/drive.c`), so a session can be driven like a desktop. With
-`PROSCENIUM_CHECK=1` every frame is compared with a full redraw, which damage
+`SMOOTHIUM_CHECK=1` every frame is compared with a full redraw, which damage
 tracking must reproduce pixel for pixel; mismatches are logged.
 `tests/headless.sh examples/hypr.tsx tests/hypr.drive` runs such a session on a
 private bus and scratch directories and reports the check.

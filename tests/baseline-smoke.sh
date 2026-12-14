@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 export DESKTOP_BASELINE=1 OUTPUTS=2 SIZE=1920x1080 DBUS_SYSTEM_BUS_ADDRESS=unix:path=/dev/null
-export XDG_CURRENT_DESKTOP=proscenium
+export XDG_CURRENT_DESKTOP=smoothium
 if command -v enquadre >/dev/null; then export CHECK_EDITOR=1; fi
 result=$(tests/headless.sh desktop/desktop.tsx tests/baseline.drive 20)
 echo "$result"

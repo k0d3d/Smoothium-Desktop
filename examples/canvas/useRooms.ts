@@ -24,7 +24,7 @@ import {
   type Rectangle,
   type Transition,
   type WindowInfo,
-} from "proscenium";
+} from "smoothium";
 import { boxAt, neighbour, union, type Direction } from "../lib/geometry.js";
 import { clearSpot, roomCamera, roomRect, roomSize, type Size } from "../meta/geometry.js";
 import {

@@ -7,7 +7,7 @@
  */
 
 import type { ReactNode } from "react";
-import { Group, instant, tween, type Transition } from "proscenium";
+import { Group, instant, tween, type Transition } from "smoothium";
 import { roomOutput } from "../meta/worlds.js";
 import { easeOutCubic, motion as niriMotion } from "../niri/config.js";
 import { drivenTarget, useLive } from "../niri/live.js";

@@ -12,7 +12,7 @@ import {
   useWindows,
   type OutputInfo,
   type WindowInfo,
-} from "proscenium";
+} from "smoothium";
 import { motion } from "./config.js";
 import { fitOffset } from "./model.js";
 import { useNiri } from "./NiriProvider.js";

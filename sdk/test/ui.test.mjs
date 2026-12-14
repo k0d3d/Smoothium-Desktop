@@ -1,4 +1,4 @@
-// Tests for proscenium/ui native engine upgrades:
+// Tests for smoothium/ui native engine upgrades:
 // decay motion, squircle/vibrancy/dual-shadow shaders, unified focus engine,
 // Pressable, TextField (editing, Undo/Redo, Pango queryText), ScrollView physics,
 // controls keyboard activation, Menu and Dialog.

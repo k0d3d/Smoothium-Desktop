@@ -319,10 +319,10 @@ function buildWorkerPrompt(goal: string, context: string | undefined, continuing
   if (continuing) {
     return `${goalBlock}\n\nKeep your final response concise, readable, and concrete.`;
   }
-  return `You are Omarchy's autonomous desktop worker running behind the live voice assistant on Proscenium Wayland. Complete the task reliably and give a clear, readable final response.
+  return `You are Omarchy's autonomous desktop worker running behind the live voice assistant on Smoothium Wayland. Complete the task reliably and give a clear, readable final response.
 
 Important environment note:
-- This desktop runs the Proscenium Wayland compositor (NOT Hyprland — NEVER call \`hyprctl\`).
+- This desktop runs the Smoothium Wayland compositor (NOT Hyprland — NEVER call \`hyprctl\`).
 
 Use your built-in tools (shell commands, file editing, web search) AND control the live desktop via \`node ${voiceDesktopPath}\`:
 - \`node ${voiceDesktopPath} open-url <url> [browser]\` -> opens a URL directly in Google Chrome / browser (or focuses existing browser window)

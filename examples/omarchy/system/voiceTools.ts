@@ -1,6 +1,6 @@
 /**
  * Gemini Live tool declarations & autonomous desktop control bridge for Omarchy:
- * live screenshots (JPEG/PNG), virtual pointer/keyboard via proscenium-drive,
+ * live screenshots (JPEG/PNG), virtual pointer/keyboard via smoothium-drive,
  * window/workspace/canvas navigation, system controls, clipboard, and shell commands.
  */
 
@@ -10,7 +10,7 @@ import { writeFile } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { close, copyData, encodePng, focus, launch, screenshot, type OutputInfo } from "proscenium";
+import { close, copyData, encodePng, focus, launch, screenshot, type OutputInfo } from "smoothium";
 import type { MetaContextValue } from "../../meta/MetaProvider.js";
 import type { Canvas } from "../Canvas.js";
 import { config } from "../config.js";
@@ -72,16 +72,16 @@ function desk(): VoiceDeskBridge {
 }
 
 function driveBinary(): string {
-  if (process.env.PROSCENIUM_DRIVE) return process.env.PROSCENIUM_DRIVE;
-  const parent = process.env.PROSCENIUM_PARENT;
+  if (process.env.SMOOTHIUM_DRIVE) return process.env.SMOOTHIUM_DRIVE;
+  const parent = process.env.SMOOTHIUM_PARENT;
   if (parent) {
     try {
-      return join(dirname(readlinkSync(`/proc/${parent}/exe`)), "proscenium-drive");
+      return join(dirname(readlinkSync(`/proc/${parent}/exe`)), "smoothium-drive");
     } catch {
       // fall through to PATH
     }
   }
-  return "proscenium-drive";
+  return "smoothium-drive";
 }
 
 function drive(lines: string[]): Promise<void> {
@@ -101,7 +101,7 @@ function drive(lines: string[]): Promise<void> {
     child.on("error", (err) => finish(err));
     child.on("close", (code, signal) => {
       if (code === 0) finish();
-      else finish(new Error(stderr.trim() || `proscenium-drive exited (${code ?? signal ?? "unknown"})`));
+      else finish(new Error(stderr.trim() || `smoothium-drive exited (${code ?? signal ?? "unknown"})`));
     });
     child.stdin.on("error", () => {});
     child.stdin.end(lines.join("\n") + "\n");

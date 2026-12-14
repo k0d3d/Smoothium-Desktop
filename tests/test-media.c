@@ -23,7 +23,7 @@ static int failures;
     } while (0)
 
 static const char *paragraph =
-    "Proscenium lays text out with Pango at its logical size, so a layout measures the same "
+    "Smoothium lays text out with Pango at its logical size, so a layout measures the same "
     "at every zoom and only the raster scale changes when the camera moves.";
 
 static struct media_text_style style_of(const char *text) {

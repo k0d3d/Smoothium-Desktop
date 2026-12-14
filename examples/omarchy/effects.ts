@@ -47,7 +47,7 @@
  * compile is reported and the window is drawn plain.
  */
 
-import { effectShader, instant, scale, tween, type AnimatedValues, type Motion, type Shader, type Shading } from "proscenium";
+import { effectShader, instant, scale, tween, type AnimatedValues, type Motion, type Shader, type Shading } from "smoothium";
 import type { Look } from "./style.js";
 
 /** A window effect: one of the names, or GLSL of your own, alone or with how long it plays. */

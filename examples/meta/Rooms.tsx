@@ -1,5 +1,5 @@
 import { memo, useState } from "react";
-import { Group, Rect, Text, type Color, type Rectangle, type StageDragEvent } from "proscenium";
+import { Group, Rect, Text, type Color, type Rectangle, type StageDragEvent } from "smoothium";
 import { colors, font, motion } from "../lib/theme.js";
 import { DeckRoom } from "./DeckRoom.js";
 import { moved, roomAt, type Size } from "./geometry.js";

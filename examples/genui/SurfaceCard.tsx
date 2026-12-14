@@ -3,10 +3,10 @@
 
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Box, instant, Rect, Text, translate, type AnimatedValues, type LayoutBox, type Motion, type StagePointerEvent,
-  type StageWheelEvent, type Transform, type Transition } from "proscenium";
-import { GeneratedView } from "proscenium/genui";
+  type StageWheelEvent, type Transform, type Transition } from "smoothium";
+import { GeneratedView } from "smoothium/genui";
 import { darkTheme, Icon, Label, lightTheme, makeStyles, Pressable, ProgressBar, StyleSheet, Surface,
-  ThemeProvider, type Theme } from "proscenium/ui";
+  ThemeProvider, type Theme } from "smoothium/ui";
 import closeIcon from "./icons/close.svg";
 import type { HostSurface, UIHost } from "./host.js";
 

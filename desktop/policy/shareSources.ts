@@ -1,4 +1,4 @@
-import type { OutputInfo, ShareInfo, ShareSource, WindowInfo } from "proscenium";
+import type { OutputInfo, ShareInfo, ShareSource, WindowInfo } from "smoothium";
 
 export function sources(types: ShareInfo["types"], outputs: readonly OutputInfo[], windows: readonly WindowInfo[]) {
   const choices: {key:string; label:string; source:ShareSource}[] = [];

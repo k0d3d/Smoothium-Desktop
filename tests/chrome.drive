@@ -22,7 +22,7 @@ sleep 450
 move 780 135
 click left
 sleep 600
-spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/selected.json"
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/selected.json"
 sleep 200
 chord alt+F4
 sleep 400

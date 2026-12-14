@@ -6,7 +6,7 @@
  * of the rules that match, a later one wins.
  */
 
-import type { WindowInfo } from "proscenium";
+import type { WindowInfo } from "smoothium";
 import type { WindowRule } from "../meta/worlds.js";
 import { config } from "./config.js";
 import { floatingAppId } from "./terminal.js";
@@ -100,7 +100,7 @@ const table: Entry[] = [
   { class: "omacalc", float: true },
   { class: "omaview", float: true, center: true },
   { tag: "pop", rounding: 8 },
-  // Proscenium's own floating terminals (About, a quick command) are Omarchy's floating windows.
+  // Smoothium's own floating terminals (About, a quick command) are Omarchy's floating windows.
   { class: floatingAppId.replaceAll(".", "\\."), tag: "+floating-window" },
   // apps/terminals.lua
   { class: "(Alacritty|kitty|com.mitchellh.ghostty|foot|org\\.codeberg\\.dnkl\\.foot|wezterm|org\\.omarchy\\..*|TUI\\..*)", tag: "+terminal" },

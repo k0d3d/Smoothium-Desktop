@@ -1,4 +1,4 @@
-// Frozen design tokens for the Proscenium desktop shell.
+// Frozen design tokens for the Smoothium desktop shell.
 //
 // Everything the shell draws with lives here: colors, space, radii, type roles,
 // icon sizes, motion, elevation and the floating dock's metrics. Widgets take
@@ -10,8 +10,8 @@
 // icon size) come from `settings.ts` at import time, so a profile is applied by
 // the time the first frame renders.
 
-import { spring } from "proscenium";
-import type { Color, CubicBezier, Motion, Shadow } from "proscenium";
+import { spring } from "smoothium";
+import type { Color, CubicBezier, Motion, Shadow } from "smoothium";
 import { dock as dockSettings, dockInset, dockRailWidth, dockReserve, dockWidth, theme } from "../settings.js";
 
 /* Colors. Text never reaches pure white: #FFFFFFEB is the strongest it gets. */

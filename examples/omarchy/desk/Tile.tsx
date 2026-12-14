@@ -11,7 +11,7 @@ import {
   type Rectangle,
   type StageDragEvent,
   type StageResizeEvent,
-} from "proscenium";
+} from "smoothium";
 import type { Direction } from "../../lib/geometry.js";
 import { config } from "../config.js";
 import { chosenEffects, effectSpeed, shaderError, windowEffects } from "../effects.js";

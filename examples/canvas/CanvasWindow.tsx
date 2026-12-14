@@ -9,7 +9,7 @@ import {
   type StageResizeEvent,
   type Transition,
   Window,
-} from "proscenium";
+} from "smoothium";
 import { colors } from "../lib/theme.js";
 import type { FanPose } from "./stacks.js";
 import { cloak } from "./camoEffect.js";

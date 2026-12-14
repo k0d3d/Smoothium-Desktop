@@ -9,8 +9,8 @@ if [ -z "${DESKTOP_WALLPAPER:-}" ]; then
         "'file://"*) uri=${uri#*file://}; export DESKTOP_WALLPAPER="${uri%\'}" ;;
     esac
 fi
-export PROSCENIUM_REMOTE=off
-unset PROSCENIUM_REMOTE_TOKEN
-export PROSCENIUM_ROOT="$root"
+export SMOOTHIUM_REMOTE=off
+unset SMOOTHIUM_REMOTE_TOKEN
+export SMOOTHIUM_ROOT="$root"
 export PATH="$HOME/.nvm/versions/node/v24.10.0/bin:$PATH"
 cd "$root"

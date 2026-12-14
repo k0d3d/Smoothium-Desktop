@@ -22,8 +22,8 @@ import {
   type ReactNode,
   useSyncExternalStore,
 } from "react";
-import { Box, Group, instant, Rect, scale, Screen, translate, usePersistentState, useRemote, type Rectangle } from "proscenium";
-import { Pressable } from "proscenium/ui";
+import { Box, Group, instant, Rect, scale, Screen, translate, usePersistentState, useRemote, type Rectangle } from "smoothium";
+import { Pressable } from "smoothium/ui";
 import { PaperLayer, PaperProvider, usePaper } from "../canvas/paper/Paper.js";
 import type { PaperDocument } from "../canvas/paper/document.js";
 import type { SceneElement, Tool } from "../canvas/paper/wire.js";

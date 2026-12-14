@@ -1,5 +1,5 @@
 /*
- * Drive a headless proscenium session: reads input commands from standard
+ * Drive a headless smoothium session: reads input commands from standard
  * input, one per line, and plays them through virtual pointer and keyboard
  * devices.
  *

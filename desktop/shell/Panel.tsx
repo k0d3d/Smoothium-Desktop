@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Group, instant, launch, Rect, Text, tween, useIdleInhibit, usePersistentState } from "proscenium";
-import { Icon, Slider } from "proscenium/ui";
+import { Group, instant, launch, Rect, Text, tween, useIdleInhibit, usePersistentState } from "smoothium";
+import { Icon, Slider } from "smoothium/ui";
 import { useTime } from "../system/clock.js";
 import { setVolume, toggleMute, useVolume } from "../system/sound.js";
 import { setBrightness, useBrightness } from "../system/brightness.js";
@@ -141,11 +141,11 @@ export function Panel({width,popup,open,lock,showPopups = true,onScreenshot}: {w
       radius={tokens.radius.panel} fill={tokens.glassFill} blur={tokens.blur || undefined}
       border={tokens.border} shadow={tokens.elevation.popup}>
       <Rect x={12} y={0} width={340} height={1} fill="#FFFFFF2E" interactive={false} />
-      <Text x={12} y={14} {...tokens.type.title} color={tokens.color.text}>Log out of Proscenium?</Text>
+      <Text x={12} y={14} {...tokens.type.title} color={tokens.color.text}>Log out of Smoothium?</Text>
       <Text x={12} y={40} {...tokens.type.body} color={tokens.color.textSecondary}>Unsaved work may be lost.</Text>
       <Button x={12} y={72} width={160} label="Cancel" press={()=>open(null)} />
       <Button x={180} y={72} width={160} label="Log Out" icon="actions/system-log-out" active press={()=>{
-        if (process.ppid > 1 && process.ppid === Number(process.env.PROSCENIUM_PARENT)) {
+        if (process.ppid > 1 && process.ppid === Number(process.env.SMOOTHIUM_PARENT)) {
           process.kill(process.ppid,"SIGTERM");
         }
       }} />

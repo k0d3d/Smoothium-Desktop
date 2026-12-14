@@ -16,7 +16,7 @@ import {
   tween,
   useOutputs,
   type ShareSource,
-} from "proscenium";
+} from "smoothium";
 import { useFlash } from "../hooks/useFlash.js";
 import { useRetained } from "../hooks/useFrozen.js";
 import { screenshotDirectory } from "../lib/settings.js";

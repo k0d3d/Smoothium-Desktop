@@ -3,7 +3,7 @@ import DOMPurify from "dompurify";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import { Marked, type TokenizerAndRendererExtension } from "marked";
-import { send } from "proscenium/page";
+import { send } from "smoothium/page";
 import type { VoiceUiCard } from "../system/voiceTools.js";
 
 export interface RichCardTheme {

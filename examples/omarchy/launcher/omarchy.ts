@@ -10,7 +10,7 @@
 import { execFile } from "node:child_process";
 import { accessSync, constants, existsSync } from "node:fs";
 import { join } from "node:path";
-import { launch } from "proscenium";
+import { launch } from "smoothium";
 import type { SessionValue } from "../session.js";
 import { openTerminal } from "../terminal.js";
 

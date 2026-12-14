@@ -15,7 +15,7 @@ import {
   useWindows,
   Web,
   type ShareInfo,
-} from "proscenium";
+} from "smoothium";
 import { useFrozen, useRetained } from "../hooks/useFrozen.js";
 import { glassBorder, motion } from "../lib/theme.js";
 import pickerPage from "../pages/share-picker/index.tsx?url";

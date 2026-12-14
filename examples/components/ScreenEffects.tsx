@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Group, Shortcut, tween, usePersistentState } from "proscenium";
+import { Group, Shortcut, tween, usePersistentState } from "smoothium";
 import { crt, magnifier, warmth } from "../lib/effects.js";
 
 const fade = tween(0.6, "ease-in-out");

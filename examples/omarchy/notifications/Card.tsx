@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Box, Image, Rect, Text, scale, type LayoutBox, type Motion, type StagePointerEvent } from "proscenium";
+import { Box, Image, Rect, Text, scale, type LayoutBox, type Motion, type StagePointerEvent } from "smoothium";
 import { Expand } from "../Reveal.js";
 import type { Notice } from "../session.js";
 import { alpha, faint, measureMonospace, mouseButton, useLook } from "../style.js";

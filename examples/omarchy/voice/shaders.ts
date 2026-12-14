@@ -11,7 +11,7 @@
  * spins or jumps anything. Both gate on `presence`: closed, they draw nothing and cost nothing.
  */
 
-import { paintShader } from "proscenium";
+import { paintShader } from "smoothium";
 import { mix, type Look } from "../style.js";
 
 const glslClean = `

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import {
   cancelShare, hasFeature, Rect, Screen, setSessionLocked, Shortcut, Text,
   useFeature, useIdle, useKeyboardGrab, useOutputs, useSessionLock, useSessionLocked, useShares,
-} from "proscenium";
+} from "smoothium";
 import { useTime } from "../system/clock.js";
 import { attachServer, notify, setFullscreen } from "../system/notifications.js";
 import pamHelper from "../system/helpers/pamcheck.py?url";
@@ -17,12 +17,12 @@ import { session } from "../settings.js";
 
 const user = userInfo().username;
 const python = "/usr/bin/python3";
-const pam = ["proscenium-lock", "common-auth", "system-auth"].find(name =>
+const pam = ["smoothium-lock", "common-auth", "system-auth"].find(name =>
   existsSync(`/etc/pam.d/${name}`) || existsSync(`/usr/lib/pam.d/${name}`));
 const timeout = idleSeconds(process.env.DESKTOP_IDLE_SECONDS ?? session.idleSeconds?.toString(), Number(process.env.DESKTOP_GNOME_IDLE),
   Number(process.env.DESKTOP_GNOME_DELAY ?? 0), process.env.DESKTOP_GNOME_LOCK !== "false");
 export const standalone = process.env.DESKTOP_LOGIN_SESSION === "1" && process.env.WLR_BACKENDS === "drm,libinput";
-const preview = process.env.PROSCENIUM_TEST_SCRATCH && process.env.OMARCHY_POLKIT_PREVIEW === "1";
+const preview = process.env.SMOOTHIUM_TEST_SCRATCH && process.env.OMARCHY_POLKIT_PREVIEW === "1";
 
 function Idle({lock}: {lock:()=>void}) {
   const idle = useIdle(timeout);

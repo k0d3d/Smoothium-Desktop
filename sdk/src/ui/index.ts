@@ -1,4 +1,4 @@
-// proscenium/ui: controls and surfaces built from the SDK's own nodes, in the
+// smoothium/ui: controls and surfaces built from the SDK's own nodes, in the
 // manner of React Native: themes, StyleSheet and variants, layout and text,
 // pressables with hover and press, and feedback.
 //

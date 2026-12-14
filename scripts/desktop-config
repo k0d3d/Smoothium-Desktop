@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Import GNOME preferences once; edit a separate, validated Proscenium profile."""
+"""Import GNOME preferences once; edit a separate, validated Smoothium profile."""
 import json
 import os
 from pathlib import Path
@@ -9,10 +9,10 @@ from tempfile import NamedTemporaryFile
 
 os.umask(0o077)
 # The captured GNOME snapshot is private user data, not part of the checkout.
-data = Path(os.getenv("XDG_DATA_HOME", Path.home()/".local"/"share"))/"proscenium"/"baseline"
+data = Path(os.getenv("XDG_DATA_HOME", Path.home()/".local"/"share"))/"smoothium"/"baseline"
 snapshot = Path(os.getenv("DESKTOP_CAPTURE", data/"phase8"))
 enabled = Path(os.getenv("DESKTOP_CAPTURE_ENABLED", snapshot.parent/"enabled.txt"))
-config = Path(os.getenv("DESKTOP_CONFIG", Path(os.getenv("XDG_CONFIG_HOME", Path.home()/".config"))/"proscenium"/"desktop.json"))
+config = Path(os.getenv("DESKTOP_CONFIG", Path(os.getenv("XDG_CONFIG_HOME", Path.home()/".config"))/"smoothium"/"desktop.json"))
 defaults = snapshot/"defaults.json"
 limits = {
     "tiling.innerGap": (0,96), "tiling.outerGap": (0,96), "tiling.edge": (1,100),
@@ -127,7 +127,7 @@ def edit(data, template):
     gi.require_version("Gtk","4.0")
     gi.require_version("Adw","1")
     from gi.repository import Gtk, Adw
-    app = Adw.Application(application_id="dev.proscenium.DesktopPreferences")
+    app = Adw.Application(application_id="dev.smoothium.DesktopPreferences")
     def activate(app):
         win = Adw.ApplicationWindow(application=app,title="Desktop Preferences",default_width=580,default_height=720)
         layout = Adw.ToolbarView()
@@ -140,7 +140,7 @@ def edit(data, template):
         page = Adw.PreferencesPage()
         layout.set_content(page)
         win.set_content(layout)
-        status = Gtk.Label(label="Restart Proscenium after saving. Reset restores the captured values.",wrap=True)
+        status = Gtk.Label(label="Restart Smoothium after saving. Reset restores the captured values.",wrap=True)
         layout.add_bottom_bar(status)
         controls = {}
         labels = {
@@ -185,7 +185,7 @@ def edit(data, template):
                 result = {g:{k:controls[g,k][0]() for k in fields} for g,fields in template.items()}
                 validate(result,template)
                 write(config,result)
-                status.set_label("Saved. Restart Proscenium to apply.")
+                status.set_label("Saved. Restart Smoothium to apply.")
             except (ValueError,OSError) as error:
                 status.set_label(str(error))
         reset.connect("clicked",restore)

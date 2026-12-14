@@ -8,7 +8,7 @@ down left
 glide 585 108 450
 up left
 sleep 750
-spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/drop.json"
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/drop.json"
 sleep 200
 key Escape
 sleep 300
@@ -20,7 +20,7 @@ type foot
 sleep 350
 key Return
 sleep 1500
-spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/search.json"
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/search.json"
 sleep 200
 chord alt+F4
 sleep 500

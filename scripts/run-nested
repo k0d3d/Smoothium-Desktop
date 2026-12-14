@@ -6,4 +6,4 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 . "$root/scripts/desktop-env"
 export WLR_BACKENDS=wayland
 unset DESKTOP_LOGIN_SESSION
-exec "$root/build/meson/proscenium" --script "${PROSCENIUM_WORLD:-$root/desktop/desktop.tsx}"
+exec "$root/build/meson/smoothium" --script "${SMOOTHIUM_WORLD:-$root/desktop/desktop.tsx}"

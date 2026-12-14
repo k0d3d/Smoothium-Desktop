@@ -69,7 +69,7 @@ export class Connection {
     socket.on("connect", () => {
       this.retryMs = RETRY_MIN_MS;
       this.buffer = "";
-      const hello: ClientMessage = { type: "hello", protocol: PROTOCOL_VERSION, client: "proscenium" };
+      const hello: ClientMessage = { type: "hello", protocol: PROTOCOL_VERSION, client: "smoothium" };
       socket.write(JSON.stringify(hello) + "\n");
     });
     socket.on("data", (chunk: string) => this.receive(chunk));
@@ -103,7 +103,7 @@ export class Connection {
   }
 }
 
-/** One line of PROSCENIUM_TRACE_ANIM for an event: its node, name and where the pointer was. */
+/** One line of SMOOTHIUM_TRACE_ANIM for an event: its node, name and where the pointer was. */
 function traceEvent(what: string, message: ServerMessage & { type: "event" }, at = monotonic()): void {
   const event = message as unknown as Record<string, number | string | undefined>;
   const x = event["screen-x"], y = event["screen-y"];

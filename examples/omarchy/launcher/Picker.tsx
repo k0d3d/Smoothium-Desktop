@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Box, Image, Preload, useFeature, type StageKeyEvent } from "proscenium";
+import { Box, Image, Preload, useFeature, type StageKeyEvent } from "smoothium";
 import { useSession } from "../session.js";
 import { revealAfter, useLook } from "../style.js";
 import { cardInnerSize } from "../ui.js";

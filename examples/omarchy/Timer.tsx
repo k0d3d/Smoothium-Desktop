@@ -5,8 +5,8 @@
  * does not stop the tea.
  */
 
-import { scale, translate } from "proscenium";
-import { Pressable } from "proscenium/ui";
+import { scale, translate } from "smoothium";
+import { Pressable } from "smoothium/ui";
 import { useTime } from "../lib/system/clock.js";
 import { useSession, type SessionValue } from "./session.js";
 import { alpha, iconSize, mix, useLook, type Look } from "./style.js";

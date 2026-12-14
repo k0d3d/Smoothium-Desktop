@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { Shortcut } from "proscenium";
+import { Shortcut } from "smoothium";
 import { changeBrightness } from "../lib/system/brightness.js";
 import { mediaCommand } from "../lib/system/media.js";
 import { changeVolume, toggleMute } from "../lib/system/sound.js";

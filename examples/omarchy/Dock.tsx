@@ -5,8 +5,8 @@
  * in view. It also keeps windows clear of the phone's on-screen keyboard.
  */
 
-import { Box, Reserve, Screen, close, focus, useRemote } from "proscenium";
-import { Pressable } from "proscenium/ui";
+import { Box, Reserve, Screen, close, focus, useRemote } from "smoothium";
+import { Pressable } from "smoothium/ui";
 import type { ReactNode } from "react";
 import { useWorkspaces } from "./Desk.js";
 import { useSession } from "./session.js";

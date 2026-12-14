@@ -1206,8 +1206,8 @@ struct renderer *render_create(void) {
             ? (PFNGLMAXSHADERCOMPILERTHREADSKHRPROC)eglGetProcAddress(
                   "glMaxShaderCompilerThreadsKHR")
             : NULL;
-    /* PROSCENIUM_PARALLEL_COMPILE=0 does without, as drivers lacking it do, for testing. */
-    const char *parallel = getenv("PROSCENIUM_PARALLEL_COMPILE");
+    /* SMOOTHIUM_PARALLEL_COMPILE=0 does without, as drivers lacking it do, for testing. */
+    const char *parallel = getenv("SMOOTHIUM_PARALLEL_COMPILE");
     if (compiler_threads && !(parallel && !strcmp(parallel, "0"))) {
         compiler_threads(0xffffffff);
         renderer->parallel_compile = true;
@@ -2059,7 +2059,7 @@ static size_t pooled_bytes(const struct renderer *renderer) {
     return bytes;
 }
 
-/* PROSCENIUM_TRACE_ANIM: a pooled target made (its first use pays the driver for its memory)
+/* SMOOTHIUM_TRACE_ANIM: a pooled target made (its first use pays the driver for its memory)
  * or let go, and what the pools hold after. */
 static void trace_target(const struct renderer *renderer, const char *what, int width,
                          int height, double started) {

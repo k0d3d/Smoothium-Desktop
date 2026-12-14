@@ -10,8 +10,8 @@
  */
 
 import { useContext, useEffect, useState } from "react";
-import { Box, copyToClipboard, launch } from "proscenium";
-import { Pressable, TextField } from "proscenium/ui";
+import { Box, copyToClipboard, launch } from "smoothium";
+import { Pressable, TextField } from "smoothium/ui";
 import { Expand } from "../Reveal.js";
 import { useEscape } from "../launcher/Overlay.js";
 import { useSession } from "../session.js";

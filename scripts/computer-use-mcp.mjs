@@ -2,11 +2,11 @@
 /**
  * Computer use for MCP clients: carries tool calls to the running world's
  * computer-use service (examples/lib/computer-use.ts) over
- * $XDG_RUNTIME_DIR/proscenium-computer-use.sock. For Claude Code:
+ * $XDG_RUNTIME_DIR/smoothium-computer-use.sock. For Claude Code:
  *
- *   claude mcp add proscenium -- node /path/to/proscenium/scripts/computer-use-mcp.mjs
+ *   claude mcp add smoothium -- node /path/to/smoothium/scripts/computer-use-mcp.mjs
  *
- * The world shows the agent while it is connected, by PROSCENIUM_AGENT_NAME
+ * The world shows the agent while it is connected, by SMOOTHIUM_AGENT_NAME
  * (Claude unless set). Coordinates are pixels of the world's surface, whatever
  * the screen shows.
  */
@@ -15,8 +15,8 @@ import { connect } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
-const path = join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "proscenium-computer-use.sock");
-const name = process.env.PROSCENIUM_AGENT_NAME ?? "Claude";
+const path = join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "smoothium-computer-use.sock");
+const name = process.env.SMOOTHIUM_AGENT_NAME ?? "Claude";
 
 const point = { x: { type: "number", description: "Pixels across the surface map, from its left." },
                 y: { type: "number", description: "Pixels down the surface map, from its top." } };
@@ -170,7 +170,7 @@ input.on("line", async (line) => {
     switch (method) {
       case "initialize":
         send({ id, result: { protocolVersion: params?.protocolVersion ?? "2024-11-05", capabilities: { tools: {} },
-                             serverInfo: { name: "proscenium-computer-use", version: "0.1.0" } } });
+                             serverInfo: { name: "smoothium-computer-use", version: "0.1.0" } } });
         break;
       case "tools/list":
         send({ id, result: { tools } });

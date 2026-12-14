@@ -25,9 +25,9 @@ if (restart) {
   // The compositor held the lock itself through the crash, and the new director locked again.
   assert.match(log, /director exited with status 137/);
   assert.equal(log.match(/desktop: session locked/g)?.length, 2);
-  assert.equal(log.match(/director proscenium connected/g)?.length, 2);
+  assert.equal(log.match(/director smoothium connected/g)?.length, 2);
 }
-const saved = read("state/proscenium/desktop.json");
+const saved = read("state/smoothium/desktop.json");
 assert.doesNotMatch(saved,/blocked|hidden|leaked/);
 assert.equal(JSON.parse(saved)["desktop.v1"].stack.length,1);
 JS

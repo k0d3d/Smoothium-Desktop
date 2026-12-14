@@ -3,7 +3,7 @@
 Programs and models can put interfaces on the desktop by describing them, not
 drawing them. An interface is a [json-render](https://github.com/vercel-labs/json-render)
 spec: a flat tree of components from a catalog, with state, bindings and
-actions. The world draws it natively with `proscenium/ui`, as compositor nodes,
+actions. The world draws it natively with `smoothium/ui`, as compositor nodes,
 so a program that wants a card on the screen needs no Wayland surface, no
 buffer and no toolkit. It sends JSON over a socket and hears back what the
 person does.
@@ -27,7 +27,7 @@ flowchart LR
     A[Assistant\nPi agent, own process] -- JSON lines --> S
     P[Any program\nCLI, script] -- JSON lines --> S
     X[Apps\ntimer, monitor, written ones] -- JSON lines --> S
-    S[UI socket\nhost.ts in the world] --> R[GeneratedView\nproscenium/genui]
+    S[UI socket\nhost.ts in the world] --> R[GeneratedView\nsmoothium/genui]
     R -- scene commits --> C[Compositor]
     S -- actions, state, moves --> A
     S -- actions, state, moves --> P
@@ -39,19 +39,19 @@ flowchart LR
 
 | Where | What |
 | --- | --- |
-| `sdk/src/genui/` (`proscenium/genui`) | The catalog (`catalog.ts`: components as zod schemas, `catalogPrompt()`), `Surface` (a spec and its state, changed by JSON patches), `GeneratedView` (draws one), Markdown as Pango markup, line diffs and unified-diff parsing for `Diff` (`diff.ts`). |
+| `sdk/src/genui/` (`smoothium/genui`) | The catalog (`catalog.ts`: components as zod schemas, `catalogPrompt()`), `Surface` (a spec and its state, changed by JSON patches), `GeneratedView` (draws one), Markdown as Pango markup, line diffs and unified-diff parsing for `Diff` (`diff.ts`). |
 | `sdk/src/ui/` | `TextField`, `ScrollView`, `Checkbox` and `ProgressBar`, added for generated interfaces and the chat. |
 | `examples/genui/host.ts` | The world's side of the protocol: the socket, the interfaces programs own, the assistant's chat. |
 | `examples/genui/Surfaces.tsx` | Where interfaces show in each mode, and dragging them between modes. |
 | `examples/genui/Chat.tsx` | The chat panel. |
 | `examples/genui/GenerativeUI.tsx` | All of it as one component; `components/Desktop` mounts it, so every example world has it. |
 | `examples/genui/client.ts` | A program's side of the protocol, with no dependencies. |
-| `examples/genui/app.ts` | The app library (`proscenium-app`): views with action handlers, state, notes, saved data. |
+| `examples/genui/app.ts` | The app library (`smoothium-app`): views with action handlers, state, notes, saved data. |
 | `examples/genui/apps.ts` | The world's apps: finding them, starting them as processes, restarting crashed ones, bringing them back after a restart. |
-| `examples/genui/apps/` | Apps that ship with Proscenium: `timer`, `monitor`, `activity`, `network`, `storage`, `repository`, `todo`, and `agents` with its `hook.mjs` for Claude Code and Codex. |
-| `examples/genui/mcp.ts`, `scripts/proscenium-mcp` | An MCP server: coding agents ask the person and show interfaces of their own. |
+| `examples/genui/apps/` | Apps that ship with Smoothium: `timer`, `monitor`, `activity`, `network`, `storage`, `repository`, `todo`, and `agents` with its `hook.mjs` for Claude Code and Codex. |
+| `examples/genui/mcp.ts`, `scripts/smoothium-mcp` | An MCP server: coding agents ask the person and show interfaces of their own. |
 | `examples/genui/agent/` | The assistant. |
-| `examples/genui/cli.ts`, `scripts/proscenium-ui` | Interfaces and apps from the shell. |
+| `examples/genui/cli.ts`, `scripts/smoothium-ui` | Interfaces and apps from the shell. |
 | `examples/genui/demos/` | `gallery.ts` (every component, every mode). |
 
 ## Modes
@@ -101,8 +101,8 @@ place) scrolls inside its frame, with a thumb that says there is more.
 
 ## Protocol
 
-The world listens on `$PROSCENIUM_UI_SOCKET`, else
-`$XDG_RUNTIME_DIR/proscenium-ui.sock`. Each message is one JSON object on a
+The world listens on `$SMOOTHIUM_UI_SOCKET`, else
+`$XDG_RUNTIME_DIR/smoothium-ui.sock`. Each message is one JSON object on a
 line; `protocol.ts` has the types. Ids are a program's own: two programs can
 both have an interface called `main`.
 
@@ -110,7 +110,7 @@ Program to world:
 
 | `op` | Fields | |
 | --- | --- | --- |
-| `hello` | `name`, `app?`, `pid?` | Who it is, shown on its title bars, and the app it is (`$PROSCENIUM_APP`). |
+| `hello` | `name`, `app?`, `pid?` | Who it is, shown on its title bars, and the app it is (`$SMOOTHIUM_APP`). |
 | `open` | `id`, `mode?`, `place?`, `title?`, `width?`, `theme?` (`light`, `dark`), `spec?`, `patches?`, `request?` | Opens interface `id`, or changes it if it is open. |
 | `patch` | `id`, `patches`, `request?` | json-render patches (RFC 6902, paths under `/root`, `/elements`, `/state`). |
 | `state` | `id`, `set` | Values by JSON pointer: `{"/load": 0.4}`. The cheapest change: no layout is redone that the values do not touch. |
@@ -189,13 +189,13 @@ they were, with what the person last changed in them and where they put them.
   running apps keep running and reconnect. Compositor restart: programs
   started outside the session come back by themselves, apps that were running
   start again, and the built-in assistant restores its chat from disk (below).
-  `proscenium-ui` waits ten seconds for a world before giving up.
+  `smoothium-ui` waits ten seconds for a world before giving up.
 
 ```sh
 # A card for ten seconds, from anything that can write to a socket:
 { printf '%s\n' '{"op":"hello","name":"sh"}' \
     '{"op":"open","id":"n","mode":"floating","title":"Hi","spec":{"root":"t","elements":{"t":{"type":"Text","props":{"text":"Hello from a shell script"},"children":[]}}}}'
-  sleep 10; } | nc -U "$XDG_RUNTIME_DIR/proscenium-ui.sock"
+  sleep 10; } | nc -U "$XDG_RUNTIME_DIR/smoothium-ui.sock"
 ```
 
 ## Apps
@@ -203,18 +203,18 @@ they were, with what the person last changed in them and where they put them.
 An app is a folder: `main.ts` (or `main.js`, `main.mjs`) and an `app.json`
 with its `title` and `description`. An app in another language gives a
 `command`, `[program, ...args]`, run in its folder. The world looks in two
-places, and the person's folder wins over Proscenium's for the same name:
+places, and the person's folder wins over Smoothium's for the same name:
 
 | Folder | |
 | --- | --- |
-| `$XDG_DATA_HOME/proscenium/apps/NAME/` | The person's, and the ones the assistant writes. |
-| `examples/genui/apps/NAME/` | The ones that ship with Proscenium. |
+| `$XDG_DATA_HOME/smoothium/apps/NAME/` | The person's, and the ones the assistant writes. |
+| `examples/genui/apps/NAME/` | The ones that ship with Smoothium. |
 
 `run.mjs` bundles and runs `main.ts` wherever it is, and resolves
-`proscenium-app` to the library:
+`smoothium-app` to the library:
 
 ```ts
-import { app } from "proscenium-app";
+import { app } from "smoothium-app";
 
 const ui = app();
 const view = ui.open("main", { mode: "floating", title: "Timer", width: 300, spec });
@@ -250,21 +250,21 @@ its stack names lines of `main.ts`.
   program can't start stays stopped. One that crashes starts again after 1 s,
   then 2, 4 and 8. After five crashes in a row, each within a minute of
   starting, it is left stopped.
-- **State folder.** `$XDG_STATE_HOME/proscenium/apps/NAME/` holds `log`
+- **State folder.** `$XDG_STATE_HOME/smoothium/apps/NAME/` holds `log`
   (everything the app prints, a `===` line at each start, moved to `log.1`
   past 512 KB, checked at each start and every 30 s while it runs),
   `data.json` (`ui.load`, `ui.save`) and `places.json`. The last records where
   the person last put each interface. It reopens there for as long as the app
   asks for the same mode and place as before.
-- **Environment.** `PROSCENIUM_UI_SOCKET`, `PROSCENIUM_APP` (its name),
-  `PROSCENIUM_APP_TITLE`, `PROSCENIUM_APP_DIR` and `PROSCENIUM_APP_DATA` (its
+- **Environment.** `SMOOTHIUM_UI_SOCKET`, `SMOOTHIUM_APP` (its name),
+  `SMOOTHIUM_APP_TITLE`, `SMOOTHIUM_APP_DIR` and `SMOOTHIUM_APP_DATA` (its
   state folder). An app the world started exits when the world's director is
   gone, and the next one starts it again.
 - **Checks.** `launch` answers with what is wrong with each of the app's specs:
   missing children, unknown components, and values read from state that its
   state lacks (they would show as nothing).
 
-Writing an app by hand is a folder and two files; `proscenium-ui start NAME`
+Writing an app by hand is a folder and two files; `smoothium-ui start NAME`
 runs it. `examples/genui/apps/timer/main.ts` is a full one in about 140 lines:
 presets, start and pause, a minute more, reset, an alert when the time is up,
 counting on after its card is closed, and the time kept across restarts.
@@ -277,7 +277,7 @@ The others show what an app does with live data, each on its own process:
 | `network` | The connection in use: address, download and upload rates, ping time, Wi-Fi name and signal | Rates as metrics over charts; commands (`ping`, `nmcli`) run without blocking |
 | `storage` | How full each disk is; the largest folders and files, press a folder to measure inside it | `du` in a process of its own while a busy bar shows; folders measured once come back at once |
 | `repository` | A git checkout's branch, upstream, changed files with each one's diff, and history | Pressing a row (an item's field arrives as its state path: read it with `view.get`), the `Diff` component, another checkout from a text field |
-| `todo` | A to-do list kept across restarts | Checkboxes bound to repeated items; `proscenium-ui tell todo '"Water the plants"'` adds from any program |
+| `todo` | A to-do list kept across restarts | Checkboxes bound to repeated items; `smoothium-ui tell todo '"Water the plants"'` adds from any program |
 
 ## Coding agents
 
@@ -303,9 +303,9 @@ together:
   "always" suggestion when it has one ("Allow all edits", "Always allow npm
   test …") answer it. Closing the card leaves the question to the terminal.
   A turn that took more than 20 s ends with a note of what the agent said. The
-  proscenium MCP tools are allowed without asking, as all they do is show
+  smoothium MCP tools are allowed without asking, as all they do is show
   things on this screen.
-- **The MCP server** (`scripts/proscenium-mcp`) gives an agent tools of its
+- **The MCP server** (`scripts/smoothium-mcp`) gives an agent tools of its
   own: `ask_person` (a question with explained answers, waited for),
   `show_interface` (any interface it designs from the catalog, waited on with
   `wait: true` or `wait_for_person`), `update_interface`, `close_interface`,
@@ -325,17 +325,17 @@ ends the hook, and the card goes with it.
 Setting it up:
 
 ```sh
-proscenium-ui hooks claude > ~/.config/proscenium/claude-hooks.json   # then claude --settings that file,
+smoothium-ui hooks claude > ~/.config/smoothium/claude-hooks.json   # then claude --settings that file,
                                                                       # or merge its "hooks" into ~/.claude/settings.json
-proscenium-ui hooks codex > .codex/hooks.json                         # in a project, or ~/.codex/hooks.json
-claude --mcp-config '{"mcpServers":{"proscenium":{"command":"'"$PWD"'/scripts/proscenium-mcp"}}}'
-codex -c 'mcp_servers.proscenium.command="…/scripts/proscenium-mcp"' -c 'mcp_servers.proscenium.tool_timeout_sec=3600'
+smoothium-ui hooks codex > .codex/hooks.json                         # in a project, or ~/.codex/hooks.json
+claude --mcp-config '{"mcpServers":{"smoothium":{"command":"'"$PWD"'/scripts/smoothium-mcp"}}}'
+codex -c 'mcp_servers.smoothium.command="…/scripts/smoothium-mcp"' -c 'mcp_servers.smoothium.tool_timeout_sec=3600'
 ```
 
 Codex asks once to trust new project hooks, and runs MCP servers with an
 environment of its own (`XDG_RUNTIME_DIR` set to the real one, other
 variables dropped): a world on a socket other than the default needs
-`env_vars = ["PROSCENIUM_UI_SOCKET"]` in the server's config. Its tool calls
+`env_vars = ["SMOOTHIUM_UI_SOCKET"]` in the server's config. Its tool calls
 time out after 60 s unless `tool_timeout_sec` says otherwise, which a question
 the person answers later needs. Claude Code runs a long MCP call in the
 background and hands its result back as a task notification, with `<` and `>`
@@ -368,17 +368,17 @@ world sends it `prompt`, `abort` and `reset`).
   open. Its interfaces are its own: the
   assistant changes them by changing the code, and they stay when the chat is
   reset or the assistant stops.
-- **Memory.** `$XDG_STATE_HOME/proscenium/assistant/chat.json` keeps the
+- **Memory.** `$XDG_STATE_HOME/smoothium/assistant/chat.json` keeps the
   transcript, its interfaces (as the client keeps them, to open again), what
   the person allowed, and the Pi session's file under `sessions/`, which Pi
   reopens: after a restart the chat, its cards and the conversation are back.
   A reply cut off by the restart says so, and approvals that were waiting are
   marked not run. New chat starts a new Pi session.
-- **Model.** `$PROSCENIUM_ASSISTANT_MODEL` as `provider/model` with the
+- **Model.** `$SMOOTHIUM_ASSISTANT_MODEL` as `provider/model` with the
   provider's usual key variable (`anthropic/claude-sonnet-5-5` with
   `ANTHROPIC_API_KEY`), else Codex Luna 6 at its priority tier on the ChatGPT
   sign-in Codex keeps (read from `~/.codex/auth.json`, never refreshed here; an
-  expired token has Codex renew it). `$PROSCENIUM_ASSISTANT_THINKING` sets the
+  expired token has Codex renew it). `$SMOOTHIUM_ASSISTANT_THINKING` sets the
   thinking level (`low` by default).
 - **Streaming.** The model writes interfaces as the `patches` of `ui_render`.
   Pi parses a tool call's arguments as they arrive, so each patch goes to the
@@ -395,24 +395,24 @@ world sends it `prompt`, `abort` and `reset`).
 - **Shell.** Each command waits for Run, Allow all in this chat, or Don't run on
   a card in the chat; the card stays as a record of what was decided. Closing
   the card, or Stop, is Don't run.
-- `$PROSCENIUM_ASSISTANT_LOG=FILE` logs what Pi says, a line per event.
+- `$SMOOTHIUM_ASSISTANT_LOG=FILE` logs what Pi says, a line per event.
 
 ## From the shell
 
-`scripts/proscenium-ui`:
+`scripts/smoothium-ui`:
 
 ```sh
-proscenium-ui ask "Restart the compositor?" --choices "Not now,Restart"   # prints the choice
-proscenium-ui ask "Name the branch" --input --placeholder feature/…        # prints what was typed
-proscenium-ui notify "**Build finished** · 214 tests passed" --seconds 5
-proscenium-ui show card.json --mode dock --side left                       # prints actions as JSON lines
-proscenium-ui catalog > prompt.txt                                         # for a model of your own
-proscenium-ui apps                                                         # every app, and which run
-proscenium-ui start timer                                                  # says what it shows and what is wrong
-proscenium-ui stop timer
-proscenium-ui logs timer
-proscenium-ui tell agents '{"agent":"claude","event":{…}}'                # hand an app a message
-proscenium-ui hooks claude                                                 # hook settings for the Agents app
+smoothium-ui ask "Restart the compositor?" --choices "Not now,Restart"   # prints the choice
+smoothium-ui ask "Name the branch" --input --placeholder feature/…        # prints what was typed
+smoothium-ui notify "**Build finished** · 214 tests passed" --seconds 5
+smoothium-ui show card.json --mode dock --side left                       # prints actions as JSON lines
+smoothium-ui catalog > prompt.txt                                         # for a model of your own
+smoothium-ui apps                                                         # every app, and which run
+smoothium-ui start timer                                                  # says what it shows and what is wrong
+smoothium-ui stop timer
+smoothium-ui logs timer
+smoothium-ui tell agents '{"agent":"claude","event":{…}}'                # hand an app a message
+smoothium-ui hooks claude                                                 # hook settings for the Agents app
 ```
 
 ## Cost
@@ -422,7 +422,7 @@ the compositor; a `state` op re-renders one interface and commits only the
 props that changed; the caret does not blink. A `Countdown` wakes once a
 second while it runs, an unknown-length `ProgressBar` breathes while it shows,
 and the chat's typing dots move only while a reply is on its way. Frames stay
-identical to full redraws (`PROSCENIUM_CHECK=1`: 0 of 134 differed with the
+identical to full redraws (`SMOOTHIUM_CHECK=1`: 0 of 134 differed with the
 gallery open and a pan).
 
 ## Decisions
@@ -435,7 +435,7 @@ gallery open and a pan).
 - **json-render as the format, not its renderer.** `@json-render/core` is plain
   TypeScript: its spec, patches, catalog prompt and the resolution of
   expressions, visibility and actions are used as they are. Its React renderer
-  draws the DOM, so `proscenium/genui` draws the same specs with the SDK's
+  draws the DOM, so `smoothium/genui` draws the same specs with the SDK's
   nodes.
 - **A tool, not fenced text.** json-render's chat mode has the model write
   patches in a text fence. A tool keeps prose and interfaces apart, gives the

@@ -1,8 +1,8 @@
-// <proscenium-remote> Web Component: responsive desktop/mobile/Galaxy-Fold client
+// <smoothium-remote> Web Component: responsive desktop/mobile/Galaxy-Fold client
 // with dynamic viewport resizing, trackpad/direct-touch modes, IME keyboard bridge, and Shadow DOM UI.
 
 import {
-  ProsceniumRemote,
+  SmoothiumRemote,
   type ConnectionState,
   type RemoteSessionState,
   type RemoteStatsSample,
@@ -1316,7 +1316,7 @@ interface WindowWithViewport {
   keyboard?: { lock(): Promise<void> };
 }
 
-export class ProsceniumRemoteElement extends BaseHTMLElement {
+export class SmoothiumRemoteElement extends BaseHTMLElement {
   static readonly observedAttributes = [
     "src",
     "token",
@@ -1331,7 +1331,7 @@ export class ProsceniumRemoteElement extends BaseHTMLElement {
     "app-name",
   ];
 
-  private client!: ProsceniumRemote;
+  private client!: SmoothiumRemote;
   private input!: PointerInputController;
   private mods!: ModifierDeck;
   private imeBridge!: ImeTextBridge;
@@ -1431,7 +1431,7 @@ export class ProsceniumRemoteElement extends BaseHTMLElement {
   private celebrateTimer: ReturnType<typeof setTimeout> | null = null;
   private retryCountdownTimer: ReturnType<typeof setInterval> | null = null;
 
-  get remote(): ProsceniumRemote {
+  get remote(): SmoothiumRemote {
     return this.client;
   }
 
@@ -1754,7 +1754,7 @@ export class ProsceniumRemoteElement extends BaseHTMLElement {
     this.zoomChipEl = shadow.querySelector(".zoom-chip")!;
     this.safeProbeEl = shadow.querySelector(".safe-probe")!;
 
-    this.client = new ProsceniumRemote({ canvas: this.canvasEl });
+    this.client = new SmoothiumRemote({ canvas: this.canvasEl });
     this.mods = new ModifierDeck(
       (pressed, code) => this.client.sendKey(pressed, code),
       (states) => this.syncModifierButtons(states),
@@ -3612,7 +3612,7 @@ export class ProsceniumRemoteElement extends BaseHTMLElement {
   /** The overlay card's badge says what the page is called: its `app-name`, which the compositor's page carries. */
   private nameCard(): void {
     const badge = this.overlayEl.querySelector(".card-badge");
-    if (badge) badge.textContent = this.getAttribute("app-name")?.trim() || "Proscenium Remote";
+    if (badge) badge.textContent = this.getAttribute("app-name")?.trim() || "Smoothium Remote";
   }
 
   private showAuthPrompt(): void {
@@ -3731,8 +3731,8 @@ export class ProsceniumRemoteElement extends BaseHTMLElement {
   }
 }
 
-export function registerRemoteElement(tagName = "proscenium-remote"): void {
+export function registerRemoteElement(tagName = "smoothium-remote"): void {
   if (typeof customElements !== "undefined" && !customElements.get(tagName)) {
-    customElements.define(tagName, ProsceniumRemoteElement);
+    customElements.define(tagName, SmoothiumRemoteElement);
   }
 }

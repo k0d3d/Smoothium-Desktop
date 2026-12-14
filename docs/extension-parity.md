@@ -2,7 +2,7 @@
 
 The original capture listed 20 extensions. GNOME's enabled list changed more than once during the port (Theme Studio alone at first, then other subsets). The port uses the original workflow and reads saved settings even for extensions that are inactive now. It never enables extensions in GNOME. The private snapshot includes schema defaults and overrides; it omits device inventories, paired-device details and saved window histories. Session-specific data such as clipboard contents is not imported.
 
-| Original extension | Proscenium behavior and limits |
+| Original extension | Smoothium behavior and limits |
 |---|---|
 | Tiling Shell | Auto-tiling, inner/outer gaps, snap distance and ordered two-column fractions. Other layout shapes are deferred. |
 | Switchboard | Super+W strip, all workspaces, weekly usage ranking, preview and visit timings. History begins locally. |
@@ -25,7 +25,7 @@ The original capture listed 20 extensions. GNOME's enabled list changed more tha
 | Snap search | Installed desktop entries are searchable. Store search provider deferred. |
 | Web search | Deferred; overview queries remain local. |
 
-The profile also contains Proscenium defaults where GNOME has no direct equivalent, including a 9px window radius, 220ms workspace slide, 400ms switcher preview and 2s minimum visit. Reset applies the translated profile, not every setting in the snapshot.
+The profile also contains Smoothium defaults where GNOME has no direct equivalent, including a 9px window radius, 220ms workspace slide, 400ms switcher preview and 2s minimum visit. Reset applies the translated profile, not every setting in the snapshot.
 
 ## Initial performance sample
 

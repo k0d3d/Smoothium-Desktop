@@ -5,7 +5,7 @@
  */
 
 import { memo, useContext, useEffect, useMemo, useState } from "react";
-import { Box, copyToClipboard, usePeers, type RemotePosture } from "proscenium";
+import { Box, copyToClipboard, usePeers, type RemotePosture } from "smoothium";
 import { useSession } from "../session.js";
 import { measureMonospace, useLook, type Look } from "../style.js";
 import { remoteAccess, type RemoteAddress } from "../system/remote.js";

@@ -8,7 +8,7 @@ import {
   useOutputs,
   type Rectangle,
   type StagePointerEvent,
-} from "proscenium";
+} from "smoothium";
 import { colors, font, motion } from "../lib/theme.js";
 
 /** A box in an output's logical pixels. */

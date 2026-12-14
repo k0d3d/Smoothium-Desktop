@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Box, Image, Rect, scale } from "proscenium";
+import { Box, Image, Rect, scale } from "smoothium";
 import { useBattery } from "../../lib/system/battery.js";
 import { useMedia } from "../../lib/system/media.js";
 import { useVolume } from "../../lib/system/sound.js";

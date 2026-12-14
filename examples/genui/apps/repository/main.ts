@@ -2,14 +2,14 @@
 // upstream, the files changed (press one for its diff) and the latest commits,
 // kept current every three seconds. Another checkout is a path away.
 //
-//     proscenium-ui start repository     (the checkout it showed last, else the one it runs in)
+//     smoothium-ui start repository     (the checkout it showed last, else the one it runs in)
 //     node examples/genui/run.mjs examples/genui/apps/repository/main.ts PATH
 
 import { execFileSync } from "node:child_process";
 import { openSync, readSync, closeSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { app } from "proscenium-app";
+import { app } from "smoothium-app";
 
 const ui = app({ name: "repository", title: "Repository" });
 const home = homedir();

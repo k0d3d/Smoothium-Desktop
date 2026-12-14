@@ -23,7 +23,7 @@ import {
   type StageGestureEvent,
   type StagePointerEvent,
   type StageWheelEvent,
-} from "proscenium";
+} from "smoothium";
 import { colors, motion } from "../lib/theme.js";
 import type { Direction } from "../lib/geometry.js";
 import { roomOutput } from "../meta/worlds.js";

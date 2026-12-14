@@ -1,5 +1,5 @@
 import { memo, useRef, useState } from "react";
-import { Group, Image, instant, Rect, rotate, scale, Text, tween } from "proscenium";
+import { Group, Image, instant, Rect, rotate, scale, Text, tween } from "smoothium";
 import { mediaCommand, type MediaInfo } from "../lib/system/media.js";
 import { useArt } from "./art.js";
 import player from "./assets/player/player.png?url";

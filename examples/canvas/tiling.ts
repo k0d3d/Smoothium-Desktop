@@ -9,7 +9,7 @@
  * a gutter apart, so a tiled page reads as one desktop among many from further
  * out.
  */
-import type { Rectangle } from "proscenium";
+import type { Rectangle } from "smoothium";
 import { tileGap } from "./magnetism.js";
 import type { Point } from "./snapping.js";
 

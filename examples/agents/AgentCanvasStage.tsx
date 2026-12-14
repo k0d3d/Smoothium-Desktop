@@ -17,8 +17,8 @@ import {
   type StagePointerEvent,
   type StageWheelEvent,
   type WindowInfo,
-} from "proscenium";
-import { Column, Icon, Pressable, Row } from "proscenium/ui";
+} from "smoothium";
+import { Column, Icon, Pressable, Row } from "smoothium/ui";
 import type { Session } from "../herdr/client.js";
 import { AgentChatView } from "./AgentChatView.js";
 import {

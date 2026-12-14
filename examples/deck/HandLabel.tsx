@@ -1,4 +1,4 @@
-import { Text } from "proscenium";
+import { Text } from "smoothium";
 import { BarText } from "../components/bar/BarText.js";
 import { colors } from "../lib/theme.js";
 import { useDeck } from "./DeckProvider.js";

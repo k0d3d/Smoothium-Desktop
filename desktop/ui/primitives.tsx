@@ -6,8 +6,8 @@
 // change reaches all of them at once; none sets a color or a size of its own.
 
 import { useState } from "react";
-import { Box, Rect, type BoxProps, type Shadow } from "proscenium";
-import { Icon } from "proscenium/ui";
+import { Box, Rect, type BoxProps, type Shadow } from "smoothium";
+import { Icon } from "smoothium/ui";
 import * as tokens from "./tokens.js";
 import { motionFor } from "./motion.js";
 

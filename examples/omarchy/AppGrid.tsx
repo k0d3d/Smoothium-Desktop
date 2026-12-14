@@ -14,7 +14,7 @@
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Box, Group, Image, instant, Preload, Rect, Text, type StageKeyEvent, type StagePointerEvent, type StageWheelEvent } from "proscenium";
+import { Box, Group, Image, instant, Preload, Rect, Text, type StageKeyEvent, type StagePointerEvent, type StageWheelEvent } from "smoothium";
 import { largeIconFile } from "../lib/system/applications.js";
 import { launchApp } from "./launcher/actions.js";
 import { refreshVersions, searchApps, useVersions } from "./dockModel.js";

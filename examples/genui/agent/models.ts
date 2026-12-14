@@ -1,4 +1,4 @@
-// What the assistant thinks with: $PROSCENIUM_ASSISTANT_MODEL as "provider/model"
+// What the assistant thinks with: $SMOOTHIUM_ASSISTANT_MODEL as "provider/model"
 // (anthropic/claude-sonnet-5-5 with ANTHROPIC_API_KEY, openai/…, any provider Pi
 // knows), else Codex Luna 6 at its fast tier on the ChatGPT sign-in Codex keeps.
 
@@ -77,7 +77,7 @@ export async function makeEngine(state: string): Promise<Engine> {
   const runtime = await ModelRuntime.create({
     credentials: new Credentials(), modelsPath: null, modelsStorePath: join(state, "models-store.json"),
   });
-  const wanted = (process.env.PROSCENIUM_ASSISTANT_MODEL || luna).trim();
+  const wanted = (process.env.SMOOTHIUM_ASSISTANT_MODEL || luna).trim();
   const [provider = "", ...rest] = wanted.split("/");
   const id = rest.join("/");
   const key = process.env[keys[provider] ?? `${provider.toUpperCase().replace(/-/g, "_")}_API_KEY`];
@@ -107,7 +107,7 @@ export function renewSignIn(): Promise<boolean> {
   const before = codexToken();
   const codex = [join(home, ".local/bin/codex"), "/usr/local/bin/codex", "/usr/bin/codex"].find(existsSync) ?? "codex";
   renewing = new Promise<boolean>((resolve) => {
-    const dir = join(tmpdir(), "proscenium-assistant-codex");
+    const dir = join(tmpdir(), "smoothium-assistant-codex");
     mkdirSync(dir, { recursive: true });
     const child = spawn(codex, ["exec", "--skip-git-repo-check", "-s", "read-only", "Reply with just: OK"],
                         { cwd: dir, stdio: "ignore", env: { ...process.env, HOME: home } });

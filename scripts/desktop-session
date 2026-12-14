@@ -1,22 +1,22 @@
 #!/bin/sh
 # Start the desktop world as this seat's Wayland session.
 #
-# The GDM entry runs this through ~/.local/bin/proscenium-session, which appends
-# the output to $XDG_STATE_HOME/proscenium/session.log. From a TTY, use
+# The GDM entry runs this through ~/.local/bin/smoothium-session, which appends
+# the output to $XDG_STATE_HOME/smoothium/session.log. From a TTY, use
 # scripts/run-nested for a window inside a running Wayland session instead.
 #
-# PROSCENIUM_WORLD selects another world; DESKTOP_BASELINE=1, or the marker
-# ~/.config/proscenium/baseline, starts the stripped GNOME-like baseline.
+# SMOOTHIUM_WORLD selects another world; DESKTOP_BASELINE=1, or the marker
+# ~/.config/smoothium/baseline, starts the stripped GNOME-like baseline.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
-export PROSCENIUM_ROOT="$root"
+export SMOOTHIUM_ROOT="$root"
 . "$root/scripts/desktop-env"
 
 fail() { echo "$*" >&2; exit 1; }
-test -x build/meson/proscenium || fail "Build Proscenium first (ninja -C build/meson)"
-world="${PROSCENIUM_WORLD:-$root/desktop/desktop.tsx}"
-test -r sdk/bin/proscenium.mjs && test -r sdk/dist/runtime.js && test -r "$world" \
+test -x build/meson/smoothium || fail "Build Smoothium first (ninja -C build/meson)"
+world="${SMOOTHIUM_WORLD:-$root/desktop/desktop.tsx}"
+test -r sdk/bin/smoothium.mjs && test -r sdk/dist/runtime.js && test -r "$world" \
     || fail "Missing SDK or world: $world"
 node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 24 ? 0 : 1)' \
     || fail "Node 24 required"
@@ -33,6 +33,6 @@ esac
 test -z "${WAYLAND_DISPLAY:-}${DISPLAY:-}" || fail "Already in a graphical session; use scripts/run-nested"
 : "${XDG_RUNTIME_DIR:?Login session required}"
 export WLR_BACKENDS=drm,libinput DESKTOP_LOGIN_SESSION=1
-export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=proscenium
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=smoothium
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
-exec build/meson/proscenium --once --script "$world"
+exec build/meson/smoothium --once --script "$world"

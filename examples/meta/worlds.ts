@@ -5,7 +5,7 @@
  * that world's state as the room's.
  */
 
-import type { OutputInfo, Rectangle } from "proscenium";
+import type { OutputInfo, Rectangle } from "smoothium";
 import { cardOf } from "../deck/DeckProvider.js";
 import { hyprReducer, initialHyprState, normalizeHypr, type HyprAction, type HyprState } from "../hypr/state.js";
 import type { Gaps } from "../hypr/dwindle.js";

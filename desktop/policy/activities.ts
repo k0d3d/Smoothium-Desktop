@@ -1,4 +1,4 @@
-import type { Rectangle, WindowInfo } from "proscenium";
+import type { Rectangle, WindowInfo } from "smoothium";
 import type { ApplicationInfo } from "../system/applications.js";
 
 export type View = "desktop" | "windows" | "apps";

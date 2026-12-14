@@ -373,7 +373,7 @@ export function resolveRemoteUrls(src?: string, token?: string, baseHref?: strin
 
   const wsProto = parsed.protocol === "https:" ? "wss:" : "ws:";
   const wsUrlObj = new URL(`${wsProto}//${parsed.host}${cleanPath}/ws`);
-  const wsProtocols: string[] = ["proscenium.v2"];
+  const wsProtocols: string[] = ["smoothium.v2"];
   let queryAuthUsed = false;
 
   const trimmedToken = token?.trim() ?? "";

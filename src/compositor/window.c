@@ -431,7 +431,7 @@ static void hold_frame(struct window *window) {
 #define COPY_LONGEST 100000000
 
 /* Whether wlroots will upload NEXT whole: a large shared-memory buffer the texture shown cannot
- * take in place (wlr_client_buffer_apply_damage; proscenium uses no wlr_scene, whose locks it
+ * take in place (wlr_client_buffer_apply_damage; smoothium uses no wlr_scene, whose locks it
  * would not count). */
 static bool uploads_whole(struct wlr_surface *surface, struct wlr_buffer *next) {
     struct wlr_shm_attributes shm;
@@ -474,14 +474,14 @@ static void copy_ended(struct window *window) {
                 now_seconds());
 }
 
-/* PROSCENIUM_HOLD_COMMITS=1 holds a commit whose copy would make a frame late. Unless it is set
+/* SMOOTHIUM_HOLD_COMMITS=1 holds a commit whose copy would make a frame late. Unless it is set
  * no commit is held and every copy is applied as it comes. */
 static bool holds_commits(void) {
     static int on = -1;
     if (on < 0) {
-        const char *setting = getenv("PROSCENIUM_HOLD_COMMITS");
+        const char *setting = getenv("SMOOTHIUM_HOLD_COMMITS");
         on = setting && !strcmp(setting, "1");
-        if (on) wlr_log(WLR_INFO, "commits may be held for a frame (PROSCENIUM_HOLD_COMMITS)");
+        if (on) wlr_log(WLR_INFO, "commits may be held for a frame (SMOOTHIUM_HOLD_COMMITS)");
     }
     return on;
 }

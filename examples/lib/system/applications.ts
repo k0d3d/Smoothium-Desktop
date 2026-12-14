@@ -3,7 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { useSyncExternalStore } from "react";
-import { launch } from "proscenium";
+import { launch } from "smoothium";
 import { debounced, Source } from "./source.js";
 
 /** An installed application, from its desktop entry. */

@@ -8,7 +8,7 @@
 
 import { readFileSync } from "node:fs";
 import { useEffect, useSyncExternalStore } from "react";
-import { launch } from "proscenium";
+import { launch } from "smoothium";
 import { debounced, follow, Source } from "../../lib/system/source.js";
 import { call, type Outcome } from "./exec.js";
 import { isDisplayAwake } from "./displays.js";

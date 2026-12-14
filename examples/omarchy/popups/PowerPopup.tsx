@@ -9,8 +9,8 @@
  */
 
 import { useContext, useEffect, useState } from "react";
-import { Box, Rect, Text } from "proscenium";
-import { Pressable } from "proscenium/ui";
+import { Box, Rect, Text } from "smoothium";
+import { Pressable } from "smoothium/ui";
 import { useBattery, type BatteryInfo } from "../../lib/system/battery.js";
 import {
   choosePowerProfile,

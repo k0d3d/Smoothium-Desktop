@@ -1371,7 +1371,7 @@ static void start_worker(struct media *media) {
     int error = pthread_create(&media->thread, NULL, worker_main, media);
     pthread_sigmask(SIG_SETMASK, &previous, NULL);
     if (error) {
-        fprintf(stderr, "proscenium: cannot start the media worker: %s\n", strerror(error));
+        fprintf(stderr, "smoothium: cannot start the media worker: %s\n", strerror(error));
         abort();
     }
     pthread_setname_np(media->thread, "media");

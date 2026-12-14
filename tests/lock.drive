@@ -1,4 +1,4 @@
-spawn foot sh -c 'cat > "$PROSCENIUM_TEST_SCRATCH/received"'
+spawn foot sh -c 'cat > "$SMOOTHIUM_TEST_SCRATCH/received"'
 sleep 800
 type before
 key Return

@@ -9,7 +9,7 @@
  * `amount` runs the whole of it, 0 to 1, and is its clock too: the ripple moves
  * as it rises, so the effect needs no `time` and costs nothing while it rests.
  */
-import { effectShader, tween } from "proscenium";
+import { effectShader, tween } from "smoothium";
 import { noise } from "../lib/effects.js";
 
 /** Seconds the cloak takes, either way. */

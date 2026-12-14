@@ -29,7 +29,7 @@ import {
   tween,
   type Motion,
   type StagePointerEvent,
-} from "proscenium";
+} from "smoothium";
 import { largeIconFile } from "../lib/system/applications.js";
 import { useMeta } from "../meta/MetaProvider.js";
 import { useCanvas } from "./Canvas.js";

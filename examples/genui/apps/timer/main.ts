@@ -3,9 +3,9 @@
 // over everything when the time is up, keeps counting and alerts after its card
 // is closed, and picks up where it was after a restart.
 //
-//     proscenium-ui start timer
+//     smoothium-ui start timer
 
-import { app, type View } from "proscenium-app";
+import { app, type View } from "smoothium-app";
 
 interface Saved {
   /** The preset chosen, in minutes. */
@@ -127,7 +127,7 @@ function finish(): void {
   ui.notify(`${minutes(saved.total)} ${saved.total === 60_000 ? "is" : "are"} up.`, { title: "Time's up", seconds: 15 });
 }
 
-// Asked for again while it counts with no card open (from the chat or `proscenium-ui start timer`).
+// Asked for again while it counts with no card open (from the chat or `smoothium-ui start timer`).
 ui.onShow(() => {
   if (!view) openCard();
 });

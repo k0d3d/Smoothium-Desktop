@@ -26,7 +26,7 @@
 #define GLOBAL_SHORTCUTS "org.freedesktop.impl.portal.GlobalShortcuts"
 #define SESSION "org.freedesktop.impl.portal.Session"
 #define REQUEST "org.freedesktop.impl.portal.Request"
-#define APP "org.proscenium.Test"
+#define APP "org.smoothium.Test"
 #define WIDTH 64
 #define HEIGHT 48
 
@@ -509,7 +509,7 @@ static const struct pw_stream_events consumer_events = {
 };
 
 static void consume(const char *serial) {
-    consumer = pw_stream_new(pw_core, "Proscenium screencast test",
+    consumer = pw_stream_new(pw_core, "Smoothium screencast test",
                              pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY,
                                                "Capture", PW_KEY_MEDIA_ROLE, "Screen",
                                                PW_KEY_TARGET_OBJECT, serial, NULL));

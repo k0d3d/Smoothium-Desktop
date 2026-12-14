@@ -32,7 +32,7 @@ import {
   Window,
   type OutputInfo,
   type Rectangle,
-} from "proscenium";
+} from "smoothium";
 import { union } from "../lib/geometry.js";
 import type { Room } from "../meta/geometry.js";
 import { useMeta } from "../meta/MetaProvider.js";

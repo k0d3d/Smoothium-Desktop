@@ -1,9 +1,9 @@
 extent 1024 768
 spawn sh tests/x11-window.sh
 sleep 2200
-spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/x11.json"
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/x11.json"
 sleep 250
 chord alt+F4
 sleep 800
-spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/closed.json"
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/closed.json"
 sleep 250

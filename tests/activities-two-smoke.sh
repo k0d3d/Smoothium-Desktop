@@ -14,10 +14,10 @@ fi
 : "${DBUS_SYSTEM_BUS_ADDRESS:=unix:path=/dev/null}"
 export DBUS_SYSTEM_BUS_ADDRESS
 scratch=$(mktemp -d "/tmp/prosc-${TAG:+$TAG-}two-XXXXXX")
-mkdir -p "$scratch/run" "$scratch/state/proscenium" "$scratch/config" "$scratch/pictures"
+mkdir -p "$scratch/run" "$scratch/state/smoothium" "$scratch/config" "$scratch/pictures"
 chmod 700 "$scratch/run"
 # Seed the layout the live session imported from GNOME's monitors.xml before the world starts.
-cat > "$scratch/state/proscenium/desktop.json" <<'JSON'
+cat > "$scratch/state/smoothium/desktop.json" <<'JSON'
 {
   "desktop.primary": "HEADLESS-2",
   "desktop.displays": {
@@ -26,12 +26,12 @@ cat > "$scratch/state/proscenium/desktop.json" <<'JSON'
   }
 }
 JSON
-export PROSCENIUM_TEST_SCRATCH="$scratch"
+export SMOOTHIUM_TEST_SCRATCH="$scratch"
 export XDG_RUNTIME_DIR="$scratch/run" XDG_STATE_HOME="$scratch/state"
 export XDG_CONFIG_HOME="$scratch/config" XDG_PICTURES_DIR="$scratch/pictures"
-export XDG_CURRENT_DESKTOP=proscenium WAYLAND_DISPLAY=wayland-0
+export XDG_CURRENT_DESKTOP=smoothium WAYLAND_DISPLAY=wayland-0
 # Never let a drive reach the desktop this one runs in.
-unset DISPLAY PROSCENIUM_SOCKET PROSCENIUM_PARENT PROSCENIUM_WORLD
+unset DISPLAY SMOOTHIUM_SOCKET SMOOTHIUM_PARENT SMOOTHIUM_WORLD
 result=$(OUTPUTS=2 SIZE=1920x1080 tests/headless.sh desktop/desktop.tsx tests/activities-two.drive 14)
 echo "$result"
 node --input-type=module - "$scratch" <<'JS'

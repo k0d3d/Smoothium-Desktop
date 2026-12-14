@@ -226,7 +226,7 @@ def on_call(conn, sender, path, interface, method, parameters, invocation):
         if method == "GetCapabilities":
             invocation.return_value(GLib.Variant("(as)", (CAPABILITIES,)))
         elif method == "GetServerInformation":
-            invocation.return_value(GLib.Variant("(ssss)", ("Omarchy", "proscenium", "1.0", "1.2")))
+            invocation.return_value(GLib.Variant("(ssss)", ("Omarchy", "smoothium", "1.0", "1.2")))
         elif method == "Notify":
             app, replaces, icon, summary, body, actions = (parameters.get_child_value(i).unpack() for i in range(6))
             hints_variant = parameters.get_child_value(6)

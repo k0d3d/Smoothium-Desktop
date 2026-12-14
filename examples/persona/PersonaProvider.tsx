@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
-import { usePersistentState } from "proscenium";
+import { usePersistentState } from "smoothium";
 
 /** The full-screen menus the drawer's blades open. */
 export type MenuKind = "calendar" | "stats" | "options" | "power";

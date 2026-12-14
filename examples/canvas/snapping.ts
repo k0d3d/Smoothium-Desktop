@@ -3,7 +3,7 @@
  * alignment guides (spacefarm-digital/sunlight, Snapping.swift). There is no
  * drop grid: a window stays where it is let go. Canvas coordinates throughout.
  */
-import type { Rectangle } from "proscenium";
+import type { Rectangle } from "smoothium";
 
 export interface Point {
   x: number;

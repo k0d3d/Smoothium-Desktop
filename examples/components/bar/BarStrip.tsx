@@ -8,7 +8,7 @@ import {
   useWindow,
   type LayoutBox,
   type OutputInfo,
-} from "proscenium";
+} from "smoothium";
 import { liquidGlass } from "../../lib/effects.js";
 import { colors, glassBorder, motion } from "../../lib/theme.js";
 import { RollingText } from "./BarText.js";

@@ -1,5 +1,5 @@
 /**
- * Tasteful, optical-grade GPU window spawn & close `effectShader`s for Proscenium.
+ * Tasteful, optical-grade GPU window spawn & close `effectShader`s for Smoothium.
  *
  * All 5 effects use `reads: { backdrop: true }`, `gate: "amount"` (0 GPU cost at rest),
  * and `extent: { uniforms: { margin: 1 } }`:
@@ -10,7 +10,7 @@
  *   5. `dissolve` — Fine Dissolve (editorial micro-grain veil with delicate hairline glint)
  */
 
-import { effectShader, tween } from "proscenium";
+import { effectShader, tween } from "smoothium";
 import { noise } from "./lib/effects.js";
 
 export type SpawnEffectId = "camo" | "focus" | "fluted" | "ripple" | "dissolve";
@@ -296,7 +296,7 @@ export function getSpawnEffect(id: SpawnEffectId): SpawnEffectSpec {
 }
 
 /**
- * Build the Proscenium `shaders` entry + `initial` target for a window wrapper box.
+ * Build the Smoothium `shaders` entry + `initial` target for a window wrapper box.
  * When `isOpening` is true, adds a brief 0.14s delay so freshly launched Wayland apps
  * commit their first painted frame before the optical unveil sweep begins.
  */

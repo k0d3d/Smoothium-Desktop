@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
-import type { OutputInfo } from "proscenium";
+import type { OutputInfo } from "smoothium";
 import { GenerativeUI } from "../genui/GenerativeUI.js";
 import { Bar } from "./bar/Bar.js";
 import { MediaKeys } from "./MediaKeys.js";

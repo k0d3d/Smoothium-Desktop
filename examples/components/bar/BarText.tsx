@@ -1,4 +1,4 @@
-import { Box, Text, type TextProps } from "proscenium";
+import { Box, Text, type TextProps } from "smoothium";
 import { colors, font, motion } from "../../lib/theme.js";
 
 /** One line of the bar's 13 px text, ellipsized when its Box leaves it too little room. */

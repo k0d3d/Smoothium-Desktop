@@ -1,6 +1,6 @@
 // Page runtime for <Web> modules, bundled into the page itself.
 //
-//   import { send } from "proscenium/page";
+//   import { send } from "smoothium/page";
 //   export default function Panel({ count }: { count: number }) {
 //     return <button onClick={() => send("increment")}>{count}</button>;
 //   }
@@ -15,7 +15,7 @@ interface Bridge {
 let props: Record<string, unknown> = {};
 const listeners = new Set<() => void>();
 
-addEventListener("proscenium-message", (event) => {
+addEventListener("smoothium-message", (event) => {
   const { name, value } = (event as CustomEvent<{ name: string; value: unknown }>).detail;
   if (name !== "props") return;
   props = (value ?? {}) as Record<string, unknown>;
@@ -55,7 +55,7 @@ export function tagFrames(tag: number): void {
 
 /** Deliver NAME and VALUE to the <Web> node's onMessage in the world. */
 export function send(name: string, value: unknown = null): void {
-  (globalThis as { proscenium?: Bridge }).proscenium?.postMessage("stage", { name, value });
+  (globalThis as { smoothium?: Bridge }).smoothium?.postMessage("stage", { name, value });
 }
 
 /** Render PAGE with the props the world passes to its <Web> node. */

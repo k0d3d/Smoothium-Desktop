@@ -12,7 +12,7 @@ import {
   type Shading,
   type StagePointerEvent,
   type StageRequestEvent,
-} from "proscenium";
+} from "smoothium";
 import {
   backdropColor,
   draggedOpacity,

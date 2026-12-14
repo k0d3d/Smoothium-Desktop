@@ -10,7 +10,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { translate } from "proscenium";
+import { translate } from "smoothium";
 import logoPath from "../assets/logo.svg?url";
 
 /** JetBrains Mono's advance: every character is this fraction of the font size wide. */

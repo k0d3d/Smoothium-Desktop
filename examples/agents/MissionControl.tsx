@@ -1,5 +1,5 @@
-import { Box, Mirror, Rect, Spacer, Text, type WindowInfo } from "proscenium";
-import { Button, Column, Icon, Label, Pressable, Row, ScrollView, useTheme } from "proscenium/ui";
+import { Box, Mirror, Rect, Spacer, Text, type WindowInfo } from "smoothium";
+import { Button, Column, Icon, Label, Pressable, Row, ScrollView, useTheme } from "smoothium/ui";
 import type { Session } from "../herdr/client.js";
 import { icons, PERSONA_ICONS } from "./icons.js";
 import { AGENT_PERSONAS, LAUNCHABLE_PERSONAS, parseAgentAppId, type AgentKind } from "./personas.js";

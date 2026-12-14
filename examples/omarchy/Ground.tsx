@@ -7,7 +7,7 @@
  * is drawn.
  */
 
-import { Background, type StagePointerEvent } from "proscenium";
+import { Background, type StagePointerEvent } from "smoothium";
 import { pickBackground } from "./backgrounds.js";
 import { currentSurface, useSession } from "./session.js";
 import { groundDot, groundGap, groundLight } from "./shaders.js";

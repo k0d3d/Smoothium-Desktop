@@ -16,7 +16,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Box, Screen, Shortcut, Text, instant, scale, type Motion } from "proscenium";
+import { Box, Screen, Shortcut, Text, instant, scale, type Motion } from "smoothium";
 import type { Level } from "../components/LevelIndicator.js";
 import { mediaCommand, readMedia, type MediaInfo } from "../lib/system/media.js";
 import { useSession } from "./session.js";

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Smoothium Desktop
+Comment=The Smoothium desktop shell
+Exec=/home/k0d3d/.local/bin/smoothium-session
+TryExec=/home/k0d3d/.local/bin/smoothium-session
+Type=Application

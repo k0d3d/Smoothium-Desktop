@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Group, instant } from "proscenium";
+import { Group, instant } from "smoothium";
 import { bluelight, greyscale, inversion } from "./filters.js";
 import { usePersona } from "./PersonaProvider.js";
 

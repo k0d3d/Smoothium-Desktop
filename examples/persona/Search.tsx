@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Screen, Shortcut, Web } from "proscenium";
+import { Screen, Shortcut, Web } from "smoothium";
 import { useHypr } from "../hypr/HyprProvider.js";
 import { launchApplication, useApplications } from "../lib/system/applications.js";
 import { iconData } from "./icons.js";

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Box, Reserve, Screen, Spacer, Text, useWindow, type OutputInfo } from "proscenium";
+import { Box, Reserve, Screen, Spacer, Text, useWindow, type OutputInfo } from "smoothium";
 import { useBattery } from "../lib/system/battery.js";
 import { useBrightness } from "../lib/system/brightness.js";
 import { useTime } from "../lib/system/clock.js";

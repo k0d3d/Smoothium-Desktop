@@ -1,4 +1,4 @@
-import { Group, Rect } from "proscenium";
+import { Group, Rect } from "smoothium";
 import { colors, motion } from "../../lib/theme.js";
 
 const outline = "#17171aa6";

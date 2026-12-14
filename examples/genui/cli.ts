@@ -1,23 +1,23 @@
-// proscenium-ui: interfaces from the shell, through the generated UI protocol.
+// smoothium-ui: interfaces from the shell, through the generated UI protocol.
 //
-//   proscenium-ui show SPEC.json [--mode M] [--anchor A] [--side S] [--title T] [--width N] [--theme dark]
+//   smoothium-ui show SPEC.json [--mode M] [--anchor A] [--side S] [--title T] [--width N] [--theme dark]
 //       Shows a json-render spec (a file, or - for stdin; a spec object, or JSON patch lines) and prints
 //       what the person does as JSON lines until they close it.
-//   proscenium-ui ask "QUESTION" [--choices "Yes,No"] [--input] [--placeholder P] [--title T]
+//   smoothium-ui ask "QUESTION" [--choices "Yes,No"] [--input] [--placeholder P] [--title T]
 //       Asks in a dialog; prints the choice or the text typed, and exits 1 if dismissed.
-//   proscenium-ui notify "TEXT" [--title T] [--seconds 5] [--anchor top-right]
+//   smoothium-ui notify "TEXT" [--title T] [--seconds 5] [--anchor top-right]
 //       A note pinned over everything for a few seconds.
-//   proscenium-ui catalog
+//   smoothium-ui catalog
 //       Prints how to write specs for the components the world draws, for a model's prompt.
-//   proscenium-ui apps
+//   smoothium-ui apps
 //       Lists the apps there are (apps.ts), and which run.
-//   proscenium-ui start|stop|restart NAME
+//   smoothium-ui start|stop|restart NAME
 //       Starts an app (or has a running one show itself), stops one, or starts one again.
-//   proscenium-ui logs NAME
+//   smoothium-ui logs NAME
 //       Prints what an app printed in its last run.
-//   proscenium-ui tell NAME JSON [--reply]
+//   smoothium-ui tell NAME JSON [--reply]
 //       Hands an app a message (starting it if it does not run); with --reply, prints its answer.
-//   proscenium-ui hooks claude|codex
+//   smoothium-ui hooks claude|codex
 //       Prints the hook settings that show what a coding agent does, and asks, in the Agents app.
 
 import { existsSync, readFileSync } from "node:fs";
@@ -44,16 +44,16 @@ const flag = (name: string) => (typeof flags[name] === "string" ? flags[name] as
 
 function usage(): never {
   console.error(`Usage:
-  proscenium-ui show SPEC.json|- [--mode floating|overlay|dock|canvas|dialog] [--anchor A] [--side left|right]
+  smoothium-ui show SPEC.json|- [--mode floating|overlay|dock|canvas|dialog] [--anchor A] [--side left|right]
                                  [--title T] [--width N] [--theme light|dark] [--id ID]
-  proscenium-ui ask "QUESTION" [--choices "Yes,No"] [--input] [--placeholder P] [--title T]
-  proscenium-ui notify "TEXT" [--title T] [--seconds 5] [--anchor top-right]
-  proscenium-ui catalog
-  proscenium-ui apps
-  proscenium-ui start|stop|restart NAME
-  proscenium-ui logs NAME
-  proscenium-ui tell NAME JSON [--reply]
-  proscenium-ui hooks claude|codex`);
+  smoothium-ui ask "QUESTION" [--choices "Yes,No"] [--input] [--placeholder P] [--title T]
+  smoothium-ui notify "TEXT" [--title T] [--seconds 5] [--anchor top-right]
+  smoothium-ui catalog
+  smoothium-ui apps
+  smoothium-ui start|stop|restart NAME
+  smoothium-ui logs NAME
+  smoothium-ui tell NAME JSON [--reply]
+  smoothium-ui hooks claude|codex`);
   process.exit(2);
 }
 
@@ -71,11 +71,11 @@ function readSpec(source: string): Pick<OpenOptions, "spec" | "patches"> {
 
 // A world that reloads comes back, and this program's interface with it; one that
 // stays away for ten seconds is gone.
-const ui = new UIClient({ name: flag("name") ?? "proscenium-ui" });
+const ui = new UIClient({ name: flag("name") ?? "smoothium-ui" });
 let away: ReturnType<typeof setTimeout> | undefined;
 ui.on("disconnect", () => {
   away = setTimeout(() => {
-    console.error("proscenium-ui: the world went away");
+    console.error("smoothium-ui: the world went away");
     process.exit(3);
   }, 10_000);
 });
@@ -84,14 +84,14 @@ ui.on("connect", () => clearTimeout(away));
 function connected(): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     ui.once("connect", resolve);
-    setTimeout(() => reject(new Error("No world is listening (is Proscenium running?)")), 3000);
+    setTimeout(() => reject(new Error("No world is listening (is Smoothium running?)")), 3000);
   });
 }
 
 /** What an app start says: whether it runs, what it shows, what is wrong. */
 function report(result: Result): never {
   const app = result.app;
-  if (!result.ok) console.error(`proscenium-ui: ${result.error}`);
+  if (!result.ok) console.error(`smoothium-ui: ${result.error}`);
   if (app?.running) {
     console.log(`${app.name} runs (pid ${app.pid})${app.interfaces.length ? ", showing:" : ", showing nothing yet"}`);
   }
@@ -107,7 +107,7 @@ async function opened(id: string, options: OpenOptions): Promise<void> {
   await connected();
   const result = await ui.open(id, options);
   if (!result.ok) throw new Error(result.error);
-  for (const problem of result.problems ?? []) console.error(`proscenium-ui: ${problem}`);
+  for (const problem of result.problems ?? []) console.error(`smoothium-ui: ${problem}`);
 }
 
 async function main(): Promise<void> {
@@ -202,13 +202,13 @@ async function main(): Promise<void> {
       if (!words[0]) usage();
       await connected();
       const result = await ui.stopApp(words[0]);
-      if (!result.ok) console.error(`proscenium-ui: ${result.error}`);
+      if (!result.ok) console.error(`smoothium-ui: ${result.error}`);
       process.exit(result.ok ? 0 : 1);
     }
     case "logs": {
       if (!words[0]) usage();
       if (!appName.test(words[0]) || !existsSync(join(appStateFolder(words[0]), "log"))) {
-        console.error(`proscenium-ui: no log for "${words[0]}"`);
+        console.error(`smoothium-ui: no log for "${words[0]}"`);
         process.exit(1);
       }
       const log = appLog(words[0], Infinity);
@@ -225,7 +225,7 @@ async function main(): Promise<void> {
       }
       await connected();
       const result = await ui.tell(words[0], message, { reply: flags.reply === true });
-      if (!result.ok) console.error(`proscenium-ui: ${result.error}`);
+      if (!result.ok) console.error(`smoothium-ui: ${result.error}`);
       else if (result.value !== undefined) console.log(JSON.stringify(result.value, null, 2));
       process.exit(result.ok ? 0 : 1);
     }
@@ -242,7 +242,7 @@ async function main(): Promise<void> {
         SessionStart: [{ hooks: [run(10)] }],
         UserPromptSubmit: [{ hooks: [run(10)] }],
         PreToolUse: [{ matcher: "*", hooks: [run(86400)] }],
-        PostToolUse: [{ matcher: "TodoWrite|TaskCreate|TaskUpdate|mcp__proscenium__.*", hooks: [run(10)] }],
+        PostToolUse: [{ matcher: "TodoWrite|TaskCreate|TaskUpdate|mcp__smoothium__.*", hooks: [run(10)] }],
         PermissionRequest: [{ matcher: "*", hooks: [run(86400)] }],
         Stop: [{ hooks: [run(10)] }],
         SessionEnd: [{ hooks: [run(10)] }],
@@ -259,6 +259,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error) => {
-  console.error(`proscenium-ui: ${error instanceof Error ? error.message : error}`);
+  console.error(`smoothium-ui: ${error instanceof Error ? error.message : error}`);
   process.exit(1);
 });

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { scale, Screen, useClipboard, useOutputs, Web } from "proscenium";
+import { scale, Screen, useClipboard, useOutputs, Web } from "smoothium";
 import { useBattery } from "../../lib/system/battery.js";
 import { setBrightness, useBrightness } from "../../lib/system/brightness.js";
 import { mediaCommand, useMedia } from "../../lib/system/media.js";

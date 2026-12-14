@@ -3,7 +3,7 @@
  */
 
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Camera, crossfade, focus, Group, instant, type OutputInfo, type Rectangle } from "proscenium";
+import { Camera, crossfade, focus, Group, instant, type OutputInfo, type Rectangle } from "smoothium";
 import { MetaProvider, useMeta } from "../meta/MetaProvider.js";
 import { minimizedRoom } from "../meta/state.js";
 import { CanvasProvider, canvasZoom, useCanvas } from "./Canvas.js";

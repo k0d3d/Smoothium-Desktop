@@ -1,4 +1,4 @@
-import type { OutputInfo } from "proscenium";
+import type { OutputInfo } from "smoothium";
 import { Pills } from "../components/bar/Pills.js";
 import { useHypr } from "./HyprProvider.js";
 import { workspaceNumbers } from "./tiling.js";

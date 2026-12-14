@@ -10,7 +10,7 @@
  */
 
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Box, Group, instant, Rect, type Motion, type StagePointerEvent, type StageWheelEvent } from "proscenium";
+import { Box, Group, instant, Rect, type Motion, type StagePointerEvent, type StageWheelEvent } from "smoothium";
 import { mouseButton, revealAfter, useLook } from "../style.js";
 import { innerRadius } from "../ui.js";
 import { metrics, useInkMotion, useLeaving, type Metrics } from "./Overlay.js";

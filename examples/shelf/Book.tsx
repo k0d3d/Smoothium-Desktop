@@ -9,7 +9,7 @@ import {
   translateZ,
   Window,
   type Rectangle,
-} from "proscenium";
+} from "smoothium";
 import { placement, variation, type Pose } from "./layout.js";
 
 const motion = spring({ duration: 0.55, bounce: 0.16 });

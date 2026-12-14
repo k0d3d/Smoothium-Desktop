@@ -1,7 +1,7 @@
 /**
  * The paper's document, as the world keeps it: Excalidraw's elements, and a
  * PNG of each, which the world shows while the paper is put away. Both live in
- * $XDG_DATA_HOME/proscenium/ and the paper's folder, `paper` unless a world
+ * $XDG_DATA_HOME/smoothium/ and the paper's folder, `paper` unless a world
  * names its own, so drawings outlast the compositor.
  */
 
@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { generateKeyBetween } from "fractional-indexing";
 import { partLength, toBase64, type Loaded, type Packet, type Render, type SceneElement } from "./wire.js";
 
-const dataDirectory = join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "proscenium");
+const dataDirectory = join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "smoothium");
 /** How long the document waits after a change before it is written. */
 const saveDelay = 1500;
 

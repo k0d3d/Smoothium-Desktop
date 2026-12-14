@@ -57,7 +57,7 @@ import {
   Window,
   type Rectangle,
   type WindowInfo,
-} from "proscenium";
+} from "smoothium";
 import { Launcher } from "./components/Launcher.js";
 import { Screenshots } from "./components/Screenshots.js";
 import { closePane, closeWorkspace, herdr, newTab, newWorkspace, paneName, sessionArgs, startSession, useHerdr, type Session } from "./herdr/client.js";

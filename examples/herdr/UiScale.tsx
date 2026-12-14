@@ -6,7 +6,7 @@
 // placed in real pixels: `toScreen` turns a UI box into one.
 
 import { createContext, useContext, type ReactNode } from "react";
-import { Group, scale, Screen, type Rectangle, type Transition } from "proscenium";
+import { Group, scale, Screen, type Rectangle, type Transition } from "smoothium";
 
 export const scales = [0.75, 0.85, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2];
 

@@ -1,6 +1,6 @@
 # Generated interfaces: the design
 
-How generated interfaces in Proscenium look, behave and fit together, and why.
+How generated interfaces in Smoothium look, behave and fit together, and why.
 [GENUI.md](GENUI.md) is the reference: the protocol, the catalog, the files.
 This document is the reasoning behind them.
 
@@ -10,7 +10,7 @@ An interface is described, not drawn. A program, or the assistant, sends a
 [json-render](https://github.com/vercel-labs/json-render) spec: a flat tree of
 components from a fixed catalog, with state, bindings and actions. The world,
 the React program that directs the compositor, draws it natively with
-`proscenium/ui`, as compositor nodes beside the windows.
+`smoothium/ui`, as compositor nodes beside the windows.
 
 Four choices follow from that:
 
@@ -32,7 +32,7 @@ Four choices follow from that:
 flowchart LR
     subgraph Programs
       A[Assistant<br/>Pi agent]
-      M[Scripts,<br/>proscenium-ui]
+      M[Scripts,<br/>smoothium-ui]
       X[Apps<br/>timer, monitor, written ones]
     end
     X -- JSON lines --> S
@@ -190,7 +190,7 @@ Text that shares a row with other text is the same size (a slider's label and
 value), or part of the same Text node (a metric's number and unit), so
 baselines line up.
 
-**Colour.** Everything comes from the `proscenium/ui` theme: ink, soft, muted
+**Colour.** Everything comes from the `smoothium/ui` theme: ink, soft, muted
 and faint text, the accent, hover and press fills. Tones add success
 (#16a34a, #4ade80 on dark) and warning (#d97706, #fbbf24 on dark). Interfaces
 choose light or dark; `Card` with `variant: "ink"` puts its contents in the
@@ -267,7 +267,7 @@ Notes on the ones with design decisions in them:
 
 ## The text field
 
-`proscenium/ui`'s `TextField` is drawn by the world, not a client:
+`smoothium/ui`'s `TextField` is drawn by the world, not a client:
 
 - **Focus.** Focused, it holds the keyboard with `useKeyboardGrab`: keys come
   to it, and windows lose keyboard focus meanwhile. One field is focused at a
@@ -381,7 +381,7 @@ sequenceDiagram
   closing what the person sees is how they're done with it. An alert it shows
   counts: a timer that ran out with its card closed quits when the alert goes.
   An app with work left (a timer still counting) sets `background` and stays.
-- **One library.** `proscenium-app` is a thin layer over the client: a view per
+- **One library.** `smoothium-app` is a thin layer over the client: a view per
   interface with handlers by action name, state kept in step with the
   person's, `notify`, `load` and `save`. The assistant's prompt teaches it in a
   dozen lines.
@@ -465,7 +465,7 @@ setInterval(() => view.set({ cpu: load(), memory: memory() }), 2000);
 ```
 
 `examples/genui/apps/monitor` is the whole thing in 80 lines, and
-`proscenium-ui start monitor` runs it. From a language without the client, it's
+`smoothium-ui start monitor` runs it. From a language without the client, it's
 the same two JSON messages over the socket.
 
 **From the assistant.** `ui_feed` gives an interface a feed: a shell command
@@ -527,5 +527,5 @@ Measured on the headless rig:
   can. There's no sandbox, the same as for commands.
 - **Model reliability.** Codex Luna 6 at a low thinking level sometimes drops
   elements or fumbles deeply nested patches. The tool's feedback catches
-  missing pieces; `PROSCENIUM_ASSISTANT_THINKING=medium` trades speed for fewer
+  missing pieces; `SMOOTHIUM_ASSISTANT_THINKING=medium` trades speed for fewer
   repairs.

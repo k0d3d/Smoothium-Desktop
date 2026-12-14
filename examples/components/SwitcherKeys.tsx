@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { close, launch, Shortcut, useModifiers } from "proscenium";
+import { close, launch, Shortcut, useModifiers } from "smoothium";
 import type { HandAction } from "../lib/hand.js";
 import { terminal } from "../lib/settings.js";
 

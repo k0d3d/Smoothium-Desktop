@@ -84,7 +84,7 @@ export interface RemoteStatsSample {
   };
 }
 
-export interface ProsceniumRemoteOptions {
+export interface SmoothiumRemoteOptions {
   src?: string;
   token?: string;
   output?: string;
@@ -92,7 +92,7 @@ export interface ProsceniumRemoteOptions {
   autoReconnect?: boolean;
 }
 
-export interface ProsceniumRemoteEventMap {
+export interface SmoothiumRemoteEventMap {
   state: CustomEvent<{
     state: ConnectionState;
     reason?: string;
@@ -123,7 +123,7 @@ interface NavigatorExtra {
   };
 }
 
-export class ProsceniumRemote extends EventTarget {
+export class SmoothiumRemote extends EventTarget {
   private src: string;
   private token: string;
   private wantedOutput: string;
@@ -221,7 +221,7 @@ export class ProsceniumRemote extends EventTarget {
     }
   };
 
-  constructor(options: ProsceniumRemoteOptions = {}) {
+  constructor(options: SmoothiumRemoteOptions = {}) {
     super();
     this.src = options.src ?? "";
     this.token = options.token ?? "";
@@ -240,9 +240,9 @@ export class ProsceniumRemote extends EventTarget {
     }
   }
 
-  override addEventListener<K extends keyof ProsceniumRemoteEventMap>(
+  override addEventListener<K extends keyof SmoothiumRemoteEventMap>(
     type: K,
-    listener: ((ev: ProsceniumRemoteEventMap[K]) => void) | EventListenerObject | null,
+    listener: ((ev: SmoothiumRemoteEventMap[K]) => void) | EventListenerObject | null,
     options?: boolean | AddEventListenerOptions,
   ): void;
   override addEventListener(
@@ -253,9 +253,9 @@ export class ProsceniumRemote extends EventTarget {
     super.addEventListener(type, listener, options);
   }
 
-  private emit<K extends keyof ProsceniumRemoteEventMap>(
+  private emit<K extends keyof SmoothiumRemoteEventMap>(
     type: K,
-    detail: ProsceniumRemoteEventMap[K]["detail"],
+    detail: SmoothiumRemoteEventMap[K]["detail"],
   ): void {
     this.dispatchEvent(new CustomEvent(type, { detail }));
   }
@@ -542,7 +542,7 @@ export class ProsceniumRemote extends EventTarget {
         this.firstChunkAt > 0 &&
         now - this.firstChunkAt > 1500
       ) {
-        console.warn("proscenium-remote decoder stall detected; falling back to software/compat config");
+        console.warn("smoothium-remote decoder stall detected; falling back to software/compat config");
         this.decoderPreferenceIndex++;
         this.configureDecoder(this.config);
         this.requestKeyframe(true);
@@ -853,7 +853,7 @@ export class ProsceniumRemote extends EventTarget {
     const dec = new VideoDecoder({
       output: this.onFrameDecoded,
       error: (err) => {
-        console.warn("proscenium-remote decoder:", err);
+        console.warn("smoothium-remote decoder:", err);
         if (gen !== this.decoderGeneration || this.destroyed) return;
         this.decoderPreferenceIndex = (this.decoderPreferenceIndex + 1) % candidates.length;
         setTimeout(() => {
@@ -867,7 +867,7 @@ export class ProsceniumRemote extends EventTarget {
     try {
       dec.configure(pref);
     } catch (err) {
-      console.warn("proscenium-remote decoder.configure:", err);
+      console.warn("smoothium-remote decoder.configure:", err);
       this.decoderPreferenceIndex = (this.decoderPreferenceIndex + 1) % candidates.length;
       const fallback = candidates[this.decoderPreferenceIndex]!;
       this.decoderMode = fallback.hardwareAcceleration === "prefer-software" ? "sw" : "hw";
@@ -918,7 +918,7 @@ export class ProsceniumRemote extends EventTarget {
         }),
       );
     } catch (err) {
-      console.warn("proscenium-remote decode:", err);
+      console.warn("smoothium-remote decode:", err);
       this.requestKeyframe(false);
     }
   }

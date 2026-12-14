@@ -55,7 +55,7 @@ import {
   type OutputInfo,
   type StageKeyEvent,
   type StagePointerEvent,
-} from "proscenium";
+} from "smoothium";
 import { useTime } from "../lib/system/clock.js";
 import { useBlank } from "./Blank.js";
 import { closeVoice } from "./system/voice.js";

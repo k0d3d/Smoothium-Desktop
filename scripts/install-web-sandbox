@@ -8,17 +8,17 @@ import pathlib
 import subprocess
 import tempfile
 parser=argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--helper',type=pathlib.Path,default=pathlib.Path(__file__).resolve().parent.parent/'build/meson/web/proscenium-web-helper')
+parser.add_argument('--helper',type=pathlib.Path,default=pathlib.Path(__file__).resolve().parent.parent/'build/meson/web/smoothium-web-helper')
 parser.add_argument('--print',action='store_true',dest='print_only')
 args=parser.parse_args()
 helper=args.helper.resolve(strict=True)
 if any(ch in str(helper) for ch in '\n\r"*?[]{}\\'):
     raise SystemExit('Unsupported AppArmor executable path')
-profile=f'''# Proscenium's CEF helper needs user namespaces to sandbox its renderers.
+profile=f'''# Smoothium's CEF helper needs user namespaces to sandbox its renderers.
 # Like the distribution Chrome profile, this names an otherwise unconfined app.
 abi <abi/4.0>,
 include <tunables/global>
-profile proscenium-web-helper "{helper}" flags=(unconfined) {{
+profile smoothium-web-helper "{helper}" flags=(unconfined) {{
   userns,
 }}
 '''
@@ -27,8 +27,8 @@ if args.print_only:
     raise SystemExit(0)
 if os.geteuid()!=0:
     raise SystemExit('Run this setup step with sudo, or use --print to review the policy.')
-destination=pathlib.Path('/etc/apparmor.d/proscenium-web-helper')
-with tempfile.NamedTemporaryFile(mode='w',dir=destination.parent,prefix='.proscenium-web-',delete=False) as stream:
+destination=pathlib.Path('/etc/apparmor.d/smoothium-web-helper')
+with tempfile.NamedTemporaryFile(mode='w',dir=destination.parent,prefix='.smoothium-web-',delete=False) as stream:
     stream.write(profile)
     pending=pathlib.Path(stream.name)
 try:

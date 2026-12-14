@@ -5,7 +5,7 @@
 // better. Everything here is pure; the only input beyond the tokens is whether
 // the profile asks for reduced motion, which turns every motion into a jump.
 
-import { instant, scale, spring, translate, tween, type Motion, type Transform } from "proscenium";
+import { instant, scale, spring, translate, tween, type Motion, type Transform } from "smoothium";
 import { duration, easing, springOptions } from "./tokens.js";
 import { theme } from "../settings.js";
 

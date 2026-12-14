@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Screen, Web } from "proscenium";
+import { Screen, Web } from "smoothium";
 import { useHypr } from "../hypr/HyprProvider.js";
 import { useFlash } from "../hooks/useFlash.js";
 import { useBrightness } from "../lib/system/brightness.js";

@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
-import { useCompositorInstance, usePersistentState } from "proscenium";
+import { useCompositorInstance, usePersistentState } from "smoothium";
 import { cloakDuration } from "./camoEffect.js";
 
 interface Seen {

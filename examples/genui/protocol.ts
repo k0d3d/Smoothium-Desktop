@@ -2,14 +2,14 @@
 // socket and own them, with no Wayland surface, buffer or toolkit of their own.
 // Each message is one JSON object on a line. See docs/GENUI.md.
 //
-// The socket is $PROSCENIUM_UI_SOCKET, else $XDG_RUNTIME_DIR/proscenium-ui.sock.
+// The socket is $SMOOTHIUM_UI_SOCKET, else $XDG_RUNTIME_DIR/smoothium-ui.sock.
 // A program's interfaces close when its connection does.
 //
 // An app is a program kept in an apps folder, which the world starts, keeps
 // running and starts again after a restart (apps.ts); app.ts is its library.
 
 import { join } from "node:path";
-import type { JsonPatch, Spec } from "proscenium/genui";
+import type { JsonPatch, Spec } from "smoothium/genui";
 
 export const protocolVersion = 1;
 
@@ -59,7 +59,7 @@ export interface AppInfo {
   name: string;
   title: string;
   description?: string;
-  /** Shipped with Proscenium (examples/genui/apps), not the person's own. */
+  /** Shipped with Smoothium (examples/genui/apps), not the person's own. */
   builtin: boolean;
   /** Its folder. */
   dir: string;
@@ -73,7 +73,7 @@ export interface AppInfo {
 
 /** What a program sends. Requests with `request` get an answer carrying it. */
 export type ClientMessage =
-  /** APP: the app this program is ($PROSCENIUM_APP, set by the world that started it). */
+  /** APP: the app this program is ($SMOOTHIUM_APP, set by the world that started it). */
   | { op: "hello"; name: string; agent?: boolean; app?: string; pid?: number }
   | { op: "open"; id: string; mode?: Mode; place?: Place; title?: string; width?: number; theme?: "light" | "dark";
       spec?: Partial<Spec>; patches?: JsonPatch[]; message?: string; request?: number }
@@ -135,18 +135,18 @@ export type HostMessage =
 
 /** The socket a world listens on and programs connect to. */
 export function socketPath(): string {
-  return process.env.PROSCENIUM_UI_SOCKET
-    || `${process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() ?? 1000}`}/proscenium-ui.sock`;
+  return process.env.SMOOTHIUM_UI_SOCKET
+    || `${process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() ?? 1000}`}/smoothium-ui.sock`;
 }
 
-/** The person's apps: $XDG_DATA_HOME/proscenium/apps/NAME, each a folder with main.ts and app.json. */
+/** The person's apps: $XDG_DATA_HOME/smoothium/apps/NAME, each a folder with main.ts and app.json. */
 export function appsFolder(): string {
-  return join(process.env.XDG_DATA_HOME || join(process.env.HOME || "/", ".local/share"), "proscenium", "apps");
+  return join(process.env.XDG_DATA_HOME || join(process.env.HOME || "/", ".local/share"), "smoothium", "apps");
 }
 
 /** What the world keeps of each app: its log, its data and where the person put its interfaces. */
 export function appStateFolder(name?: string): string {
-  const folder = join(process.env.XDG_STATE_HOME || join(process.env.HOME || "/", ".local/state"), "proscenium", "apps");
+  const folder = join(process.env.XDG_STATE_HOME || join(process.env.HOME || "/", ".local/state"), "smoothium", "apps");
   return name ? join(folder, name) : folder;
 }
 

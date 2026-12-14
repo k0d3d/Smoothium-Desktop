@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { launch, Screen, useOutputs, Web } from "proscenium";
+import { launch, Screen, useOutputs, Web } from "smoothium";
 import { useTime } from "../lib/system/clock.js";
 import { quit } from "../lib/system/session.js";
 import menusPage from "./pages/menus/index.tsx?url";

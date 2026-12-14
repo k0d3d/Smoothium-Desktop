@@ -1,4 +1,4 @@
-import { Group, Image, Rect } from "proscenium";
+import { Group, Image, Rect } from "smoothium";
 import { useBrightness } from "../lib/system/brightness.js";
 import { useVolume } from "../lib/system/sound.js";
 import { useRetained } from "../hooks/useFrozen.js";

@@ -14,7 +14,7 @@ assert.equal(state.stack.length, 1, "the window did not survive the director res
 const log = read("log");
 assert.match(log, /director exited with status 137/);
 assert.match(log, /starting the director again in a second/);
-assert.equal(log.match(/director proscenium connected/g)?.length, 2);
+assert.equal(log.match(/director smoothium connected/g)?.length, 2);
 assert.equal(log.match(/\[stage\] loaded desktop\.tsx/g)?.length, 2);
 assert.match(log, /check: .*: 0 of [1-9]\d* frames differed/);
 JS

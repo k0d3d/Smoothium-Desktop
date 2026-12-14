@@ -7,8 +7,8 @@
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { useEffect, useRef, useState } from "react";
-import { Box, Screen, Text, useKeyboardGrab, useOutputs, type StageKeyEvent } from "proscenium";
-import { Pressable } from "proscenium/ui";
+import { Box, Screen, Text, useKeyboardGrab, useOutputs, type StageKeyEvent } from "smoothium";
+import { Pressable } from "smoothium/ui";
 import { useSession, useSurfaceIs } from "./session.js";
 import { alpha, useLook } from "./style.js";
 import { fixtures, later } from "./system/fixtures.js";

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useEffect, useRef, useState } from "react";
-import { Screen } from "proscenium";
+import { Screen } from "smoothium";
 import { useLook } from "../style.js";
 import { advance } from "../system/glyphs.js";
 import { createStore } from "../system/store.js";

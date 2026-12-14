@@ -3,7 +3,7 @@
  * room entered at 100% fills the screen pixel for pixel; where it sits is free.
  */
 
-import type { CameraMove, OutputInfo, Rectangle } from "proscenium";
+import type { CameraMove, OutputInfo, Rectangle } from "smoothium";
 import { union } from "../lib/geometry.js";
 
 export interface Room {

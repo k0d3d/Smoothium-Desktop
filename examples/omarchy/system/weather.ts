@@ -233,7 +233,7 @@ const weatherStore = createProcessStore<WeatherSnapshot>("omarchyWeather", {
 });
 
 const networkDisabledInTest = (): boolean =>
-  Boolean(process.env.PROSCENIUM_TEST_SCRATCH) && process.env.OMARCHY_WEATHER_TEST !== "1";
+  Boolean(process.env.SMOOTHIUM_TEST_SCRATCH) && process.env.OMARCHY_WEATHER_TEST !== "1";
 
 async function fetchJson<T>(url: string, timeoutMs = 5000): Promise<T | null> {
   try {

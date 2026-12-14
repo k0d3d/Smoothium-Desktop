@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Group, scale, useCamera, type Transition } from "proscenium";
+import { Group, scale, useCamera, type Transition } from "smoothium";
 
 /** One screen pixel in canvas units, so lines and rings on the canvas keep their width at any zoom. */
 export function useScreenPixel(): number {

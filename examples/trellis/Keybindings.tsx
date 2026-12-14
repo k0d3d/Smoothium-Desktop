@@ -9,7 +9,7 @@ import {
   Shortcut,
   useFocusedWindow,
   WheelBinding,
-} from "proscenium";
+} from "smoothium";
 import { terminal } from "../lib/settings.js";
 import { layoutMotion } from "./Arrangement.js";
 import {

@@ -7,7 +7,7 @@
  */
 
 import { useCallback } from "react";
-import { focus, type Rectangle } from "proscenium";
+import { focus, type Rectangle } from "smoothium";
 import { workspaceWindows } from "../hypr/tiling.js";
 import { useMeta } from "../meta/MetaProvider.js";
 import { hyprWorkspace, roomOutput, type World } from "../meta/worlds.js";

@@ -25,7 +25,7 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
-import { getCamera, instant, Rect, Screen, tween, type Animation, type Motion, type Rectangle, type Shading } from "proscenium";
+import { getCamera, instant, Rect, Screen, tween, type Animation, type Motion, type Rectangle, type Shading } from "smoothium";
 import { roomCamera } from "../meta/geometry.js";
 import { useMeta } from "../meta/MetaProvider.js";
 import { useCanvas, type View } from "./Canvas.js";

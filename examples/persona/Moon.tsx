@@ -1,4 +1,4 @@
-import { Rect } from "proscenium";
+import { Rect } from "smoothium";
 import { moon } from "./paints.js";
 
 /** The moon's phase as the clock reckons it: degrees from 360 (new) down, snapping to new and full. */

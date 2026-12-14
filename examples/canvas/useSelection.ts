@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import type { Rectangle } from "proscenium";
+import type { Rectangle } from "smoothium";
 import type { Point } from "./snapping.js";
 
 /** A box smaller than this on the canvas is a click: it clears the selection. */

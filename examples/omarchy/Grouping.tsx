@@ -27,7 +27,7 @@ import {
   type CameraInfo,
   type Rectangle,
   type StagePointerEvent,
-} from "proscenium";
+} from "smoothium";
 import { usePaper } from "../canvas/paper/Paper.js";
 import { union } from "../lib/geometry.js";
 import { clearSpot } from "../meta/geometry.js";

@@ -1,6 +1,6 @@
 /*
  * Web nodes' pages: Chromium, through CEF, rendering offscreen in a helper
- * process (web/, proscenium-web-helper) that hands each frame over as a dma-buf,
+ * process (web/, smoothium-web-helper) that hands each frame over as a dma-buf,
  * which becomes a GL texture drawn like any other. Without a Wayland display the
  * helper paints bitmaps into shared memory instead, uploaded here.
  *
@@ -45,7 +45,7 @@ struct web_page_listener {
      */
     void (*error)(struct web_page *page, const char *message, void *data);
     /*
-     * The page called proscenium.postMessage("stage", value), as the SDK's send(name,
+     * The page called smoothium.postMessage("stage", value), as the SDK's send(name,
      * value) does: PAYLOAD is value as JSON, {"name": ..., "value": ...}.
      */
     void (*message)(struct web_page *page, const char *payload, void *data);
@@ -78,8 +78,8 @@ struct web_surface {
 };
 
 /*
- * Pages served by the helper at HELPER (NULL: $PROSCENIUM_WEB_HELPER, else
- * web/proscenium-web-helper beside the compositor's executable), which draws
+ * Pages served by the helper at HELPER (NULL: $SMOOTHIUM_WEB_HELPER, else
+ * web/smoothium-web-helper beside the compositor's executable), which draws
  * with GPU dma-bufs through the compositor's WAYLAND_DISPLAY socket name (NULL
  * or "": bitmaps). Starts nothing until the first page.
  */
@@ -114,7 +114,7 @@ void web_page_set_listener_data(struct web_page *page, void *data);
 /* Whether the helper hands this page's frames over as dma-bufs rather than bitmaps. */
 bool web_page_dmabuf(const struct web_page *page);
 /* Have the helper read the number the page marks its frames with (tagFrames in
- * proscenium/page); the page's frame shown carries it from then on. */
+ * smoothium/page); the page's frame shown carries it from then on. */
 void web_page_set_tagged(struct web_page *page, bool tagged);
 /* The number the frame shown was marked with; 0 for none. */
 int web_page_frame_tag(const struct web_page *page);
@@ -133,7 +133,7 @@ double web_page_raster_scale(const struct web_page *page);
 void web_page_set_visible(struct web_page *page, bool visible);
 /*
  * The node's data: JSON text (or NULL for none) the page receives as an
- * "proscenium-message" event named "props" once loaded, again after every load, and
+ * "smoothium-message" event named "props" once loaded, again after every load, and
  * whenever it changes.
  */
 void web_page_set_props(struct web_page *page, const char *json);

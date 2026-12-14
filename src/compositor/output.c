@@ -60,7 +60,7 @@
 #define BEAT_IDLE 4
 /* Nanoseconds past which a frame is logged: a visible hitch. */
 #define SLOW_FRAME 50000000
-/* Nanoseconds after a flip before a commit, unless PROSCENIUM_FLIP_SETTLE gives other
+/* Nanoseconds after a flip before a commit, unless SMOOTHIUM_FLIP_SETTLE gives other
  * microseconds: msm sends the flip's event before the commit behind it is all done, and
  * refuses (EBUSY) a commit made in between. */
 #define FLIP_SETTLE 1000000
@@ -150,7 +150,7 @@ static void imported_buffer_destroy(struct wlr_addon *addon) {
 }
 
 static const struct wlr_addon_interface imported_buffer_impl = {
-    .name = "proscenium-imported-buffer",
+    .name = "smoothium-imported-buffer",
     .destroy = imported_buffer_destroy,
 };
 
@@ -575,7 +575,7 @@ static bool flip_pending(struct output *output) {
 /*
  * Opt-in frame starts, for latency (each off unless set; neither touches commits):
  *
- * PROSCENIUM_LATE_START=1: with a render thread, frames are started as they are without one,
+ * SMOOTHIUM_LATE_START=1: with a render thread, frames are started as they are without one,
  * one at a time once the flip before is done and, while they follow flips, as late as still
  * meets the next vblank by what starting to drawn took lately (draw_cost). A frame then shows
  * what came in up to just before its vblank, rather than what there was at the flip a refresh
@@ -591,7 +591,7 @@ static bool flip_pending(struct output *output) {
  * for LATE_PAUSE, twice as long each time it pauses again soon after, so that turning it on
  * can never leave frames worse off for long.
  *
- * PROSCENIUM_ONE_FRAME=1: with a render thread, a frame starts only once the one before it
+ * SMOOTHIUM_ONE_FRAME=1: with a render thread, a frame starts only once the one before it
  * is committed, never while it draws: what arrives meanwhile goes into the next frame built
  * rather than wait behind one built a moment before it.
  */
@@ -603,9 +603,9 @@ static int frame_setting(const char *name) {
 static bool late_start_set(void) {
     static int on = -1;
     if (on < 0) {
-        on = frame_setting("PROSCENIUM_LATE_START");
+        on = frame_setting("SMOOTHIUM_LATE_START");
         if (on)
-            wlr_log(WLR_INFO, "frames start late with a render thread (PROSCENIUM_LATE_START)");
+            wlr_log(WLR_INFO, "frames start late with a render thread (SMOOTHIUM_LATE_START)");
     }
     return on;
 }
@@ -613,9 +613,9 @@ static bool late_start_set(void) {
 static bool one_frame_set(void) {
     static int on = -1;
     if (on < 0) {
-        on = frame_setting("PROSCENIUM_ONE_FRAME");
+        on = frame_setting("SMOOTHIUM_ONE_FRAME");
         if (on)
-            wlr_log(WLR_INFO, "one frame at a time with a render thread (PROSCENIUM_ONE_FRAME)");
+            wlr_log(WLR_INFO, "one frame at a time with a render thread (SMOOTHIUM_ONE_FRAME)");
     }
     return on;
 }
@@ -672,7 +672,7 @@ static void late_missed(struct output *output, int64_t by) {
     memset(output->late_misses, 0, sizeof output->late_misses);
     wlr_log(WLR_INFO,
             "output %s: %d frames started late missed their vblank within %.0f s; frames start "
-            "pipelined for %.0f s (PROSCENIUM_LATE_START)",
+            "pipelined for %.0f s (SMOOTHIUM_LATE_START)",
             output_name(output), LATE_MISSES, LATE_MISS_WINDOW / 1e9, output->late_pause / 1e9);
 }
 
@@ -1003,7 +1003,7 @@ static int commit_timer_fired(int fd, uint32_t mask, void *data) {
 static int64_t settle_setting(void) {
     static int64_t settle = -1;
     if (settle < 0) {
-        const char *setting = getenv("PROSCENIUM_FLIP_SETTLE");
+        const char *setting = getenv("SMOOTHIUM_FLIP_SETTLE");
         settle = setting && *setting ? MAX(atoll(setting), 0LL) * 1000 : FLIP_SETTLE;
         if (setting && *setting)
             wlr_log(WLR_INFO, "commits wait %.3f ms after a flip", settle / 1e6);
@@ -1012,11 +1012,11 @@ static int64_t settle_setting(void) {
 }
 
 /* Nanoseconds after a flip before OUTPUT commits: only needed on msm/freedreno (or when
- * PROSCENIUM_FLIP_SETTLE is explicitly set), a quarter refresh at most. */
+ * SMOOTHIUM_FLIP_SETTLE is explicitly set), a quarter refresh at most. */
 static int64_t flip_settle(struct output *output) {
     static int explicit_settle = -1;
     if (explicit_settle < 0) {
-        const char *setting = getenv("PROSCENIUM_FLIP_SETTLE");
+        const char *setting = getenv("SMOOTHIUM_FLIP_SETTLE");
         explicit_settle = setting && *setting;
     }
     if (!output->is_msm && !explicit_settle) return 0;
@@ -1043,13 +1043,13 @@ static bool arm_commit(struct output *output, int64_t at) {
     return true;
 }
 
-/* PROSCENIUM_FAIL_COMMITS=N[,K], for testing: K commits in a row (1 unless given) of every N
+/* SMOOTHIUM_FAIL_COMMITS=N[,K], for testing: K commits in a row (1 unless given) of every N
  * are taken as refused (EBUSY), and not made. */
 static bool fail_commit(void) {
     static int every = -1, burst = 1, left;
     static long count;
     if (every < 0) {
-        const char *setting = getenv("PROSCENIUM_FAIL_COMMITS");
+        const char *setting = getenv("SMOOTHIUM_FAIL_COMMITS");
         every = setting ? MAX(atoi(setting), 0) : 0;
         const char *comma = setting ? strchr(setting, ',') : NULL;
         if (comma) burst = MAX(atoi(comma + 1), 1);
@@ -1267,10 +1267,10 @@ static bool commit_frame(struct output *output) {
     /* Its cost up to its first try: tries after it wait on the display, not on drawing. */
     int64_t cost = server->render_thread ? (int64_t)(MAX(build_ms, draw_ms) * 1e6)
                                          : tried - started;
-    /* PROSCENIUM_FRAME_LOG: every frame's cost, and how long after the last it started. */
+    /* SMOOTHIUM_FRAME_LOG: every frame's cost, and how long after the last it started. */
     static int frame_log = -1;
     static int64_t last_started;
-    if (frame_log < 0) frame_log = getenv("PROSCENIUM_FRAME_LOG") != NULL;
+    if (frame_log < 0) frame_log = getenv("SMOOTHIUM_FRAME_LOG") != NULL;
     if (frame_log)
         wlr_log(WLR_INFO, "frame: since=%.1f build=%.1f draw=%.1f total=%.1f",
                 (started - last_started) / 1e6, build_ms, draw_ms,
@@ -2072,11 +2072,11 @@ static void handle_new_output(struct wl_listener *listener, void *data) {
     }
     wlr_xcursor_manager_load(server->xcursor_manager, wlr_output->scale);
     output->is_msm = is_msm_drm_output(wlr_output);
-    const char *hw_cursor = getenv("PROSCENIUM_HARDWARE_CURSOR");
+    const char *hw_cursor = getenv("SMOOTHIUM_HARDWARE_CURSOR");
     if ((!hw_cursor || strcmp(hw_cursor, "1") != 0) && output->is_msm) {
         wlr_output_lock_software_cursors(wlr_output, true);
         wlr_log(WLR_INFO,
-                "output %s: using software cursors (msm; set PROSCENIUM_HARDWARE_CURSOR=1 to "
+                "output %s: using software cursors (msm; set SMOOTHIUM_HARDWARE_CURSOR=1 to "
                 "override)",
                 output_name(output));
     }

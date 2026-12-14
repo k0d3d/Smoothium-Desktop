@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import {
   close, Group, Image, launch, Mirror, Rect, Screen, Text, tween, useKeyboardGrab,
   type OutputInfo, type WindowInfo,
-} from "proscenium";
+} from "smoothium";
 import { largeIconFile, launchApplication, useApplications } from "../system/applications.js";
 import {
   dragMoved, dragTarget, dropIndex, gridSize, railBoxes, results, settingsCommand, type Item,

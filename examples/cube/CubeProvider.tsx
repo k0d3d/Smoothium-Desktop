@@ -9,7 +9,7 @@ import {
   useWindowIds,
   type OutputInfo,
   type Rectangle,
-} from "proscenium";
+} from "smoothium";
 import {
   cubeReducer,
   faces,

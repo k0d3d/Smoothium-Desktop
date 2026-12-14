@@ -1,4 +1,4 @@
-import type { Animation } from "proscenium";
+import type { Animation } from "smoothium";
 import type { Direction } from "./geometry.js";
 
 /** A short push toward `direction` and back, for an action with nowhere to go. KEY replays it. */

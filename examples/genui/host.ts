@@ -10,8 +10,8 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { rmSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
-import { copyData, getCamera } from "proscenium";
-import { catalogPrompt, componentNames, Surface, type JsonPatch } from "proscenium/genui";
+import { copyData, getCamera } from "smoothium";
+import { catalogPrompt, componentNames, Surface, type JsonPatch } from "smoothium/genui";
 import { appEnded, appLog, appPid, appRunning, findApp, listApps, restartApp, runningApps, startApp, stopApp,
   subscribeApps, type AppManifest } from "./apps.js";
 import { modes, protocolVersion, type AppInfo, type ChatMessage, type ClientMessage, type HostMessage, type Mode,
@@ -744,7 +744,7 @@ interface Kept {
   restart?: ReturnType<typeof setTimeout>;
 }
 
-const kept = ((globalThis as Record<string, unknown>).__prosceniumAssistant ??= {}) as Kept;
+const kept = ((globalThis as Record<string, unknown>).__smoothiumAssistant ??= {}) as Kept;
 
 /**
  * Start the assistant (PROGRAM, through RUNNER under node) unless it is running.
@@ -758,7 +758,7 @@ export function startAssistant(runner: string, program: string, socket: string):
   clearTimeout(kept.restart);
   const child = spawn(process.execPath, [runner, program], {
     stdio: ["ignore", "inherit", "inherit"],
-    env: { ...process.env, PROSCENIUM_UI_SOCKET: socket, NODE_ENV: "production" },
+    env: { ...process.env, SMOOTHIUM_UI_SOCKET: socket, NODE_ENV: "production" },
   });
   child.on("error", (error) => console.error(`[genui] assistant: ${error.message}`));
   child.on("exit", (code, signal) => {

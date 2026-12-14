@@ -10,7 +10,7 @@
  * that is no longer tiled there leaves it.
  */
 
-import type { Rectangle } from "proscenium";
+import type { Rectangle } from "smoothium";
 import * as dwindle from "./dwindle.js";
 import type { DwindleNode, Edge, Edges, Gaps } from "./dwindle.js";
 import { masterNodes, type MasterSizes } from "./master.js";

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { instant, Rect, type LayoutBox, type Transition } from "proscenium";
+import { instant, Rect, type LayoutBox, type Transition } from "smoothium";
 import { useRetained } from "../../hooks/useFrozen.js";
 import { motion } from "../../lib/theme.js";
 import { barLayout } from "./layout.js";

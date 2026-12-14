@@ -4,7 +4,7 @@
 // It is the visual reference for the shell; changing a token should show here.
 
 import { useEffect } from "react";
-import { encodePng, Group, Rect, Screen, screenshot, Text, useOutputs, type Color } from "proscenium";
+import { encodePng, Group, Rect, Screen, screenshot, Text, useOutputs, type Color } from "smoothium";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { IconButton, Workspaces } from "./ui/primitives.js";
@@ -40,7 +40,7 @@ export default function Design() {
   return <Screen>
     <Rect width={1200} height={900} fill={tokens.color.base} />
     <Rect width={1200} height={900} fill={{from: "#1b2330", to: "#2c2033", angle: 120}} />
-    <Text x={40} y={32} {...tokens.type.header} color={tokens.color.text}>Proscenium design board</Text>
+    <Text x={40} y={32} {...tokens.type.header} color={tokens.color.text}>Smoothium design board</Text>
     <Text x={40} y={58} {...tokens.type.caption} color={tokens.color.textSecondary}>
       {tokens.type.ui} · {tokens.type.mono} · glass {tokens.blur ? "24px" : "off"}
     </Text>

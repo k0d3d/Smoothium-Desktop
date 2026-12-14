@@ -8,8 +8,8 @@ import {
   Box, Mirror, Screen, screenshot, Shortcut, Text, tween, useCompositorInstance, useFocusedWindow, useOutputs, usePersistentReducer,
   usePersistentState, useInput, useShares, useWindows, Window, type Rectangle, type StageDragEvent,
   type StageResizeEvent,
-} from "proscenium";
-import { Icon } from "proscenium/ui";
+} from "smoothium";
+import { Icon } from "smoothium/ui";
 import { useApplications } from "./system/applications.js";
 import { Overview } from "./shell/Overview.js";
 import { dragTarget, vertical, type View } from "./policy/activities.js";
@@ -186,7 +186,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       const directory = join(process.env.XDG_PICTURES_DIR || join(homedir(), "Pictures"), "Screenshots");
       await mkdir(directory, {recursive: true});
       const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-      const file = join(directory, `Proscenium-${stamp}.png`);
+      const file = join(directory, `Smoothium-${stamp}.png`);
       await writeFile(file, png, {mode:0o600});
       if (edit) {
         launch(["enquadre",file]);
@@ -442,7 +442,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       {popup && <Shortcut keys="Escape" onPress={()=>open(null)} />}
       <Shortcut keys="Print" onPress={() => void captureScreen()} />
       <Shortcut keys="Super+Shift+s" onPress={() => void captureScreen()} />
-      {/* Proscenium provides ScreenCast but not the Screenshot portal. */}
+      {/* Smoothium provides ScreenCast but not the Screenshot portal. */}
       {!sharingPrompt && <Shortcut keys="Super+Shift+r" onPress={() => void captureScreen(true)} />}
       <Services output={servicesOutput} active={view==="desktop" && !trigger && !sharingPrompt}
         fullscreen={!!servicesFullscreen} popup={popup} open={(name)=>openOn(servicesOutput.name,name)} />

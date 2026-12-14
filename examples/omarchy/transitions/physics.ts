@@ -1,4 +1,4 @@
-import type { Motion, Rectangle } from "proscenium";
+import type { Motion, Rectangle } from "smoothium";
 import type { View } from "../Canvas.js";
 import { bezierAt, flightEase } from "../style.js";
 

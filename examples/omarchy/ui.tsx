@@ -20,7 +20,7 @@ import {
   type Paint,
   type StagePointerEvent,
   type TextProps,
-} from "proscenium";
+} from "smoothium";
 import {
   createTheme,
   darkTheme,
@@ -29,7 +29,7 @@ import {
   ThemeProvider,
   useFocusable,
   type Theme,
-} from "proscenium/ui";
+} from "smoothium/ui";
 import { frosted } from "./shaders.js";
 import { alpha, cardBorderSize, mix, useLook, type Look } from "./style.js";
 import { inkShift } from "./system/glyphs.js";
@@ -115,7 +115,7 @@ export const glyph = {
   lock: "\u{f033e}",
   logout: "\u{f0343}",
   restart: "\u{f0709}",
-  // Omarchy's workspace marks: a square tiles, a circle scrolls; the master layout's quilt is proscenium's own.
+  // Omarchy's workspace marks: a square tiles, a circle scrolls; the master layout's quilt is smoothium's own.
   layoutDwindle: "\u{f14fb}",
   layoutMaster: "\u{f0574}",
   layoutScroll: "\u{f0765}",
@@ -1092,7 +1092,7 @@ function kitTheme(look: Look): Theme {
   );
 }
 
-/** Puts the look on proscenium/ui's own controls (TextField, ScrollView, …) used below it. */
+/** Puts the look on smoothium/ui's own controls (TextField, ScrollView, …) used below it. */
 export function KitTheme({ children }: { children: ReactNode }) {
   const look = useLook();
   const theme = useMemo(() => kitTheme(look), [look]);

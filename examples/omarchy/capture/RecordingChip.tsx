@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Rect, translate } from "proscenium";
-import { Pressable } from "proscenium/ui";
+import { Rect, translate } from "smoothium";
+import { Pressable } from "smoothium/ui";
 import { useSession } from "../session.js";
 import { alpha, useLook, type Look } from "../style.js";
 import { stopRecording, useCapture } from "../system/capture.js";

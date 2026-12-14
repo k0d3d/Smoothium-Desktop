@@ -7,7 +7,7 @@ glide 2750 330 850
 sleep 650
 up left
 sleep 750
-spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/header.json"
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/header.json"
 move 2750 540
 hold super
 down left
@@ -16,7 +16,7 @@ sleep 650
 up left
 release super
 sleep 750
-spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/right.json"
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/right.json"
 key Super_L
 sleep 800
 move 2880 540
@@ -24,15 +24,15 @@ down left
 glide 900 500 700
 up left
 sleep 800
-spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/left.json"
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/left.json"
 move 960 540
 down left
 glide 2952 108 700
 up left
 sleep 800
-spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/both.json"
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/both.json"
 key Escape
 sleep 450
 chord super+shift+r
 sleep 2900
-spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/editor.json"
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/editor.json"

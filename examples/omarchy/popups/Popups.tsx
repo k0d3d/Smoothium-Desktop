@@ -15,7 +15,7 @@
  */
 
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Box, Rect, scale, Screen, useKeyboardGrab, type StageKeyEvent } from "proscenium";
+import { Box, Rect, scale, Screen, useKeyboardGrab, type StageKeyEvent } from "smoothium";
 import { useSession, useSurfaceIs, type PopupId, type SessionValue } from "../session.js";
 import { forgetPanel, panelShown, reportPanel } from "../system/panel.js";
 import { alpha, revealAfter, useLook, type Look } from "../style.js";

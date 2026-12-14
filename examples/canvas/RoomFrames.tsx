@@ -6,8 +6,8 @@
  */
 
 import { useState } from "react";
-import { Box, Group, instant, Rect, scale, type Rectangle, type Transition } from "proscenium";
-import { Button, Icon, IconButton, Label, Surface, StyleSheet } from "proscenium/ui";
+import { Box, Group, instant, Rect, scale, type Rectangle, type Transition } from "smoothium";
+import { Button, Icon, IconButton, Label, Surface, StyleSheet } from "smoothium/ui";
 import closeIcon from "./icons/close.svg";
 import enterIcon from "./icons/enter.svg";
 import gripIcon from "./icons/grip.svg";

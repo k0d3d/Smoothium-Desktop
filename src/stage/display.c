@@ -204,8 +204,8 @@ struct display {
     struct idmap raster_scales, next_raster_scales;
     struct vec surfaces; /* struct surface_draw: scratch while emitting */
     struct vec gathered; /* pixman_box32_t: damage while diffing */
-    /* PROSCENIUM_CHECK's full redraws, and frames found to differ from them: where frames
-     * draw (the render thread, with PROSCENIUM_CHECK=async), read anywhere. */
+    /* SMOOTHIUM_CHECK's full redraws, and frames found to differ from them: where frames
+     * draw (the render thread, with SMOOTHIUM_CHECK=async), read anywhere. */
     struct render_target *check_target;
     atomic_int checked, mismatched;
     /* Items found skipped lately (struct skipped), the timer repainting those that wait and
@@ -278,7 +278,7 @@ struct display_frame {
     pixman_region32_t damage;
     int width, height;
     /* Drawn while the main thread waits: it reads the main thread's state (web pages), or
-     * is a capture. CHECK: compared with a full redraw (PROSCENIUM_CHECK). SHOWN: it changes
+     * is a capture. CHECK: compared with a full redraw (SMOOTHIUM_CHECK). SHOWN: it changes
      * pixels or a client waits for it. */
     bool sync, check, shown;
     /* Built while the session was locked: what cannot draw covers what it would have. */
@@ -2327,12 +2327,12 @@ static void skip(struct display_frame *frame, int set, int index, enum skip reas
         (struct frame_report){.set = set, .index = index, .skip = reason};
 }
 
-/* PROSCENIUM_FAIL_DRAWS=N, for testing: paints whose key N divides are taken as having no
+/* SMOOTHIUM_FAIL_DRAWS=N, for testing: paints whose key N divides are taken as having no
  * program, and skipped. */
 static bool fail_draw(const struct item *item) {
     static atomic_int every = -1;
     if (atomic_load(&every) < 0) {
-        const char *setting = getenv("PROSCENIUM_FAIL_DRAWS");
+        const char *setting = getenv("SMOOTHIUM_FAIL_DRAWS");
         atomic_store(&every, setting ? MAX(atoi(setting), 0) : 0);
     }
     int n = atomic_load(&every);
@@ -3038,29 +3038,29 @@ static struct render_target *fitted_target(struct render_target **slot, int widt
     return *slot;
 }
 
-/* PROSCENIUM_CHECK=async: frames are checked where they draw, the render thread too,
+/* SMOOTHIUM_CHECK=async: frames are checked where they draw, the render thread too,
  * rather than in frames the main thread waits for. */
 static bool check_async(void) {
     static int async = -1;
     if (async < 0) {
-        const char *setting = getenv("PROSCENIUM_CHECK");
+        const char *setting = getenv("SMOOTHIUM_CHECK");
         async = setting && !strcmp(setting, "async");
     }
     return async;
 }
 
 /*
- * PROSCENIUM_CHECK: compare the frame just drawn into FRAMEBUFFER with a full
+ * SMOOTHIUM_CHECK: compare the frame just drawn into FRAMEBUFFER with a full
  * redraw of the same frame, which damage tracking must reproduce exactly. The
  * software cursor's surroundings are left out. Checked frames are drawn while the
- * main thread waits, unless PROSCENIUM_CHECK=async.
+ * main thread waits, unless SMOOTHIUM_CHECK=async.
  */
-/* PROSCENIUM_CHECK_DUMP=DIR, for finding out why: a frame that differs is written to DIR as
+/* SMOOTHIUM_CHECK_DUMP=DIR, for finding out why: a frame that differs is written to DIR as
  * it was drawn and as redrawn whole, around where they differ (portable pixmaps). */
 static void check_dump(struct output *output, int checked, const unsigned char *drawn,
                        const unsigned char *full, int width, int height, int x0, int y0, int x1,
                        int y1) {
-    const char *dir = getenv("PROSCENIUM_CHECK_DUMP");
+    const char *dir = getenv("SMOOTHIUM_CHECK_DUMP");
     if (!dir || !*dir) return;
     x0 = MAX(x0 - 64, 0), y0 = MAX(y0 - 64, 0);
     x1 = MIN(x1 + 64, width - 1), y1 = MIN(y1 + 64, height - 1);
@@ -3138,18 +3138,18 @@ out:
 }
 
 /* Draw FRAME where the renderer draws: its uploads first, then its passes. */
-/* PROSCENIUM_SLOW_DRAWS=N,MS, for testing: every Nth frame drawn takes MS longer, as a frame
+/* SMOOTHIUM_SLOW_DRAWS=N,MS, for testing: every Nth frame drawn takes MS longer, as a frame
  * that meets a driver's slow path does. */
 static void slow_draw(void) {
     static int every = -1, ms;
     static long count;
     if (every < 0) {
-        const char *setting = getenv("PROSCENIUM_SLOW_DRAWS");
+        const char *setting = getenv("SMOOTHIUM_SLOW_DRAWS");
         const char *comma = setting ? strchr(setting, ',') : NULL;
         every = comma ? MAX(atoi(setting), 0) : 0;
         ms = comma ? MAX(atoi(comma + 1), 0) : 0;
         if (every && ms)
-            wlr_log(WLR_INFO, "every %d frames one takes %d ms longer (PROSCENIUM_SLOW_DRAWS)",
+            wlr_log(WLR_INFO, "every %d frames one takes %d ms longer (SMOOTHIUM_SLOW_DRAWS)",
                     every, ms);
     }
     if (!every || !ms || ++count % every) return;
@@ -3212,17 +3212,17 @@ static void frame_finished(void *data) {
     if (frame->done) frame->done(frame, frame->data);
 }
 
-/* Draw the whole buffer when active on freedreno (set PROSCENIUM_PARTIAL_DAMAGE=1 to override):
+/* Draw the whole buffer when active on freedreno (set SMOOTHIUM_PARTIAL_DAMAGE=1 to override):
  * partial glScissor updates on reused UBWC scanout buffers can expose stale GMEM/UBWC tiles. */
 static bool freedreno_full_redraw(const struct server *server) {
     if (!render_is_freedreno(server->renderer)) return false;
     static int override = -1;
     if (override < 0) {
-        const char *setting = getenv("PROSCENIUM_PARTIAL_DAMAGE");
+        const char *setting = getenv("SMOOTHIUM_PARTIAL_DAMAGE");
         override = setting && !strcmp(setting, "1");
         if (override)
             wlr_log(WLR_INFO,
-                    "Using partial damage on freedreno (PROSCENIUM_PARTIAL_DAMAGE=1)");
+                    "Using partial damage on freedreno (SMOOTHIUM_PARTIAL_DAMAGE=1)");
     }
     return !override;
 }

@@ -254,7 +254,7 @@ export const LAUNCHABLE_PERSONAS: readonly AgentPersona[] = [
   AGENT_PERSONAS.shell,
 ];
 
-const AGENT_PREFIX = "proscenium.agent/";
+const AGENT_PREFIX = "smoothium.agent/";
 
 const TERMINAL_APP_IDS = new Set([
   "foot",
@@ -278,7 +278,7 @@ const TERMINAL_APP_IDS = new Set([
   "xfce4-terminal",
 ]);
 
-/** Returns true only when `appId` belongs to a managed Proscenium agent terminal or terminal emulator. */
+/** Returns true only when `appId` belongs to a managed Smoothium agent terminal or terminal emulator. */
 export function isTerminalAppId(appId: string): boolean {
   if (!appId) return false;
   if (appId.startsWith(AGENT_PREFIX)) return true;

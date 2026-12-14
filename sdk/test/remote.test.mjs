@@ -10,7 +10,7 @@ import {
   MOUSE_BUTTONS,
   ModifierDeck,
   PointerInputController,
-  ProsceniumRemote,
+  SmoothiumRemote,
   TOUCH_PHASE,
   computeAdaptedBitrate,
   computeKeyboardPanOffset,
@@ -41,16 +41,16 @@ import {
 } from "../dist/remote/index.js";
 
 test("resolveRemoteUrls handles remote HTTPS/HTTP hosts, WS subpaths, and tokens safely", () => {
-  const withToken = resolveRemoteUrls("https://desktop.example.ts.net:8443/proscenium", "secret_123");
-  assert.equal(withToken.httpBase, "https://desktop.example.ts.net:8443/proscenium");
-  assert.equal(withToken.infoUrl, "https://desktop.example.ts.net:8443/proscenium/api/info");
-  assert.equal(withToken.wsUrl, "wss://desktop.example.ts.net:8443/proscenium/ws");
-  assert.deepEqual(withToken.wsProtocols, ["proscenium.v2", "auth.secret_123"]);
+  const withToken = resolveRemoteUrls("https://desktop.example.ts.net:8443/smoothium", "secret_123");
+  assert.equal(withToken.httpBase, "https://desktop.example.ts.net:8443/smoothium");
+  assert.equal(withToken.infoUrl, "https://desktop.example.ts.net:8443/smoothium/api/info");
+  assert.equal(withToken.wsUrl, "wss://desktop.example.ts.net:8443/smoothium/ws");
+  assert.deepEqual(withToken.wsProtocols, ["smoothium.v2", "auth.secret_123"]);
   assert.equal(withToken.queryAuthUsed, false);
 
   const oddToken = resolveRemoteUrls("192.168.1.42:8443/ws", "tok with space", "https://viewer.site/");
   assert.equal(oddToken.wsUrl, "wss://192.168.1.42:8443/ws?token=tok+with+space");
-  assert.deepEqual(oddToken.wsProtocols, ["proscenium.v2"]);
+  assert.deepEqual(oddToken.wsProtocols, ["smoothium.v2"]);
   assert.equal(oddToken.queryAuthUsed, true);
 });
 
@@ -686,8 +686,8 @@ test("ImeTextBridge sentinel diffing, composition commits, latched chords, and M
   ]);
 });
 
-test("ProsceniumRemote dispatches touch feedback events from server text frames", () => {
-  const remote = new ProsceniumRemote({ autoReconnect: false });
+test("SmoothiumRemote dispatches touch feedback events from server text frames", () => {
+  const remote = new SmoothiumRemote({ autoReconnect: false });
   const received = [];
   remote.addEventListener("touch", (e) => received.push(e.detail.kind));
   remote.onTextMessage(JSON.stringify({ type: "touch", kind: "drag-start" }));
@@ -898,7 +898,7 @@ test("deriveConnectionUiView models cold connect, live sync, connected bloom, an
 
 test("3-finger quick tap toggles keyboard, smart tap-to-type distinguishes text fields vs terminals, and input events dispatch", () => {
   // 1. Server input hint dispatch
-  const remote = new ProsceniumRemote({ autoReconnect: false });
+  const remote = new SmoothiumRemote({ autoReconnect: false });
   const kinds = [];
   remote.addEventListener("input", (e) => kinds.push(e.detail.kind));
   remote.onTextMessage(JSON.stringify({ type: "input", kind: "terminal" }));
@@ -1018,8 +1018,8 @@ test("stepAdaptiveBitrate backs off on congestion, respects cooldown, and recove
   assert.equal(computeAdaptedBitrate(1200, 0.35), 800);
 });
 
-test("ProsceniumRemote tracks multi-viewer session state and lockSize updates", () => {
-  const remote = new ProsceniumRemote({ autoReconnect: false });
+test("SmoothiumRemote tracks multi-viewer session state and lockSize updates", () => {
+  const remote = new SmoothiumRemote({ autoReconnect: false });
   const updates = [];
   remote.addEventListener("session", (e) => updates.push(e.detail));
   remote.onTextMessage(
@@ -1088,8 +1088,8 @@ test("needsDecoderReconfigure skips VideoDecoder resets on bitrate/metadata conf
   assert.equal(needsDecoderReconfigure(base, { ...base, codec: "avc1.64002a" }, "configured"), true);
   assert.equal(needsDecoderReconfigure(base, base, "closed"), true);
 
-  // ProsceniumRemote keeps an active configured VideoDecoder alive on bitrate-only config updates
-  const remote = new ProsceniumRemote({ autoReconnect: false });
+  // SmoothiumRemote keeps an active configured VideoDecoder alive on bitrate-only config updates
+  const remote = new SmoothiumRemote({ autoReconnect: false });
   let closed = 0;
   remote.config = base;
   remote.decoder = { state: "configured", close: () => { closed++; } };
@@ -1172,7 +1172,7 @@ test("mobile soft-keyboard pan keeps focused input visible without resizing outp
   );
 
   // Viewer state control message deduplicates identical snapshots
-  const remote = new ProsceniumRemote({ autoReconnect: false });
+  const remote = new SmoothiumRemote({ autoReconnect: false });
   const sent = [];
   remote.socket = { readyState: 1, send: () => {} };
   remote.sendControl = (msg) => sent.push(msg);
@@ -1192,7 +1192,7 @@ test("mobile soft-keyboard pan keeps focused input visible without resizing outp
   assert.equal(sent[1].keyboardOpen, false);
 });
 
-test("ProsceniumRemote defers canvas resize until decoded frame arrives to avoid black flash", () => {
+test("SmoothiumRemote defers canvas resize until decoded frame arrives to avoid black flash", () => {
   const draws = [];
   const fakeCanvas = {
     width: 1280,
@@ -1203,7 +1203,7 @@ test("ProsceniumRemote defers canvas resize until decoded frame arrives to avoid
       },
     }),
   };
-  const remote = new ProsceniumRemote({ canvas: fakeCanvas, autoReconnect: false });
+  const remote = new SmoothiumRemote({ canvas: fakeCanvas, autoReconnect: false });
   const frameSizes = [];
   remote.addEventListener("frame-size", (e) => frameSizes.push(e.detail));
 

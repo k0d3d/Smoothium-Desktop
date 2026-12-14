@@ -7,7 +7,7 @@
  */
 
 import { useContext } from "react";
-import { Rect } from "proscenium";
+import { Rect } from "smoothium";
 import { useMeta } from "../meta/MetaProvider.js";
 import { BarIcon, barSlotCenter } from "./Bar.js";
 import { stripViews, useWorkspaces } from "./Desk.js";

@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Rect, Screen, Text, useKeyboardGrab, useOutputs } from "proscenium";
+import { Rect, Screen, Text, useKeyboardGrab, useOutputs } from "smoothium";
 import {
   cancelPolkitRequest, submitPolkitResponse, usePolkit, type PolkitPrompt,
 } from "../system/polkit.js";

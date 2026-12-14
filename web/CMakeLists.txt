@@ -1,10 +1,10 @@
-# The web helper, proscenium-web-helper: Chromium through CEF, in its own process.
+# The web helper, smoothium-web-helper: Chromium through CEF, in its own process.
 # The compositor side (src/web.c) is part of the compositor and builds with meson.
 #
 #   cmake -S web -B build/web -G Ninja -DCMAKE_BUILD_TYPE=Release
 #   cmake --build build/web
 cmake_minimum_required(VERSION 3.21)
-project(proscenium_web LANGUAGES C CXX)
+project(smoothium_web LANGUAGES C CXX)
 
 # The pinned distribution scripts/fetch-cef downloads into build/cef.
 set(cef_name "cef_binary_154.0.32+g682c378+chromium-154.0.8037.58_linux64_minimal")
@@ -23,14 +23,14 @@ add_subdirectory("${CEF_LIBCEF_DLL_WRAPPER_PATH}" libcef_dll_wrapper)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GBM REQUIRED IMPORTED_TARGET gbm libdrm)
 
-add_executable(proscenium-web-helper helper.cpp gpu.cpp)
-target_include_directories(proscenium-web-helper PRIVATE "${CEF_ROOT}")
-target_compile_definitions(proscenium-web-helper PRIVATE ${CEF_COMPILER_DEFINES})
-target_compile_options(proscenium-web-helper PRIVATE
+add_executable(smoothium-web-helper helper.cpp gpu.cpp)
+target_include_directories(smoothium-web-helper PRIVATE "${CEF_ROOT}")
+target_compile_definitions(smoothium-web-helper PRIVATE ${CEF_COMPILER_DEFINES})
+target_compile_options(smoothium-web-helper PRIVATE
   -O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
-target_link_libraries(proscenium-web-helper
+target_link_libraries(smoothium-web-helper
   libcef_dll_wrapper "${CEF_ROOT}/Release/libcef.so" pthread dl EGL GLESv2 PkgConfig::GBM)
-set_target_properties(proscenium-web-helper PROPERTIES BUILD_RPATH "$ORIGIN;${CEF_ROOT}/Release")
+set_target_properties(smoothium-web-helper PROPERTIES BUILD_RPATH "$ORIGIN;${CEF_ROOT}/Release")
 
 # Chromium looks for its resources and libraries next to the executable; link
 # them in from the distribution rather than copying it.

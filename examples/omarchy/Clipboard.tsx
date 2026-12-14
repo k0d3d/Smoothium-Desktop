@@ -17,9 +17,9 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Box, hasFeature, launch, Rect, sendKeys, Shortcut, Text, useClipboard, useFeature, useFocusedWindow, usePersistentState, type StageKeyEvent } from "proscenium";
+import { Box, hasFeature, launch, Rect, sendKeys, Shortcut, Text, useClipboard, useFeature, useFocusedWindow, usePersistentState, type StageKeyEvent } from "smoothium";
 import { useMeta } from "../meta/MetaProvider.js";
-import { ScrollView } from "proscenium/ui";
+import { ScrollView } from "smoothium/ui";
 import { useConfirm } from "./Confirm.js";
 import {
   EmptyState,

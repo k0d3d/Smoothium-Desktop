@@ -3,7 +3,7 @@
 // a demo or an app: `node examples/genui/run.mjs FILE.ts [ARGS…]`. It bundles
 // FILE with the SDK's esbuild into .build/ beside this file, leaving npm packages
 // to load from examples/node_modules, and runs it with ARGS as its own. FILE may
-// be anywhere (an app in the person's apps folder): "proscenium-app" is the app
+// be anywhere (an app in the person's apps folder): "smoothium-app" is the app
 // library beside this file.
 
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
@@ -34,9 +34,9 @@ await esbuild.build({
   entryPoints: [entry], outfile: out, bundle: true, platform: "node", format: "esm", target: "node22",
   packages: "external", sourcemap: "inline", logLevel: "warning",
   plugins: [{
-    name: "proscenium-app",
+    name: "smoothium-app",
     setup(build) {
-      build.onResolve({ filter: /^proscenium-app$/ }, () => ({ path: join(here, "app.ts") }));
+      build.onResolve({ filter: /^smoothium-app$/ }, () => ({ path: join(here, "app.ts") }));
     },
   }],
 });

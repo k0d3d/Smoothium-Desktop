@@ -1,4 +1,4 @@
-import { cancelShare, useShares } from "proscenium";
+import { cancelShare, useShares } from "smoothium";
 
 /** The number of running screen shares, and a function that stops them all. */
 export function useSharing(): { count: number; stopAll: () => void } {

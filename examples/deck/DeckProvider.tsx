@@ -9,7 +9,7 @@ import {
   type OutputInfo,
   type Rectangle,
   type WindowInfo,
-} from "proscenium";
+} from "smoothium";
 import { deckTable, type Hover } from "./layout.js";
 import {
   handOf,

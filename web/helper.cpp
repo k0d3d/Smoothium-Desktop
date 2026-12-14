@@ -1,7 +1,7 @@
-// Proscenium's web helper: Chromium (CEF) rendering pages offscreen for the
-// compositor (src/web.c). Commands arrive over --proscenium-command-fd; frames go
+// Smoothium's web helper: Chromium (CEF) rendering pages offscreen for the
+// compositor (src/web.c). Commands arrive over --smoothium-command-fd; frames go
 // back over it as dma-bufs (with a Wayland display) or into each page's shared
-// memory as bitmaps, and --proscenium-wake-fd wakes the compositor for them.
+// memory as bitmaps, and --smoothium-wake-fd wakes the compositor for them.
 #include "protocol.h"
 #include "gpu.h"
 #include <drm_fourcc.h>
@@ -99,7 +99,7 @@ class Changes {
     }
 };
 static bool want_acceleration() {
-    auto p = getenv("PROSCENIUM_WEB_TRANSPORT");
+    auto p = getenv("SMOOTHIUM_WEB_TRANSPORT");
     return (!p || strcmp(p, "bitmap")) && getenv("WAYLAND_DISPLAY");
 }
 class View;
@@ -134,10 +134,10 @@ class Message final : public CefV8Handler {
         auto name = args[0]->GetStringValue().ToString(),
              value = args[1]->GetStringValue().ToString();
         if (name.size() > 79 || value.size() > 8191) {
-            error = "Proscenium message exceeds its bounded queue limits";
+            error = "Smoothium message exceeds its bounded queue limits";
             return true;
         }
-        auto message = CefProcessMessage::Create("proscenium-event");
+        auto message = CefProcessMessage::Create("smoothium-event");
         auto list = message->GetArgumentList();
         list->SetString(0, name);
         list->SetString(1, value);
@@ -168,23 +168,23 @@ class App final : public CefApp, public CefRenderProcessHandler {
         line->AppendSwitchWithValue("password-store", "basic");
     }
     void OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> r) override {
-        r->AddCustomScheme("proscenium", CEF_SCHEME_OPTION_STANDARD | CEF_SCHEME_OPTION_SECURE |
+        r->AddCustomScheme("smoothium", CEF_SCHEME_OPTION_STANDARD | CEF_SCHEME_OPTION_SECURE |
                                              CEF_SCHEME_OPTION_CORS_ENABLED |
                                              CEF_SCHEME_OPTION_FETCH_ENABLED);
     }
     void OnContextCreated(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
                           CefRefPtr<CefV8Context> context) override {
         if (!frame->IsMain()) return;
-        context->GetGlobal()->SetValue("__prosceniumSend",
-                                       CefV8Value::CreateFunction("__prosceniumSend", new Message),
+        context->GetGlobal()->SetValue("__smoothiumSend",
+                                       CefV8Value::CreateFunction("__smoothiumSend", new Message),
                                        V8_PROPERTY_ATTRIBUTE_READONLY);
         CefRefPtr<CefV8Value> result;
         CefRefPtr<CefV8Exception> exception;
-        // globalThis.proscenium and the "proscenium-message" event are the page API the
+        // globalThis.smoothium and the "smoothium-message" event are the page API the
         // SDK's page runtime (sdk/src/page.ts) speaks.
         context->Eval(
-            "Object.defineProperty(globalThis,'proscenium',{value:Object.freeze({postMessage(name,"
-            "value){__prosceniumSend(String(name),(JSON.stringify(value)||'null'))}})})",
+            "Object.defineProperty(globalThis,'smoothium',{value:Object.freeze({postMessage(name,"
+            "value){__smoothiumSend(String(name),(JSON.stringify(value)||'null'))}})})",
             frame->GetURL(), 0, result, exception);
     }
     IMPLEMENT_REFCOUNTING(App);
@@ -554,7 +554,7 @@ class View final : public CefClient,
     }
     bool OnProcessMessageReceived(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefProcessId,
                                   const CefRefPtr<CefProcessMessage> message) override {
-        if (message->GetName() != "proscenium-event" || !frame->IsMain()) return false;
+        if (message->GetName() != "smoothium-event" || !frame->IsMain()) return false;
         auto args = message->GetArgumentList();
         emit(args->GetString(0), args->GetString(1));
         return true;
@@ -730,7 +730,7 @@ static void receive() {
         ssize_t count = recvmsg(command_fd, &msg, MSG_CMSG_CLOEXEC);
         if (count < 0 && errno == EINTR) continue;
         if (count <= 0) {
-            if (count < 0) fprintf(stderr, "Proscenium web helper receive: %s\n", strerror(errno));
+            if (count < 0) fprintf(stderr, "Smoothium web helper receive: %s\n", strerror(errno));
             post(stop);
             return;
         }
@@ -762,7 +762,7 @@ static void receive() {
                 auto context = CefRequestContext::CreateContext(context_settings, nullptr);
                 try {
                     if (!root.empty())
-                        context->RegisterSchemeHandlerFactory("proscenium", "ui", new Files(root));
+                        context->RegisterSchemeHandlerFactory("smoothium", "ui", new Files(root));
                 } catch (const std::exception &e) {
                     view->emit("error", std::string("\"Invalid asset root\""));
                     views.erase(cmd.id);
@@ -795,7 +795,7 @@ NO_STACK_PROTECTOR
 int main(int argc, char **argv) {
     // A compositor does not normally inherit its own socket in WAYLAND_DISPLAY.
     // Configure this helper only; never mutate the multithreaded host environment.
-    constexpr char display_switch[] = "--proscenium-wayland-display=";
+    constexpr char display_switch[] = "--smoothium-wayland-display=";
     for (int i = 1; i < argc; i++)
         if (!strncmp(argv[i], display_switch, sizeof display_switch - 1) &&
             argv[i][sizeof display_switch - 1])
@@ -806,14 +806,14 @@ int main(int argc, char **argv) {
     if (result >= 0) return result;
     auto line = CefCommandLine::CreateCommandLine();
     line->InitFromArgv(argc, argv);
-    if (!line->HasSwitch("proscenium-command-fd")) return 2;
-    command_fd = std::stoi(line->GetSwitchValue("proscenium-command-fd").ToString());
-    wake_fd = std::stoi(line->GetSwitchValue("proscenium-wake-fd").ToString());
+    if (!line->HasSwitch("smoothium-command-fd")) return 2;
+    command_fd = std::stoi(line->GetSwitchValue("smoothium-command-fd").ToString());
+    wake_fd = std::stoi(line->GetSwitchValue("smoothium-wake-fd").ToString());
     fcntl(command_fd, F_SETFD, FD_CLOEXEC);
     fcntl(wake_fd, F_SETFD, FD_CLOEXEC);
     prctl(PR_SET_PDEATHSIG, SIGTERM);
     signal(SIGPIPE, SIG_IGN);
-    std::string cache = line->GetSwitchValue("proscenium-cache-dir").ToString();
+    std::string cache = line->GetSwitchValue("smoothium-cache-dir").ToString();
     if (cache.empty()) return 4;
     CefSettings settings;
     CefString(&settings.root_cache_path) = cache;
@@ -821,7 +821,7 @@ int main(int argc, char **argv) {
     settings.log_severity = LOGSEVERITY_WARNING;
     accelerated = want_acceleration();
     if (accelerated && !gpu.initialize()) {
-        fprintf(stderr, "Proscenium web: DMA-BUF unavailable: %s\n", gpu.error.c_str());
+        fprintf(stderr, "Smoothium web: DMA-BUF unavailable: %s\n", gpu.error.c_str());
         return 5;
     }
     if (!CefInitialize(args, settings, app, nullptr)) return 3;

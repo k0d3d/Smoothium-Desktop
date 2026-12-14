@@ -1,4 +1,4 @@
-import { Box, getCamera, launch, moveCamera, Text, useCamera, type OutputInfo } from "proscenium";
+import { Box, getCamera, launch, moveCamera, Text, useCamera, type OutputInfo } from "smoothium";
 import { colors, motion } from "../lib/theme.js";
 import { terminal } from "../lib/settings.js";
 import { usePaper } from "./paper/Paper.js";

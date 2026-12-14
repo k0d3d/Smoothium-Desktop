@@ -1,4 +1,4 @@
-// Adaptive Mobile & Desktop Proscenium Shell:
+// Adaptive Mobile & Desktop Smoothium Shell:
 // - Mobile mode (< 820px or forced via Mobile/Desktop toggle): touch-first full-bleed
 //   app view, optional 50/50 split on unfolded screens (>= 560px), quick-launch Home/Apps
 //   drawer with fuzzy search over installed .desktop apps, Recents card switcher, and
@@ -27,7 +27,7 @@ import {
   type Area,
   type OutputInfo,
   type Rectangle,
-} from "proscenium";
+} from "smoothium";
 import {
   Badge,
   Button,
@@ -45,7 +45,7 @@ import {
   darkTheme,
   lightTheme,
   useTheme,
-} from "proscenium/ui";
+} from "smoothium/ui";
 import { launchApplication, useApplications } from "./lib/system/applications.js";
 import { useTime } from "./lib/system/clock.js";
 

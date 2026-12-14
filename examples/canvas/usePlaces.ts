@@ -5,7 +5,7 @@ import {
   useWindows,
   type OutputInfo,
   type Rectangle,
-} from "proscenium";
+} from "smoothium";
 import { spot } from "./newWindowSpot.js";
 import { spacing } from "./tidy.js";
 import { visibleArea } from "./view.js";

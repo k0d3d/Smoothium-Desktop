@@ -11,7 +11,7 @@
  * after their targets on a critically damped spring (`followMotion`), and a
  * window flung hard keeps going a little when let go (`coast`).
  */
-import { spring, type Motion, type Rectangle } from "proscenium";
+import { spring, type Motion, type Rectangle } from "smoothium";
 import type { Point } from "./snapping.js";
 
 /** The gap a Firm push leaves between windows, as a tiled layout's. */

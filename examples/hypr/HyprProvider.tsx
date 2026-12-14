@@ -16,7 +16,7 @@ import {
   usePersistentReducer,
   useWindowIds,
   type OutputInfo,
-} from "proscenium";
+} from "smoothium";
 import type { Direction } from "../lib/geometry.js";
 import { hyprReducer, initialHyprState, type HyprAction, type HyprState } from "./state.js";
 import { placeWindows, shownWorkspace, type PlacedBox } from "./tiling.js";

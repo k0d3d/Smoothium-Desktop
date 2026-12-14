@@ -4,8 +4,8 @@
  */
 
 import { useContext, useState } from "react";
-import { Box } from "proscenium";
-import { Pressable } from "proscenium/ui";
+import { Box } from "smoothium";
+import { Pressable } from "smoothium/ui";
 import { Expand } from "../Reveal.js";
 import { useSession } from "../session.js";
 import { alpha, mouseButton, revealAfter, useLook, type Look } from "../style.js";

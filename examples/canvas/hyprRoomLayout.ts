@@ -1,11 +1,11 @@
 /**
  * A Hyprland room's tiles with splits of its own: Hyprland's dwindle and master
- * layouts, as `proscenium`'s are, but each dwindle split keeps the ratio a resize
+ * layouts, as `smoothium`'s are, but each dwindle split keeps the ratio a resize
  * left it at, and the master area the width, so a tile resized by its edge stays
  * that size and its neighbours give way.
  */
 
-import { inset, masterStack, type Rectangle } from "proscenium";
+import { inset, masterStack, type Rectangle } from "smoothium";
 import type { HyprState } from "../hypr/state.js";
 import { workspaceWindows } from "../hypr/tiling.js";
 import { hyprWorkspace } from "../meta/worlds.js";

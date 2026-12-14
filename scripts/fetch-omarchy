@@ -21,7 +21,7 @@ with no pictures, and text falls back to the system's monospace font.
 
   scripts/fetch-omarchy                 fetch everything
   scripts/fetch-omarchy --install-fonts also copy the fonts to
-                                        ~/.local/share/fonts/proscenium-omarchy
+                                        ~/.local/share/fonts/smoothium-omarchy
   scripts/fetch-omarchy --into DIR      fetch into DIR rather than the assets
 """
 import io
@@ -63,7 +63,7 @@ INSTALLED = pathlib.Path('/usr/share/omarchy/themes')
 
 
 def fetch(url):
-    request = urllib.request.Request(url, headers={'User-Agent': 'proscenium-fetch'})
+    request = urllib.request.Request(url, headers={'User-Agent': 'smoothium-fetch'})
     with urllib.request.urlopen(request, timeout=120) as response:
         return response.read()
 
@@ -100,7 +100,7 @@ def icons():
     try:
         from PIL import Image, ImageDraw, ImageFont
     except ImportError:
-        print("  no Pillow to draw the remote view's icons with: it keeps Proscenium's")
+        print("  no Pillow to draw the remote view's icons with: it keeps Smoothium's")
         return
     for size in ICONS:
         target = assets / f'remote-icon-{size}.png'
@@ -142,7 +142,7 @@ def main():
             picture(f'https://raw.githubusercontent.com/{BACKGROUNDS}/{commit}/{theme}/{name}', theme, name)
 
     if '--install-fonts' in sys.argv:
-        target = pathlib.Path.home() / '.local/share/fonts/proscenium-omarchy'
+        target = pathlib.Path.home() / '.local/share/fonts/smoothium-omarchy'
         target.mkdir(parents=True, exist_ok=True)
         for font in (assets / 'fonts').glob('*.ttf'):
             shutil.copy2(font, target / font.name)

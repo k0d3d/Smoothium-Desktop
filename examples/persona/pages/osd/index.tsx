@@ -1,7 +1,7 @@
 /** The volume and brightness indicator: a pill near the top of the screen. */
 
 import { useEffect } from "react";
-import { send } from "proscenium/page";
+import { send } from "smoothium/page";
 import { afterPaint } from "../painted.js";
 import "../fonts.js";
 import "./osd.css";

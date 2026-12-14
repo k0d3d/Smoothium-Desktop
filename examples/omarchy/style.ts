@@ -5,7 +5,7 @@
  */
 
 import { createContext, useContext } from "react";
-import { instant, spring, tween, type Motion, type Paint, type Shadow } from "proscenium";
+import { instant, spring, tween, type Motion, type Paint, type Shadow } from "smoothium";
 import { config } from "./config.js";
 import { advance } from "./system/glyphs.js";
 import type { Palette } from "./themes.js";

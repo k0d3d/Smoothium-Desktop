@@ -1,12 +1,12 @@
 /**
  * Display arrangement, mode/scale/transform presets, hotplug state, and saved
- * per-topology monitor profiles (~/.config/proscenium/displays.json).
+ * per-topology monitor profiles (~/.config/smoothium/displays.json).
  */
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { configureOutputs, type OutputConfig, type OutputInfo, type OutputTransform } from "proscenium";
+import { configureOutputs, type OutputConfig, type OutputInfo, type OutputTransform } from "smoothium";
 import { createProcessStore } from "./store.js";
 
 export type DisplayLayoutMode = "extend" | "mirror" | "external-only" | "builtin-only";
@@ -101,7 +101,7 @@ export interface DisplayStoreState {
   revertState: RevertState | null;
 }
 
-const PROFILES_DIR = join(homedir(), ".config", "proscenium");
+const PROFILES_DIR = join(homedir(), ".config", "smoothium");
 const PROFILES_PATH = join(PROFILES_DIR, "displays.json");
 
 const displayStore = createProcessStore<DisplayStoreState>("omarchyDisplays", {

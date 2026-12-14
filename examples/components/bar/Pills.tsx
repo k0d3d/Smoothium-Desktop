@@ -1,4 +1,4 @@
-import { Box, Rect, spring } from "proscenium";
+import { Box, Rect, spring } from "smoothium";
 import { colors } from "../../lib/theme.js";
 
 const pillMotion = spring({ duration: 0.3, bounce: 0.1 });

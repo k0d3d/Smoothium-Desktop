@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { Group, instant, Rect, useWindow, type Animation, type Motion, type Rectangle } from "proscenium";
+import { Group, instant, Rect, useWindow, type Animation, type Motion, type Rectangle } from "smoothium";
 import { config } from "../config.js";
 import { alpha, bezierAt, useLook } from "../style.js";
 

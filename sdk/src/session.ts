@@ -41,14 +41,14 @@ export interface Screenshot {
  * app and on its own cards. A world module exports one as `remoteIdentity`.
  */
 export interface RemoteIdentity {
-  /** E.g. "Proscenium Remote". */
+  /** E.g. "Smoothium Remote". */
   name: string;
   /** Under an installed app's icon, where a long name is cut short; NAME by default. */
   shortName?: string;
   /**
    * A square PNG, 32 to 1024 pixels a side, or a small and a large one (192 and
    * 512 suit browsers), with a margin for the platforms that crop app icons to
-   * a circle. A path, from the world's entry. Without one the icon is Proscenium's.
+   * a circle. A path, from the world's entry. Without one the icon is Smoothium's.
    */
   icon?: string | readonly string[];
 }
@@ -268,7 +268,7 @@ export class Session {
   async copyData(mime: string, data: Uint8Array): Promise<void> {
     // The compositor reads the file from the runtime directory and deletes it.
     const directory = process.env.XDG_RUNTIME_DIR ?? tmpdir();
-    const path = join(directory, `proscenium-clipboard-${process.pid}-${this.nextClipboardFile++}`);
+    const path = join(directory, `smoothium-clipboard-${process.pid}-${this.nextClipboardFile++}`);
     await writeFile(path, data, { mode: 0o600 });
     if (this.connection.connected) this.connection.send({ type: "set-clipboard", mime, path });
     else await rm(path, { force: true });
@@ -364,7 +364,7 @@ export class Session {
     if (this.connection.connected) this.connection.send({ type: "watch-input", watch: this.watchers.size > 0 });
   }
 
-  /** Name the remote viewer page and give it icons; null makes it Proscenium Remote again. */
+  /** Name the remote viewer page and give it icons; null makes it Smoothium Remote again. */
   setRemoteIdentity(identity: RemoteIdentity | null): void {
     // A world that names nothing, after one that named nothing, has nothing to say.
     if (!identity && !this.remoteIdentity) return;

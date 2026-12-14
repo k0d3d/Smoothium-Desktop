@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { Group, Rect, type Animation } from "proscenium";
+import { Group, Rect, type Animation } from "smoothium";
 import { raindrop } from "./paints.js";
 
 /** The original's 80 drops, each with its place, speed, phase and drift from its index. */

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Box, Group, instant, rotate, scale, Text, translate, tween, type StagePointerEvent } from "proscenium";
+import { Box, Group, instant, rotate, scale, Text, translate, tween, type StagePointerEvent } from "smoothium";
 import { motion, palette } from "./config.js";
 
 /** How far a blade is pulled to the right to act. */

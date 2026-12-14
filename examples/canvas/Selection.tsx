@@ -1,5 +1,5 @@
-import { Box, Group, Rect, scale, type BoxProps, type Rectangle, type StagePointerEvent, type Transition } from "proscenium";
-import { IconButton, Label, Pill, StyleSheet } from "proscenium/ui";
+import { Box, Group, Rect, scale, type BoxProps, type Rectangle, type StagePointerEvent, type Transition } from "smoothium";
+import { IconButton, Label, Pill, StyleSheet } from "smoothium/ui";
 import { useRef } from "react";
 import { colors, motion } from "../lib/theme.js";
 import swapIcon from "./icons/swap.svg";

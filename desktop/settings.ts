@@ -39,7 +39,7 @@ function merge<T>(defaults: T, given: unknown): T {
 // even when the compositor still has its original login environment.
 export const baseline = process.env.DESKTOP_BASELINE !== undefined
   ? process.env.DESKTOP_BASELINE === "1"
-  : !!process.env.DESKTOP_EDITOR && existsSync(join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "proscenium", "baseline"));
+  : !!process.env.DESKTOP_EDITOR && existsSync(join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "smoothium", "baseline"));
 const profile = merge(defaults, JSON.parse(process.env.DESKTOP_OPTIONS || "{}"));
 export const {dock,theme,panel,switcher,session} = baseline ? merge(profile, {
   dock: {visible:false},

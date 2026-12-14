@@ -95,8 +95,8 @@
 #define SHARP_REFRESH_STEP_DELAY 0.18
 
 /* What the viewer page is called until a director names it. */
-#define DEFAULT_NAME "Proscenium Remote"
-#define DEFAULT_SHORT_NAME "Proscenium"
+#define DEFAULT_NAME "Smoothium Remote"
+#define DEFAULT_SHORT_NAME "Smoothium"
 
 /* The web manifest between its names and its icons. */
 static const char manifest_middle[] =
@@ -265,7 +265,7 @@ struct stream {
     int info_width, info_height;
     bool info_zero_copy;
     /* What the viewer page calls itself, its icons (the smaller first; one serves as both,
-     * and without any they are Proscenium's), and a hash of it all that its URLs carry
+     * and without any they are Smoothium's), and a hash of it all that its URLs carry
      * past caches. */
     char name[STREAM_NAME_BYTES], short_name[STREAM_NAME_BYTES];
     struct stream_icon icons[2];
@@ -354,8 +354,8 @@ static char *certificate_path(void) {
     const char *state = getenv("XDG_STATE_HOME");
     const char *home = getenv("HOME");
     char directory[1024];
-    if (state && *state) snprintf(directory, sizeof directory, "%s/proscenium", state);
-    else if (home && *home) snprintf(directory, sizeof directory, "%s/.local/state/proscenium", home);
+    if (state && *state) snprintf(directory, sizeof directory, "%s/smoothium", state);
+    else if (home && *home) snprintf(directory, sizeof directory, "%s/.local/state/smoothium", home);
     else return NULL;
     /* Make each level; existing ones are fine. */
     for (char *slash = strchr(directory + 1, '/'); slash; slash = strchr(slash + 1, '/')) {
@@ -409,7 +409,7 @@ static bool make_certificate(const char *path) {
     X509_gmtime_adj(X509_getm_notAfter(cert), 10L * 365 * 24 * 3600);
     X509_set_pubkey(cert, key);
     X509_NAME *name = X509_get_subject_name(cert);
-    X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, (const unsigned char *)"proscenium", -1,
+    X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, (const unsigned char *)"smoothium", -1,
                                -1, 0);
     X509_set_issuer_name(cert, name);
     X509V3_CTX v3;
@@ -668,8 +668,8 @@ static bool request_authorized(const struct stream *stream, const char *head, co
     bool has_proto = header(head, "Sec-WebSocket-Protocol", protocols, sizeof protocols);
     if (ws_protocol_out && ws_protocol_size) {
         ws_protocol_out[0] = '\0';
-        if (has_proto && contains_token(protocols, "proscenium.v2"))
-            snprintf(ws_protocol_out, ws_protocol_size, "proscenium.v2");
+        if (has_proto && contains_token(protocols, "smoothium.v2"))
+            snprintf(ws_protocol_out, ws_protocol_size, "smoothium.v2");
     }
     if (!stream->token[0]) return true;
     char auth[512] = "";
@@ -1183,7 +1183,7 @@ static void respond_manifest(struct stream *stream, struct client *c, const char
     strbuf_finish(&out);
 }
 
-/* The page's small icon or its LARGE one: the director's, or Proscenium's. */
+/* The page's small icon or its LARGE one: the director's, or Smoothium's. */
 static void respond_icon(struct stream *stream, struct client *c, const char *origin, bool large,
                          bool head_only) {
     const void *png = large ? remote_icon_512_png : remote_icon_192_png;
@@ -2293,7 +2293,7 @@ static void encode_current(struct stream *stream) {
         close_encoder(stream, e);
         stream->encoder = e = NULL;
     }
-    const char *forced = getenv("PROSCENIUM_REMOTE_ENCODER");
+    const char *forced = getenv("SMOOTHIUM_REMOTE_ENCODER");
     for (;;) {
         if (!stream->encoder) {
             for (int i = 0; i < CANDIDATES && !stream->encoder; i++) {
@@ -2322,7 +2322,7 @@ static void encode_current(struct stream *stream) {
                 }
                 if (!(stream->failed & (1u << 31)))
                     wlr_log(WLR_ERROR, "remote: no H.264 encoder works%s%s",
-                            forced ? " of PROSCENIUM_REMOTE_ENCODER=" : "", forced ? forced : "");
+                            forced ? " of SMOOTHIUM_REMOTE_ENCODER=" : "", forced ? forced : "");
                 stream->failed |= 1u << 31;
                 return;
             }
@@ -2699,7 +2699,7 @@ struct stream *stream_create(const struct stream_options *options) {
     stream->effective_fps = stream->fps;
     stream->effective_bitrate = stream->bitrate;
     stream->adaptive_scale = 1.0;
-    const char *sr_env = getenv("PROSCENIUM_REMOTE_SHARP_REFRESH");
+    const char *sr_env = getenv("SMOOTHIUM_REMOTE_SHARP_REFRESH");
     stream->sharp_refresh_enabled = !(sr_env && !strcmp(sr_env, "0"));
     stream->pending_hw_slot = -1;
     stream->work_hw_slot = -1;
@@ -2852,9 +2852,9 @@ bool stream_hw_configure(struct stream *stream, int width, int height, uint64_t 
     for (int i = 0; i < STREAM_HW_SLOTS; i++) {
         slots[i] = (struct stream_hw_slot_desc){.y = {.fd = -1}, .uv = {.fd = -1}};
     }
-    const char *zc_env = getenv("PROSCENIUM_REMOTE_ZEROCOPY");
+    const char *zc_env = getenv("SMOOTHIUM_REMOTE_ZEROCOPY");
     if (zc_env && !strcmp(zc_env, "0")) return false;
-    const char *forced = getenv("PROSCENIUM_REMOTE_ENCODER");
+    const char *forced = getenv("SMOOTHIUM_REMOTE_ENCODER");
     if (forced && *forced && strcmp(forced, "h264_vaapi")) return false;
     if (!avcodec_find_encoder_by_name("h264_vaapi")) return false;
 

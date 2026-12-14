@@ -1,6 +1,6 @@
-# Proscenium design
+# Smoothium design
 
-Proscenium is a Wayland compositor whose scene is directed by a React program.
+Smoothium is a Wayland compositor whose scene is directed by a React program.
 It grew from the Stage idea of [Ataxia](../../ataxia/docs/STAGE-WORLD.md),
 built directly in C on wlroots: there is no kernel, world or Lisp layer between
 the Wayland objects and the scene the director declares. The TypeScript director
@@ -20,9 +20,9 @@ renders it with GLES and routes input.
   one while it draws, at most two ahead of the screen. Fences order main-thread GL
   work before the render thread reads it, while `draw_frame()` finishes its
   scanout draw before handing the buffer back. A frame drawing web pages, a
-  checked frame and a capture draw while the main thread waits. `PROSCENIUM_RENDER_THREAD=0`
+  checked frame and a capture draw while the main thread waits. `SMOOTHIUM_RENDER_THREAD=0`
   draws on the main thread instead, as do `freedreno` (Qualcomm Adreno) unless
-  `PROSCENIUM_RENDER_THREAD=1` is set, output buffers that are not dma-bufs, and
+  `SMOOTHIUM_RENDER_THREAD=1` is set, output buffers that are not dma-bufs, and
   a context that cannot share wlroots' or make the renderer.
 - **Media worker** thread: decodes images and rasterizes text with Pango/Cairo,
   returning results through an eventfd the event loop watches.
@@ -174,16 +174,16 @@ Qualcomm Adreno (`freedreno` + `msm_dpu`) behaves differently in three ways:
   screen blinks if scanout resolves or syncs race.
 - **Software cursors on `msm`**: `msm`'s hardware cursor plane can disappear
   at screen edges or return `EBUSY` right after flips, so `msm` locks software
-  cursors (overridable via `PROSCENIUM_HARDWARE_CURSOR=1`). Previously, hiding
+  cursors (overridable via `SMOOTHIUM_HARDWARE_CURSOR=1`). Previously, hiding
   the cursor while typing attached a 64×64 transparent `clear_cursor` buffer,
   triggering an extra main-context pass over the scanout buffer and 65×65 cursor
   damage on every frame while typing.
 
-What Proscenium does on `freedreno` / `msm`:
+What Smoothium does on `freedreno` / `msm`:
 
 - **Single-context main-thread rendering by default** (`main.c`): skips creating
   `render_thread` when `GL_VENDOR` contains `"freedreno"` unless
-  `PROSCENIUM_RENDER_THREAD=1` is explicitly set.
+  `SMOOTHIUM_RENDER_THREAD=1` is explicitly set.
 - **Clean pass boundaries & scanout completion** (`render.c`, `display.c`,
   `content.c`, `output.c`): skips mid-pass `render_submit()` `glFlush()`,
   `gpu_timer_create()`, and sliced row-0 `glFinish()` on `freedreno`. Under
@@ -197,7 +197,7 @@ What Proscenium does on `freedreno` / `msm`:
   outputs, skips the per-frame software cursor pass in `commit_frame()` unless a software
   cursor is actually visible, uses `wlr_cursor_unset_image()` instead of the 64×64
   `clear_cursor` buffer when all outputs use software cursors, expands non-idle repair regions
-  to full-buffer redraws on `freedreno` (overridable via `PROSCENIUM_PARTIAL_DAMAGE=1`) so
+  to full-buffer redraws on `freedreno` (overridable via `SMOOTHIUM_PARTIAL_DAMAGE=1`) so
   reused UBWC swapchain buffers never expose stale tiles or go uncommitted on callback-only
   ticks, and temporarily disables `GL_SCISSOR_TEST` around full-viewport clears in
   `render_clear()` so Adreno takes the full-buffer fast-clear path without GMEM loads.

@@ -8,7 +8,7 @@
 //
 //     node hook.mjs claude|codex      (the hook's event on stdin)
 //
-// `proscenium-ui hooks claude|codex` prints the settings that call it. Plain
+// `smoothium-ui hooks claude|codex` prints the settings that call it. Plain
 // JavaScript with nothing to bundle: agents run a hook for every tool they use.
 
 import { createConnection } from "node:net";
@@ -28,16 +28,16 @@ try {
   process.exit(0);
 }
 // For looking at what an agent sends: every event, a line each.
-if (process.env.PROSCENIUM_AGENT_HOOK_LOG) {
+if (process.env.SMOOTHIUM_AGENT_HOOK_LOG) {
   const { appendFileSync } = await import("node:fs");
-  appendFileSync(process.env.PROSCENIUM_AGENT_HOOK_LOG, `${JSON.stringify({ agent, ...event })}\n`);
+  appendFileSync(process.env.SMOOTHIUM_AGENT_HOOK_LOG, `${JSON.stringify({ agent, ...event })}\n`);
 }
 const name = event?.hook_event_name;
 // What waits for the person: a permission, and Claude's questions, which a hook answers before the tool runs.
 const waits = name === "PermissionRequest" || (name === "PreToolUse" && event.tool_name === "AskUserQuestion");
 
-const path = process.env.PROSCENIUM_UI_SOCKET
-  || `${process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() ?? 1000}`}/proscenium-ui.sock`;
+const path = process.env.SMOOTHIUM_UI_SOCKET
+  || `${process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() ?? 1000}`}/smoothium-ui.sock`;
 const socket = createConnection(path);
 socket.setEncoding("utf8");
 socket.on("error", () => process.exit(0));

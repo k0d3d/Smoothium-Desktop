@@ -17,7 +17,7 @@ import {
   usePersistentState,
   useWindows,
   type OutputInfo,
-} from "proscenium";
+} from "smoothium";
 import { Pointer, type Niri } from "./interaction.js";
 import { LiveMap, type Driven } from "./live.js";
 import type { Env, OutputEnv, WindowEnv } from "./model.js";

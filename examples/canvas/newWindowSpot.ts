@@ -5,7 +5,7 @@
  * middle, beside the windows in the way, in view if there is room in view.
  * Canvas coordinates throughout.
  */
-import type { Rectangle } from "proscenium";
+import type { Rectangle } from "smoothium";
 import { grow } from "./magnetism.js";
 import { middle, type Size } from "./tiling.js";
 import type { Point } from "./snapping.js";

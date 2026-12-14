@@ -97,7 +97,7 @@ static struct wl_event_source *director_restart;
 static bool stopping;
 
 static void usage(void) {
-    printf("Usage: proscenium [--script WORLD.tsx] [--socket PATH]\n"
+    printf("Usage: smoothium [--script WORLD.tsx] [--socket PATH]\n"
            "                  [--headless [--size WxH] [--outputs N]] [--no-xwayland]\n"
            "                  [--screen-sharing | --no-screen-sharing] [--damage-debug]\n"
            "                  [--run-for SECONDS] [--once] [--dev]\n"
@@ -146,28 +146,28 @@ static bool parse_options(int argc, char **argv, struct options *options) {
     }
     if (options->screen_sharing < 0) options->screen_sharing = !options->headless;
     /* Taken, not inherited: a compositor nested in this one does not try the same port. */
-    const char *remote = getenv("PROSCENIUM_REMOTE");
+    const char *remote = getenv("SMOOTHIUM_REMOTE");
     if (!options->remote && remote && *remote && strcmp(remote, "off"))
         options->remote = options->remote_alloc = strdup(remote);
-    unsetenv("PROSCENIUM_REMOTE");
-    const char *token = getenv("PROSCENIUM_REMOTE_TOKEN");
+    unsetenv("SMOOTHIUM_REMOTE");
+    const char *token = getenv("SMOOTHIUM_REMOTE_TOKEN");
     if (!options->remote_token && token && *token)
         options->remote_token = options->remote_token_alloc = strdup(token);
-    unsetenv("PROSCENIUM_REMOTE_TOKEN");
+    unsetenv("SMOOTHIUM_REMOTE_TOKEN");
     /* Refuse a world that cannot load before taking the seat, not after. */
     struct stat st;
     if (options->script && (stat(options->script, &st) < 0 || !S_ISREG(st.st_mode))) {
-        fprintf(stderr, "proscenium: %s is not a world file\n", options->script);
+        fprintf(stderr, "smoothium: %s is not a world file\n", options->script);
         return false;
     }
     return true;
 }
 
-/* The SDK's file RELATIVE: under $PROSCENIUM_SDK, else in the nearest sdk/ directory
+/* The SDK's file RELATIVE: under $SMOOTHIUM_SDK, else in the nearest sdk/ directory
  * above the executable, as in the source tree, else installed beside it. */
 static char *sdk_path(const char *relative) {
     char *path;
-    const char *sdk = getenv("PROSCENIUM_SDK");
+    const char *sdk = getenv("SMOOTHIUM_SDK");
     if (sdk && *sdk) return asprintf(&path, "%s/%s", sdk, relative) < 0 ? NULL : path;
     char self[4096];
     ssize_t length = readlink("/proc/self/exe", self, sizeof self - 1);
@@ -178,7 +178,7 @@ static char *sdk_path(const char *relative) {
         if (asprintf(&path, "%s/sdk/%s", self, relative) < 0) return NULL;
         if (access(path, R_OK) == 0) return path;
         free(path);
-        if (asprintf(&path, "%s/share/proscenium/sdk/%s", self, relative) < 0) return NULL;
+        if (asprintf(&path, "%s/share/smoothium/sdk/%s", self, relative) < 0) return NULL;
         if (access(path, R_OK) == 0) return path;
         free(path);
     }
@@ -220,8 +220,8 @@ static void start_director(struct server *server) {
     if (!director_cli || !director_script || director_pid > 0) return;
     char parent[32];
     snprintf(parent, sizeof parent, "%d", getpid());
-    setenv("PROSCENIUM_SOCKET", link_path(server->link), 1);
-    setenv("PROSCENIUM_PARENT", parent, 1);
+    setenv("SMOOTHIUM_SOCKET", link_path(server->link), 1);
+    setenv("SMOOTHIUM_PARENT", parent, 1);
     char *argv[8];
     int argc = 0;
     argv[argc++] = "node";
@@ -246,7 +246,7 @@ static int restart_director(void *data) {
 }
 
 static void spawn_director(struct server *server, const struct options *options) {
-    char *cli = sdk_path("bin/proscenium.mjs");
+    char *cli = sdk_path("bin/smoothium.mjs");
     char *script = realpath(options->script, NULL);
     if (!cli || !script) {
         if (!script)
@@ -254,7 +254,7 @@ static void spawn_director(struct server *server, const struct options *options)
                     strerror(errno));
         else
             wlr_log(WLR_ERROR,
-                    "cannot start the director: the SDK is missing (set PROSCENIUM_SDK)");
+                    "cannot start the director: the SDK is missing (set SMOOTHIUM_SDK)");
         free(cli);
         free(script);
         return;
@@ -349,17 +349,17 @@ static void destroy_renderer(void *data) {
     server->renderer = NULL;
 }
 
-/* The render thread, unless PROSCENIUM_RENDER_THREAD=0, freedreno (unless
- * PROSCENIUM_RENDER_THREAD=1), output buffers are not dma-bufs (which it imports to draw into),
+/* The render thread, unless SMOOTHIUM_RENDER_THREAD=0, freedreno (unless
+ * SMOOTHIUM_RENDER_THREAD=1), output buffers are not dma-bufs (which it imports to draw into),
  * or no context shares wlroots'. */
 static void start_render_thread(struct server *server) {
-    const char *setting = getenv("PROSCENIUM_RENDER_THREAD");
+    const char *setting = getenv("SMOOTHIUM_RENDER_THREAD");
     if (setting && !strcmp(setting, "0")) return;
     if (!setting || !*setting) {
         const char *vendor = (const char *)glGetString(GL_VENDOR);
         if (vendor && strstr(vendor, "freedreno")) {
             wlr_log(WLR_INFO,
-                    "Drawing on the main thread (freedreno; set PROSCENIUM_RENDER_THREAD=1 to "
+                    "Drawing on the main thread (freedreno; set SMOOTHIUM_RENDER_THREAD=1 to "
                     "override)");
             return;
         }
@@ -432,7 +432,7 @@ static void prefer_discrete_render_node(void) {
 
 static void sync_web_render_node(void) {
     const char *render_dev = getenv("WLR_RENDER_DRM_DEVICE");
-    if (render_dev && *render_dev) setenv("PROSCENIUM_WEB_RENDER_NODE", render_dev, 0);
+    if (render_dev && *render_dev) setenv("SMOOTHIUM_WEB_RENDER_NODE", render_dev, 0);
 }
 
 static bool server_start(struct server *server, const struct options *options) {
@@ -446,7 +446,7 @@ static bool server_start(struct server *server, const struct options *options) {
     wl_list_init(&server->xsurfaces);
     wl_list_init(&server->pages);
     server->damage_debug = options->damage_debug;
-    server->check = getenv("PROSCENIUM_CHECK") && *getenv("PROSCENIUM_CHECK") == '1';
+    server->check = getenv("SMOOTHIUM_CHECK") && *getenv("SMOOTHIUM_CHECK") == '1';
     server->screen_sharing = options->screen_sharing;
     snprintf(server->instance, sizeof server->instance, "%lx-%x", (long)time(NULL),
              (unsigned)(now_nanoseconds() ^ getpid()) & 0xffffff);
@@ -464,7 +464,7 @@ static bool server_start(struct server *server, const struct options *options) {
     }
     server->wlr_renderer = wlr_renderer_autocreate(server->backend);
     if (!server->wlr_renderer || !wlr_renderer_is_gles2(server->wlr_renderer)) {
-        wlr_log(WLR_ERROR, "proscenium needs the GLES2 renderer (WLR_RENDERER=gles2)");
+        wlr_log(WLR_ERROR, "smoothium needs the GLES2 renderer (WLR_RENDERER=gles2)");
         return false;
     }
     wlr_renderer_init_wl_display(server->wlr_renderer, server->wl_display);
@@ -522,7 +522,7 @@ static bool server_start(struct server *server, const struct options *options) {
     outputs_init(server);
     input_init(server);
     /* A headless session takes input from any client. A real seat's comes from its devices,
-     * and from proscenium-drive alone, which plays a computer-use agent's input. */
+     * and from smoothium-drive alone, which plays a computer-use agent's input. */
     input_enable_virtual_devices(server, !options->headless);
     clipboard_init(server);
 
@@ -548,7 +548,7 @@ static bool server_start(struct server *server, const struct options *options) {
             wlr_log(WLR_ERROR, "set XDG_RUNTIME_DIR or pass --socket");
             return false;
         }
-        if (asprintf(&path, "%s/proscenium-%d.sock", runtime, getpid()) < 0) return false;
+        if (asprintf(&path, "%s/smoothium-%d.sock", runtime, getpid()) < 0) return false;
     }
     server->link = link_create(server, path);
     free(path);
@@ -619,10 +619,10 @@ static void server_finish(struct server *server) {
 }
 
 /*
- * PROSCENIUM_TRACE_STALLS=MS, for measuring: the main loop's turns, and the render thread's
+ * SMOOTHIUM_TRACE_STALLS=MS, for measuring: the main loop's turns, and the render thread's
  * jobs, that keep their thread busy MS or longer are logged, with where the thread was every
  * 2 ms of them. A watchdog thread interrupts a busy thread to sample its stack; the samples
- * are logged as module+offset, which `addr2line -f -e build/meson/proscenium` turns into
+ * are logged as module+offset, which `addr2line -f -e build/meson/smoothium` turns into
  * functions and lines.
  */
 
@@ -702,7 +702,7 @@ static void *stall_watch(void *data) {
 }
 
 static bool stalls_start(void) {
-    const char *setting = getenv("PROSCENIUM_TRACE_STALLS");
+    const char *setting = getenv("SMOOTHIUM_TRACE_STALLS");
     if (!setting || atoi(setting) <= 0) return false;
     stalls.threshold = (int64_t)atoi(setting) * 1000000;
     struct sigaction action = {.sa_sigaction = stall_sample, .sa_flags = SA_RESTART | SA_SIGINFO};
@@ -799,7 +799,7 @@ int main(int argc, char **argv) {
         usage();
         return 1;
     }
-    wlr_log_init(getenv("PROSCENIUM_DEBUG") ? WLR_DEBUG : WLR_INFO, NULL);
+    wlr_log_init(getenv("SMOOTHIUM_DEBUG") ? WLR_DEBUG : WLR_INFO, NULL);
     /* Writes to clients and children that went away fail instead of killing the compositor. */
     signal(SIGPIPE, SIG_IGN);
     /* The loop takes these through a signalfd; threads started from here on inherit
@@ -828,11 +828,11 @@ int main(int argc, char **argv) {
         wl_event_source_timer_update(deadline, (int)(options.run_for * 1000));
     }
     /* Portals pick their backends by desktop name. */
-    setenv("XDG_CURRENT_DESKTOP", "proscenium", 1);
+    setenv("XDG_CURRENT_DESKTOP", "smoothium", 1);
     if (server.session) spawn_session_setup();
     director_loop = server.loop;
     if (options.script) spawn_director(&server, &options);
-    printf("[proscenium] WAYLAND_DISPLAY=%s PROSCENIUM_SOCKET=%s", server.socket,
+    printf("[smoothium] WAYLAND_DISPLAY=%s SMOOTHIUM_SOCKET=%s", server.socket,
            link_path(server.link));
     if (getenv("DISPLAY")) printf(" DISPLAY=%s", getenv("DISPLAY"));
     printf("\n");

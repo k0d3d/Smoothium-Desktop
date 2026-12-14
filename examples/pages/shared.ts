@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { send } from "proscenium/page";
+import { send } from "smoothium/page";
 
 /** Joins the class names that are set. */
 export function cx(...names: (string | false | null | undefined)[]): string {

@@ -29,7 +29,7 @@ export const DEFAULT_HUD_ANCHOR: HudAnchor = {
   hidden: false,
 };
 
-const REMOTE_PREFS_STORAGE_KEY = "proscenium.remote.prefs.v1";
+const REMOTE_PREFS_STORAGE_KEY = "smoothium.remote.prefs.v1";
 
 function clamp(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, v));

@@ -28,14 +28,14 @@ import { appName, appsFolder, type ChatMessage, type ChatPart, type Mode, type P
 import { makeEngine, renewSignIn, signInExpired, type Engine } from "./models.js";
 
 const home = userInfo().homedir;
-const state = join(process.env.XDG_STATE_HOME || join(home, ".local/state"), "proscenium", "assistant");
+const state = join(process.env.XDG_STATE_HOME || join(home, ".local/state"), "smoothium", "assistant");
 mkdirSync(state, { recursive: true });
 const parent = process.ppid;
 
 const ui = new UIClient({ name: "Assistant", agent: true });
 
-/** With $PROSCENIUM_ASSISTANT_LOG set, what Pi says goes to that file, a line each. */
-const logFile = process.env.PROSCENIUM_ASSISTANT_LOG;
+/** With $SMOOTHIUM_ASSISTANT_LOG set, what Pi says goes to that file, a line each. */
+const logFile = process.env.SMOOTHIUM_ASSISTANT_LOG;
 function debug(what: unknown): void {
   if (logFile) appendFileSync(logFile, `${new Date().toISOString().slice(11, 23)} ${JSON.stringify(what).slice(0, 2000)}\n`);
 }
@@ -301,7 +301,7 @@ function open(): Promise<AgentSession> {
     if (!catalog) catalog = (await ui.catalog()).prompt ?? "";
     const created = await createAgentSession({
       cwd: home, agentDir: join(state, "pi"), model: engine.model, modelRuntime: engine.runtime,
-      thinkingLevel: (process.env.PROSCENIUM_ASSISTANT_THINKING as never) || "low",
+      thinkingLevel: (process.env.SMOOTHIUM_ASSISTANT_THINKING as never) || "low",
       resourceLoader: resources(systemPrompt()),
       noTools: "builtin",
       customTools: tools(),
@@ -351,7 +351,7 @@ function resources(prompt: string): ResourceLoader {
 
 function systemPrompt(): string {
   const today = new Date().toLocaleString("en-US", { dateStyle: "full", timeStyle: "short" });
-  return `You are the assistant built into Proscenium, the person's Wayland desktop. You talk with them in a chat panel at the side of the screen, and you can make native interfaces that appear on their desktop: you are the desktop's generative UI.
+  return `You are the assistant built into Smoothium, the person's Wayland desktop. You talk with them in a chat panel at the side of the screen, and you can make native interfaces that appear on their desktop: you are the desktop's generative UI.
 
 It is ${today}. The person's home is ${home}. Their computer runs Linux.
 
@@ -371,8 +371,8 @@ INTERFACES
 APPS
 - An app is a program of its own that owns its interfaces and runs their logic: the world starts it as its own process, it keeps running when you stop or the chat is reset, it starts again after a restart, and it can do anything a Node program can (keep time, alert, save data, read files, run commands, fetch). Write one when the person asks for an app, or when an interface needs logic that setState and ui_feed can't give: a timer that alerts and survives restarts, a pomodoro with rounds, a stopwatch with laps, a tracker or journal that saves entries, a game, a watcher that notifies. For a plain card, a ui_render interface is simpler.
 - app_write saves main.ts and starts it (again, for a name used before). Its result says what it showed, what is wrong with each spec and its log: fix and write it again until it is clean. app_control starts (an app already running shows itself), stops, restarts or deletes one; app_list lists them and gives an app's main.ts path, to read before you change it. An app's interfaces are its own: you can't ui_render, ui_feed or ui_close them. Change the code.
-- main.ts runs under Node 22. Import only node: modules and "proscenium-app", the app library:
-  import { app, type View } from "proscenium-app";
+- main.ts runs under Node 22. Import only node: modules and "smoothium-app", the app library:
+  import { app, type View } from "smoothium-app";
   const ui = app();                                   // connects; it quits once it shows nothing (the person closed its last interface)
   const view = ui.open("main", { mode: "floating", title: "Timer", width: 300, spec: { root: "root", state: { left: "25:00" }, elements: { ... } } });
   view.on("start", (params, view) => { ... });       // an element's on.press: { action: "start", params: { ... } } calls it
@@ -711,7 +711,7 @@ function tools(): ToolDefinition[] {
       const dir = join(appsFolder(), name);
       const file = join(dir, "main.ts");
       const lines = params.source.split("\n").length;
-      // Writing over an app already there, or putting one of the person's over Proscenium's own of that name.
+      // Writing over an app already there, or putting one of the person's over Smoothium's own of that name.
       const replacing = existsSync(file) || (await ui.apps()).apps?.some((app) => app.name === name);
       const answer: Answer = allowAll ? "run" : await approve({
         heading: `${replacing ? "Replace" : "Run"} the ${params.title} app?`, note: params.description, code: params.source, fold: true,
@@ -742,7 +742,7 @@ function tools(): ToolDefinition[] {
       if (params.action === "start" || params.action === "restart") {
         return launched(await ui.launch(app.name, { restart: params.action === "restart" }), join(app.dir, "main.ts"));
       }
-      if (params.action === "delete" && app.builtin) return failed("That app ships with Proscenium: it can be stopped, not deleted.");
+      if (params.action === "delete" && app.builtin) return failed("That app ships with Smoothium: it can be stopped, not deleted.");
       const stopped = await ui.stopApp(app.name);
       if (!stopped.ok) return failed(`Could not stop it: ${stopped.error}`);
       if (params.action === "stop") return text("Stopped.");
@@ -757,14 +757,14 @@ function tools(): ToolDefinition[] {
   const listApps = defineTool({
     name: "app_list",
     label: "Apps",
-    description: "List the apps there are (the person's and Proscenium's), whether each runs and what it shows. With a name: that app's folder, its main.ts path (read it before changing it) and its log.",
+    description: "List the apps there are (the person's and Smoothium's), whether each runs and what it shows. With a name: that app's folder, its main.ts path (read it before changing it) and its log.",
     parameters: Type.Object({ name: Type.Optional(Type.String()) }),
     async execute(_, params) {
       const { apps = [] } = await ui.apps();
       for (const app of apps) knownApps.set(app.name, app.title);
       if (!params.name) {
         if (!apps.length) return text("No apps yet.");
-        return text(apps.map((app) => `- ${app.name}: ${app.title}${app.builtin ? " (ships with Proscenium)" : ""}, `
+        return text(apps.map((app) => `- ${app.name}: ${app.title}${app.builtin ? " (ships with Smoothium)" : ""}, `
           + `${app.running ? `running${app.interfaces.length ? `, showing ${app.interfaces.map((each) => each.title ?? each.id).join(", ")}` : " with nothing open"}` : "stopped"}`
           + `${app.description ? `. ${app.description}` : ""}`).join("\n"));
       }
@@ -772,7 +772,7 @@ function tools(): ToolDefinition[] {
       if (!app) return failed(`No app "${params.name}".`);
       const log = appLog(app.name, 2500);
       return text([
-        `${app.title} (${app.name})${app.builtin ? ", ships with Proscenium" : ""}: ${app.running ? `running, pid ${app.pid}` : app.ended ?? "stopped"}.`,
+        `${app.title} (${app.name})${app.builtin ? ", ships with Smoothium" : ""}: ${app.running ? `running, pid ${app.pid}` : app.ended ?? "stopped"}.`,
         `Folder: ${app.dir}${existsSync(join(app.dir, "main.ts")) ? ` (main.ts: ${join(app.dir, "main.ts")})` : ""}`,
         ...app.interfaces.map((each) => `Shows ${each.title ?? each.id} (${each.mode})${each.problems.length ? `: ${each.problems.join("; ")}` : ""}`),
         log ? `Log of its last run:\n${log}` : "Its log is empty.",

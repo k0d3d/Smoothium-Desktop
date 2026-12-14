@@ -7,17 +7,17 @@
 
 import { mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFile } from "node:fs";
 import { dirname, join } from "node:path";
-import { launch } from "proscenium";
+import { launch } from "smoothium";
 import aboutPath from "./about/fastfetch.jsonc?url";
 import { config } from "./config.js";
 import type { Palette } from "./themes.js";
 
 /** Where each terminal's shell notes its tty, by its process id. */
 const runtime = process.env.XDG_RUNTIME_DIR ?? "/tmp";
-const ttys = join(runtime, "proscenium-omarchy-ttys");
+const ttys = join(runtime, "smoothium-omarchy-ttys");
 
 /** Where the current theme's name is noted, for the About screen to print. */
-const themeNote = join(runtime, "proscenium-omarchy-theme");
+const themeNote = join(runtime, "smoothium-omarchy-theme");
 
 /** Commands the shell adds to its terminals: `fastfetch` as Omarchy's About screen. */
 const commands = join(dirname(aboutPath), "bin");

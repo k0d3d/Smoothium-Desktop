@@ -3,7 +3,7 @@
  * the rain, the music's hills, the date's wave and the record's grooves.
  */
 
-import { filterShader, paintShader } from "proscenium";
+import { filterShader, paintShader } from "smoothium";
 
 /**
  * A drop of rain, as the original's stars shader draws each of its 80: a thin

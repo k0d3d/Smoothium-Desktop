@@ -13,7 +13,7 @@ import {
   type StagePointerEvent,
   type StageResizeEvent,
   type Transition,
-} from "proscenium";
+} from "smoothium";
 import {
   bounds,
   coast,

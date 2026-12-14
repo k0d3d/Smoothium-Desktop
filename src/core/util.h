@@ -33,15 +33,15 @@ static inline int64_t now_nanoseconds(void) {
     return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
 }
 
-/* PROSCENIUM_TRACE_ANIM=1, for measuring: logs when input, commits and frames happen, and
+/* SMOOTHIUM_TRACE_ANIM=1, for measuring: logs when input, commits and frames happen, and
  * what each frame samples of the tweens it shows. */
 static inline bool trace_motion(void) {
     static int on = -1;
-    if (on < 0) on = getenv("PROSCENIUM_TRACE_ANIM") && *getenv("PROSCENIUM_TRACE_ANIM") == '1';
+    if (on < 0) on = getenv("SMOOTHIUM_TRACE_ANIM") && *getenv("SMOOTHIUM_TRACE_ANIM") == '1';
     return on;
 }
 
-/* PROSCENIUM_TRACE_STALLS=MS, for measuring: a thread marks its spells of work, and those of
+/* SMOOTHIUM_TRACE_STALLS=MS, for measuring: a thread marks its spells of work, and those of
  * MS or longer are logged with stack samples taken through them (main.c). */
 enum stall_thread_kind { STALL_MAIN, STALL_RENDER, STALL_THREADS };
 void stall_begin(enum stall_thread_kind kind);

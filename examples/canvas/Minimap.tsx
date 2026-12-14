@@ -9,7 +9,7 @@ import {
   type OutputInfo,
   type Rectangle,
   type StagePointerEvent,
-} from "proscenium";
+} from "smoothium";
 import { union } from "../lib/geometry.js";
 import { colors, motion } from "../lib/theme.js";
 

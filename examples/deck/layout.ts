@@ -14,7 +14,7 @@ import {
   type Rectangle,
   type Transform,
   type WindowInfo,
-} from "proscenium";
+} from "smoothium";
 
 export interface Size {
   width: number;

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { focus, Window, type Rectangle, type StageDragEvent } from "proscenium";
+import { focus, Window, type Rectangle, type StageDragEvent } from "smoothium";
 import { TilingWindow, windowMotion } from "../components/TilingWindow.js";
 import type { HyprAction, HyprState } from "../hypr/state.js";
 import { placeWindows, workspaceWindows } from "../hypr/tiling.js";

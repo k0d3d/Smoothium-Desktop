@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import { moveCamera, useWindows, type OutputInfo, type Rectangle } from "proscenium";
+import { moveCamera, useWindows, type OutputInfo, type Rectangle } from "smoothium";
 import { body, bounds, offset, reach, resolveBodies } from "./magnetism.js";
 import { closure, frontOf, pile, pileAt, spread, toFront } from "./stacks.js";
 import { tidy as tidyLayout } from "./tidy.js";

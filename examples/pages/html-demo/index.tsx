@@ -1,5 +1,5 @@
 // The web side of examples/html.tsx: the same component, under React DOM.
-import { webBaseCss } from "proscenium/page";
+import { webBaseCss } from "smoothium/page";
 import Demo from "../../html/Demo.js";
 
 export default function Page() {

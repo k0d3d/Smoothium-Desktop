@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Box, PointerBinding, Rect, Screen, Shortcut, spring, Text, type StagePointerEvent } from "proscenium";
+import { Box, PointerBinding, Rect, Screen, Shortcut, spring, Text, type StagePointerEvent } from "smoothium";
 import { bestFit, find, targetBox, walk, type Node, type Rect as Area, type Split, type Target } from "./model.js";
 import { useTrellis } from "./TrellisProvider.js";
 

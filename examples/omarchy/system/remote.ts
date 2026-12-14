@@ -7,14 +7,14 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
-import type { RemoteIdentity } from "proscenium";
+import type { RemoteIdentity } from "smoothium";
 import icon192 from "../assets/remote-icon-192.png?url";
 import icon512 from "../assets/remote-icon-512.png?url";
 
 /**
  * What the remote view calls itself in a browser's tab and as an installed app:
  * Omarchy Remote, under the mark as scripts/fetch-omarchy draws it, or under
- * Proscenium's icon without the assets.
+ * Smoothium's icon without the assets.
  */
 export const remoteIdentity: RemoteIdentity = {
   name: "Omarchy Remote",
@@ -82,5 +82,5 @@ export function remoteAccess(): RemoteAccess | null {
     addresses.push({ url: `https://${host.includes(":") ? `[${host}]` : host}:${port}/`, via: "Network" });
   }
   if (everywhere || loopback) addresses.push({ url: `http://localhost:${port}/`, via: "This machine" });
-  return { port, addresses, token: Boolean(value("--remote-token") ?? process.env.PROSCENIUM_REMOTE_TOKEN) };
+  return { port, addresses, token: Boolean(value("--remote-token") ?? process.env.SMOOTHIUM_REMOTE_TOKEN) };
 }

@@ -4,7 +4,7 @@
  */
 
 import { useMemo, useRef } from "react";
-import { instant, paintShader, Rect, Screen, tween } from "proscenium";
+import { instant, paintShader, Rect, Screen, tween } from "smoothium";
 import { useCapture } from "./Capture.js";
 import { nightTint, useSession } from "./session.js";
 import { useLook } from "./style.js";

@@ -10,7 +10,7 @@
  * TUI and the web apps where Omarchy's launchers are.
  */
 
-import { launch, Shortcut } from "proscenium";
+import { launch, Shortcut } from "smoothium";
 import { useMeta, type MetaContextValue } from "../meta/MetaProvider.js";
 import { hasCommand, run } from "./launcher/omarchy.js";
 import { onPath } from "./launcher/actions.js";

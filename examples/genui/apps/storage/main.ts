@@ -3,13 +3,13 @@
 // pressing a folder measures inside it, and folders measured once come back at
 // once.
 //
-//     proscenium-ui start storage
+//     smoothium-ui start storage
 
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { lstatSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname } from "node:path";
-import { app } from "proscenium-app";
+import { app } from "smoothium-app";
 
 const ui = app({ name: "storage", title: "Storage" });
 const home = homedir();

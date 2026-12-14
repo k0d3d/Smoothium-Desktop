@@ -18,19 +18,19 @@
       "../sdk/node_modules/@types"
     ],
     "paths": {
-      "proscenium": [
+      "smoothium": [
         "../sdk/src/index.ts"
       ],
-      "proscenium/ui": [
+      "smoothium/ui": [
         "../sdk/src/ui/index.ts"
       ],
-      "proscenium/genui": [
+      "smoothium/genui": [
         "../sdk/src/genui/index.ts"
       ],
-      "proscenium/page": [
+      "smoothium/page": [
         "../sdk/src/page.ts"
       ],
-      "proscenium-app": [
+      "smoothium-app": [
         "./genui/app.ts"
       ],
       "react-dom/client": [

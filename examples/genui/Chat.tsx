@@ -6,10 +6,10 @@
 // it runs, to stop it or start it again.
 
 import { memo, useContext, useEffect, useRef, useState } from "react";
-import { Box, Rect, Text, translate, usePersistentState, type AnimatedValues, type Transition } from "proscenium";
-import { MarkdownView } from "proscenium/genui";
+import { Box, Rect, Text, translate, usePersistentState, type AnimatedValues, type Transition } from "smoothium";
+import { MarkdownView } from "smoothium/genui";
 import { Icon, IconButton, Label, makeStyles, Pressable, ScrollView, StyleSheet, Surface, TextField,
-  type ScrollViewHandle } from "proscenium/ui";
+  type ScrollViewHandle } from "smoothium/ui";
 import alertIcon from "./icons/alert.svg";
 import appIcon from "./icons/app.svg";
 import checkIcon from "./icons/check.svg";

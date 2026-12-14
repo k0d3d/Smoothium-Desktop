@@ -6,7 +6,7 @@ import {
   PointerBinding,
   Shortcut,
   WheelBinding,
-} from "proscenium";
+} from "smoothium";
 import { terminal } from "../lib/settings.js";
 import { useCube } from "./CubeProvider.js";
 import { faces } from "./state.js";

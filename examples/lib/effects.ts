@@ -4,7 +4,7 @@
  * Positions are in local pixels, colors premultiplied.
  */
 
-import { effectShader, paintShader, tween } from "proscenium";
+import { effectShader, paintShader, tween } from "smoothium";
 
 /**
  * Value noise in 0..1, smooth at the scale of one unit. The hash is arithmetic

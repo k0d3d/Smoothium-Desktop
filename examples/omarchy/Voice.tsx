@@ -23,8 +23,8 @@ import {
   Web,
   type StageKeyEvent,
   type StagePointerEvent,
-} from "proscenium";
-import { Pressable } from "proscenium/ui";
+} from "smoothium";
+import { Pressable } from "smoothium/ui";
 import { useMeta } from "../meta/MetaProvider.js";
 import { useCanvas } from "./Canvas.js";
 import { useWorkspaces } from "./Desk.js";
@@ -124,7 +124,7 @@ function readClipboardText(): Promise<string> {
   });
 }
 
-/** Keeps Proscenium/Omarchy live control context synchronized without blocking render. */
+/** Keeps Smoothium/Omarchy live control context synchronized without blocking render. */
 function VoiceDeskSync() {
   const session = useSession();
   const outputs = useOutputs();
@@ -344,7 +344,7 @@ function ApiKeyCard({
             Gemini Voice
           </Label>
           <Label role="caption" tone="dim" maxLines={2}>
-            Paste GEMINI_API_KEY (~/.config/proscenium/gemini-key)
+            Paste GEMINI_API_KEY (~/.config/smoothium/gemini-key)
           </Label>
         </Box>
       </Box>

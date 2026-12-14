@@ -1,7 +1,7 @@
 {
-  "name": "proscenium",
+  "name": "smoothium",
   "version": "0.1.0",
-  "description": "React renderer and runtime directing the Proscenium compositor",
+  "description": "React renderer and runtime directing the Smoothium compositor",
   "private": true,
   "type": "module",
   "exports": {
@@ -31,7 +31,7 @@
     }
   },
   "bin": {
-    "proscenium": "./bin/proscenium.mjs"
+    "smoothium": "./bin/smoothium.mjs"
   },
   "engines": {
     "node": ">=22"

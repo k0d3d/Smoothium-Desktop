@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import {
   Group, Image, Rect, Screen, Shortcut, Text, useClipboard, useKeyboardGrab, usePersistentState,
   type OutputInfo, type StagePointerEvent,
-} from "proscenium";
-import { Icon } from "proscenium/ui";
+} from "smoothium";
+import { Icon } from "smoothium/ui";
 import { iconFile } from "../system/applications.js";
 import {
   absorb, clearHistory, dismiss, dismissAll, forget, invoke, setFullscreen,

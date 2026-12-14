@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type SetStateAction } from "react";
-import { useInput, useKeyboardGrab, useModifiers, type Modifier, type Rectangle, type StagePointerEvent } from "proscenium";
+import { useInput, useKeyboardGrab, useModifiers, type Modifier, type Rectangle, type StagePointerEvent } from "smoothium";
 import { fanAt, fanLayers } from "./stacks.js";
 
 /** How long Alt+Tab is held before the fan opens: a quick tap just shuffles. */

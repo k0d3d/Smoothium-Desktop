@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { close, launch, Shortcut, useKeyboardGrab, warpPointer, type StageKeyEvent } from "proscenium";
+import { close, launch, Shortcut, useKeyboardGrab, warpPointer, type StageKeyEvent } from "smoothium";
 import { terminal as fallbackTerminal } from "../lib/settings.js";
 import { changeBrightness } from "../lib/system/brightness.js";
 import { mediaCommand } from "../lib/system/media.js";

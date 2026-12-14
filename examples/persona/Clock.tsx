@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { Group, Image, Rect, Text, type Color } from "proscenium";
+import { Group, Image, Rect, Text, type Color } from "smoothium";
 import wave1 from "./assets/clock/wave1.png?url";
 import wave2 from "./assets/clock/wave2.png?url";
 import wave3 from "./assets/clock/wave3.png?url";

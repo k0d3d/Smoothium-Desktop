@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Group, Image, launch, Mirror, Rect, scale, Text, tween, usePersistentState, type WindowInfo,
-} from "proscenium";
-import { Icon } from "proscenium/ui";
+} from "smoothium";
+import { Icon } from "smoothium/ui";
 import { iconFile, launchApplication, useApplications } from "../system/applications.js";
 import { run } from "../system/source.js";
 import { settingsCommand } from "../policy/activities.js";

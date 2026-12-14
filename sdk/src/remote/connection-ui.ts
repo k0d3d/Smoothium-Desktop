@@ -1,4 +1,4 @@
-// Pure connection status presentation model for <proscenium-remote>.
+// Pure connection status presentation model for <smoothium-remote>.
 
 import type { ConnectionState } from "./client.js";
 

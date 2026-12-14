@@ -11,7 +11,7 @@
  */
 
 import { useSyncExternalStore } from "react";
-import type { LayoutBox } from "proscenium";
+import type { LayoutBox } from "smoothium";
 
 const laid = new Map<string, LayoutBox>();
 const up = new Set<string>();

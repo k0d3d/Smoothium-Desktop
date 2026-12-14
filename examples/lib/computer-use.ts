@@ -2,7 +2,7 @@
  * Computer use: agents working a world the way a person does, from
  * screenshots, a pointer and the keyboard, on a surface the world lays out
  * (`AgentSurface`), wherever the view looks. The world listens on
- * $XDG_RUNTIME_DIR/proscenium-computer-use.sock, a connection an agent, for
+ * $XDG_RUNTIME_DIR/smoothium-computer-use.sock, a connection an agent, for
  * newline-delimited JSON requests, each answered by a line with its `id`:
  *
  *   {"id":1,"op":"hello","name":"Claude"}             -> {"width","height","name"}
@@ -19,7 +19,7 @@
  * and neither the person's pointer nor the view moves; a screenshot shows any
  * part of the surface, from the windows' own pixels. Keys go to the window the
  * agent last clicked, given the keyboard quietly for them, through
- * proscenium-drive, the virtual keyboard beside the compositor's binary. A
+ * smoothium-drive, the virtual keyboard beside the compositor's binary. A
  * stroke goes on the world's paper directly. scripts/computer-use-mcp.mjs
  * carries an MCP client's tool calls here.
  *
@@ -37,7 +37,7 @@ import { createServer, type Server, type Socket } from "node:net";
 import { dirname, join } from "node:path";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { encodePng, focus, injectPointer, useFocusedWindow, useWindows, type InjectedPointer,
-  type WindowInfo } from "proscenium";
+  type WindowInfo } from "smoothium";
 
 export interface Point {
   x: number;
@@ -215,11 +215,11 @@ const penSpeed = 1500;
 const penLongest = 1.5;
 
 /** The drive tool beside the running compositor's binary: on a real seat the only client
- * the compositor offers virtual input, so PROSCENIUM_DRIVE serves headless sessions alone. */
+ * the compositor offers virtual input, so SMOOTHIUM_DRIVE serves headless sessions alone. */
 function driveBinary(): string {
-  if (process.env.PROSCENIUM_DRIVE) return process.env.PROSCENIUM_DRIVE;
-  const parent = process.env.PROSCENIUM_PARENT;
-  return join(dirname(readlinkSync(`/proc/${parent}/exe`)), "proscenium-drive");
+  if (process.env.SMOOTHIUM_DRIVE) return process.env.SMOOTHIUM_DRIVE;
+  const parent = process.env.SMOOTHIUM_PARENT;
+  return join(dirname(readlinkSync(`/proc/${parent}/exe`)), "smoothium-drive");
 }
 
 /** Play drive commands LINES, done once the drive is. */
@@ -287,7 +287,7 @@ export function ComputerUseService({ surface, most = 4 }: { surface: AgentSurfac
   }).current;
   desk.most = most;
   useEffect(() => {
-    const path = join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "proscenium-computer-use.sock");
+    const path = join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "smoothium-computer-use.sock");
     rmSync(path, { force: true });
     const server: Server = createServer((socket) => serve(socket, desk));
     server.listen(path);

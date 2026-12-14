@@ -34,7 +34,7 @@ assert.equal(moved.owner[moved.stack.at(-1)], moved.active);
 const back = state("back.json");
 assert.equal(back.active, moved.order[0]);
 assert.equal(back.owner[back.stack.at(-1)], back.active);
-const final = state("state/proscenium/desktop.json");
+const final = state("state/smoothium/desktop.json");
 assert.deepEqual(final.stack, []);
 assert.equal(final.order.length, 1);
 const log = read("log");

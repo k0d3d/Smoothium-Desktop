@@ -25,16 +25,16 @@ check() {
 }
 
 check 2
-check 2 proscenium-no-such-service proscenium-test-nonexistent
+check 2 smoothium-no-such-service smoothium-test-nonexistent
 service=
-for name in proscenium-lock common-auth system-auth; do
+for name in smoothium-lock common-auth system-auth; do
     for directory in /etc/pam.d /usr/lib/pam.d; do
         if [ -f "$directory/$name" ]; then service=$name; break 2; fi
     done
 done
 [ -n "$service" ] || { echo "No PAM auth service found" >&2; exit 1; }
 status=0
-printf 'not-the-password\0' | "$python" -I "$helper" "$service" proscenium-test-nonexistent \
+printf 'not-the-password\0' | "$python" -I "$helper" "$service" smoothium-test-nonexistent \
     >"$scratch/out" 2>"$scratch/err" || status=$?
 [ "$status" -eq 1 ] || { echo "wrong password exited $status, expected 1" >&2; exit 1; }
 if [ -s "$scratch/out" ] || [ -s "$scratch/err" ]; then
@@ -47,7 +47,7 @@ fi
 for directory in /etc/pam.d /usr/lib/pam.d; do
     if [ -f "$directory/gdm-autologin" ]; then
         status=0
-        printf 'anything\0' | "$python" -I "$helper" gdm-autologin proscenium-test-nonexistent \
+        printf 'anything\0' | "$python" -I "$helper" gdm-autologin smoothium-test-nonexistent \
             >"$scratch/out" 2>"$scratch/err" || status=$?
         [ "$status" -eq 0 ] || { echo "permitting stack exited $status, expected 0" >&2; exit 1; }
         if [ -s "$scratch/out" ] || [ -s "$scratch/err" ]; then

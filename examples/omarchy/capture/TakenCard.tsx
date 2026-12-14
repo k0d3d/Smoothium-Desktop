@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Box, Image, Rect, instant, launch, scale, translate, tween, type Rectangle } from "proscenium";
-import { Pressable } from "proscenium/ui";
+import { Box, Image, Rect, instant, launch, scale, translate, tween, type Rectangle } from "smoothium";
+import { Pressable } from "smoothium/ui";
 import { useSession } from "../session.js";
 import { after, alpha, iconSize, measureMonospace, useLook } from "../style.js";
 import { clearTaken, openTaken, secondAction, type Taken } from "../system/capture.js";

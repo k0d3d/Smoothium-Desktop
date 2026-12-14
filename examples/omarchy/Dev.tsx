@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, readdirSync, unlinkSync, watch } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { useEffect } from "react";
-import { encodePng, screenshot, useOutputs } from "proscenium";
+import { encodePng, screenshot, useOutputs } from "smoothium";
 
 const directory = process.env.OMARCHY_SHOTS;
 

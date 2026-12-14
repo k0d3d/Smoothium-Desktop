@@ -16,7 +16,7 @@
  * means the same in any gaps.
  */
 
-import type { Rectangle } from "proscenium";
+import type { Rectangle } from "smoothium";
 
 export type DwindleNode =
   | { kind: "leaf"; window: number }

@@ -16,7 +16,7 @@ import {
   useWindows,
   type OutputInfo,
   type WindowInfo,
-} from "proscenium";
+} from "smoothium";
 import { useApplications } from "../lib/system/applications.js";
 import { appLook, type AppLook } from "./apps.js";
 import { contains, type Drop } from "./model.js";

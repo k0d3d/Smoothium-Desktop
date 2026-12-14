@@ -23,7 +23,7 @@ frame_delimiter = 10
 
 /** Bar heights in 0..1, or null without cava. */
 const spectrum = new Source<number[] | null>(null, (source) => {
-  const path = join(tmpdir(), `proscenium-cava-${process.pid}.conf`);
+  const path = join(tmpdir(), `smoothium-cava-${process.pid}.conf`);
   writeFileSync(path, config);
   const stop = follow("cava", ["-p", path], (line) => {
     const bars = line.split(";").filter(Boolean).map((value) => Number(value) / 1000);

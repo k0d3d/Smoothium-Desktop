@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Rect, scale, Screen, Shortcut, spring, Web, type OutputInfo } from "proscenium";
+import { Rect, scale, Screen, Shortcut, spring, Web, type OutputInfo } from "smoothium";
 import { launchApplication, useApplications } from "../lib/system/applications.js";
 import launcherPage from "../pages/launcher/index.tsx?url";
 import type {

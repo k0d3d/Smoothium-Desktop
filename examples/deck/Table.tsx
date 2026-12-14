@@ -1,4 +1,4 @@
-import { Group, Screen, useOutputs } from "proscenium";
+import { Group, Screen, useOutputs } from "smoothium";
 import { useDeck } from "./DeckProvider.js";
 import { paintSwirl } from "./shaders.js";
 

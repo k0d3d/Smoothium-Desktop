@@ -9,8 +9,8 @@
  */
 
 import { useState } from "react";
-import { Box, Rect, scale, Text, type StageKeyEvent } from "proscenium";
-import { Pressable } from "proscenium/ui";
+import { Box, Rect, scale, Text, type StageKeyEvent } from "smoothium";
+import { Pressable } from "smoothium/ui";
 import { useEscape, useLeaving, type OverlayFrame } from "./launcher/Overlay.js";
 import { alpha, useLook } from "./style.js";
 import { Card, cardBorderWidth, cardInnerSize, controlPaint, innerRadius, rowInk } from "./ui.js";

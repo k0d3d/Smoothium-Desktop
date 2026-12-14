@@ -1,5 +1,5 @@
 import { memo, useEffect, useState, useSyncExternalStore } from "react";
-import { Group, Image, Rect, Text } from "proscenium";
+import { Group, Image, Rect, Text } from "smoothium";
 import {
   backgroundAfter,
   backgroundFailed,

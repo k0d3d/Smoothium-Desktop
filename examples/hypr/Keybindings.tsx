@@ -1,4 +1,4 @@
-import { close, focus, launch, PointerBinding, Shortcut, WheelBinding } from "proscenium";
+import { close, focus, launch, PointerBinding, Shortcut, WheelBinding } from "smoothium";
 import { directions, neighbour, type Direction } from "../lib/geometry.js";
 import { terminal } from "../lib/settings.js";
 import { useHypr } from "./HyprProvider.js";

@@ -1,5 +1,5 @@
 /**
- * Proscenium Studio — Flagship GPU UI Framework + Native Wayland Compositor Showcase
+ * Smoothium Studio — Flagship GPU UI Framework + Native Wayland Compositor Showcase
  *
  * Full-bleed desktop shell (floating top navigation bar, slide-in optical inspector,
  * live multiplayer cursors/presence via `usePeers()`, and 4 themes: Paper / Obsidian / Amber / Brutalist)
@@ -45,8 +45,8 @@ import {
   type StagePointerEvent,
   type StageWheelEvent,
   type WindowInfo,
-} from "proscenium";
-import { Column, Icon, Pressable, Row, ThemeProvider, createTheme, darkTheme } from "proscenium/ui";
+} from "smoothium";
+import { Column, Icon, Pressable, Row, ThemeProvider, createTheme, darkTheme } from "smoothium/ui";
 import { SPAWN_EFFECTS, buildSpawnEffectUse, getSpawnEffect, type SpawnEffectId } from "./spawn_effects.js";
 import { liquidGlassSurfaceShader } from "./liquid_glass.js";
 import splitIcon from "./agents/icons/split.svg";
@@ -1508,10 +1508,10 @@ const MultiplayerCursorsOverlay = memo(function MultiplayerCursorsOverlay({
 });
 
 // ---------------------------------------------------------------------------
-// 6. Main Application — Proscenium Studio
+// 6. Main Application — Smoothium Studio
 // ---------------------------------------------------------------------------
 
-export default function ProsceniumStudio() {
+export default function SmoothiumStudio() {
   const outputs = useOutputs();
   const output = outputs[0];
   const allWindows = useWindows();
@@ -1592,7 +1592,7 @@ export default function ProsceniumStudio() {
 
   // Sonner Stacked Spring Toasts
   const [toasts, setToasts] = useState<ToastCard[]>([
-    { id: 1, title: "Proscenium Studio", sub: "C + GLES3 · 144-Node Springs · Native Wayland", dot: "#ff4f00" },
+    { id: 1, title: "Smoothium Studio", sub: "C + GLES3 · 144-Node Springs · Native Wayland", dot: "#ff4f00" },
   ]);
   const [toastsHovered, setToastsHovered] = useState(false);
   const toastSeqRef = useRef(2);
@@ -1808,7 +1808,7 @@ export default function ProsceniumStudio() {
                 </Text>
               </Box>
               <Text size={14} weight="bold" color={pal.text}>
-                Proscenium
+                Smoothium
               </Text>
               <MultiplayerHeaderPill pal={pal} uiRadius={uiRadius} onPeerEvent={pushToast} />
             </Row>

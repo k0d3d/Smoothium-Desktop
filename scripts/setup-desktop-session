@@ -1,31 +1,31 @@
 #!/bin/sh
-# Point the desktop's activated services at a proscenium session that owns a seat:
+# Point the desktop's activated services at a smoothium session that owns a seat:
 # the portals route ScreenCast to the compositor and everything else to GTK.
 # The compositor runs this once it listens; nested and headless runs skip it.
 set -eu
 : "${XDG_RUNTIME_DIR:?}" "${WAYLAND_DISPLAY:?}"
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
-export XDG_CURRENT_DESKTOP=proscenium XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=smoothium XDG_SESSION_TYPE=wayland
 # Default cursor size and compose file for activated session clients; the compositor's
 # own children inherit them from its environment.
 export XCURSOR_SIZE="${XCURSOR_SIZE:-24}" XCOMPOSEFILE="${XCOMPOSEFILE:-$HOME/.XCompose}"
 data=$(cd "$(dirname "$0")/../data" && pwd)
 config="${XDG_CONFIG_HOME:-$HOME/.config}/xdg-desktop-portal"
 mkdir -p "$config"
-[ -e "$config/proscenium-portals.conf" ] || cp "$data/proscenium-portals.conf" "$config/"
+[ -e "$config/smoothium-portals.conf" ] || cp "$data/smoothium-portals.conf" "$config/"
 # Earlier installs route only ScreenCast; add the shortcut backend to their copy.
 if ! grep -q '^org\.freedesktop\.impl\.portal\.GlobalShortcuts=' \
-    "$config/proscenium-portals.conf"; then
-    sed -i '/^\[preferred\]/a org.freedesktop.impl.portal.GlobalShortcuts=proscenium' \
-        "$config/proscenium-portals.conf"
+    "$config/smoothium-portals.conf"; then
+    sed -i '/^\[preferred\]/a org.freedesktop.impl.portal.GlobalShortcuts=smoothium' \
+        "$config/smoothium-portals.conf"
 fi
 # The frontend reads backends from one directory: the system's plus ours.
-portals="${XDG_DATA_HOME:-$HOME/.local/share}/proscenium/portals"
+portals="${XDG_DATA_HOME:-$HOME/.local/share}/smoothium/portals"
 mkdir -p "$portals"
 for descriptor in /usr/share/xdg-desktop-portal/portals/*.portal; do
     [ ! -f "$descriptor" ] || ln -sf "$descriptor" "$portals/"
 done
-cp "$data/proscenium.portal" "$portals/"
+cp "$data/smoothium.portal" "$portals/"
 export XDG_DESKTOP_PORTAL_DIR="$portals"
 dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE \
     XDG_DESKTOP_PORTAL_DIR XCURSOR_SIZE XCOMPOSEFILE

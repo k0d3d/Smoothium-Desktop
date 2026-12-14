@@ -1,5 +1,5 @@
 extent 1024 768
-spawn foot sh -c 'cat > "$PROSCENIUM_TEST_SCRATCH/received"'
+spawn foot sh -c 'cat > "$SMOOTHIUM_TEST_SCRATCH/received"'
 sleep 900
 type before
 key Return
@@ -9,5 +9,5 @@ sleep 2800
 type after
 key Return
 sleep 500
-spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/recovered.json"
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/recovered.json"
 sleep 300

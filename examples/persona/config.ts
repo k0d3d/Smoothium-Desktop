@@ -1,6 +1,6 @@
 /** The theme's colors, and the springs of its native parts. */
 
-import { spring, type Motion } from "proscenium";
+import { spring, type Motion } from "smoothium";
 
 /** Its pywal16 palette. */
 export const palette = {

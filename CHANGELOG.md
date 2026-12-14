@@ -10,8 +10,8 @@
   seat's input path and emits `Activated` and `Deactivated`. Text-typing
   triggers without Ctrl, Alt or Super, Num Lock triggers, conflicting triggers
   and triggers bound while the session is locked are refused, and bindings end
-  with their session or application. `data/proscenium.portal` and
-  `proscenium-portals.conf` route the interface, and
+  with their session or application. `data/smoothium.portal` and
+  `smoothium-portals.conf` route the interface, and
   `scripts/setup-desktop-session` adds the routing to an existing config.
 
 ### Fixed
@@ -76,14 +76,14 @@ and frozen at the tested GNOME-like floating baseline.
 
 ### Baseline mode
 
-- New policy gate selected by `~/.config/proscenium/baseline` or
+- New policy gate selected by `~/.config/smoothium/baseline` or
   `DESKTOP_BASELINE=1`.
 - Baseline disables tiling, snapping, edge-hold transfer, the dock, Vitals,
   clipboard history, indicators, window buttons, custom switchboard ranking
   and Stay Awake.
 - Baseline keeps Activities, Alt+Tab/Super+Tab, search, previews, workspace
   navigation, notifications, session controls, capture and the glass theme.
-- The personal profile remains in `~/.config/proscenium/desktop.json`;
+- The personal profile remains in `~/.config/smoothium/desktop.json`;
   removing the marker restores it on the next reload.
 
 ### Layout and tooling
@@ -91,13 +91,13 @@ and frozen at the tested GNOME-like floating baseline.
 - The application moved from `examples/desktop*` to `desktop/`; the vendor
   closure for its platform modules lives in `desktop/system/`.
 - The entry keeps the basename `desktop.tsx`, so persistent state remains
-  `$XDG_STATE_HOME/proscenium/desktop.json` with no migration.
+  `$XDG_STATE_HOME/smoothium/desktop.json` with no migration.
 - `scripts/desktop-session` launches the seat, `scripts/run-nested` previews
   inside a Wayland session, `scripts/desktop-config` edits the profile, and
   the measurement scripts now resolve the repository from their own path.
 - The captured GNOME snapshot moved to
-  `$XDG_DATA_HOME/proscenium/baseline/` (default
-  `~/.local/share/proscenium/baseline/`), outside version control.
+  `$XDG_DATA_HOME/smoothium/baseline/` (default
+  `~/.local/share/smoothium/baseline/`), outside version control.
 
 ### Tests
 

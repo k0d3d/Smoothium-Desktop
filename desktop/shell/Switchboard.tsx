@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import {
   Mirror, Rect, Screen, Text, useKeyboardGrab, useModifiers, usePersistentState,
   type OutputInfo, type WindowInfo,
-} from "proscenium";
+} from "smoothium";
 import { rank, visit, type History } from "../policy/switching.js";
 import { switcher } from "../settings.js";
 

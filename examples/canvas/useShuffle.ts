@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Rectangle } from "proscenium";
+import type { Rectangle } from "smoothium";
 
 /** How long a window stays slipped out of its stack before it goes to its new end, in milliseconds. */
 const swingFor = 130;

@@ -8,7 +8,7 @@ import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { close, focus, GestureBinding, launch, PointerBinding, Shortcut, useShares, WheelBinding, type Rectangle } from "proscenium";
+import { close, focus, GestureBinding, launch, PointerBinding, Shortcut, useShares, WheelBinding, type Rectangle } from "smoothium";
 import type { HyprAction } from "../hypr/state.js";
 import { directions, neighbour, type Direction } from "../lib/geometry.js";
 import { useMeta } from "../meta/MetaProvider.js";

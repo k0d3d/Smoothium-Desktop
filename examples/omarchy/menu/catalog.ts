@@ -1,4 +1,4 @@
-import { launch } from "proscenium";
+import { launch } from "smoothium";
 import { quit } from "../../lib/system/session.js";
 import type { Backdrop } from "../Bar.js";
 import { captureQr, captureText, pickColor, recordWithAudio, stopRecording } from "../Capture.js";
@@ -137,7 +137,7 @@ const restartEntry = (id: string, label: string, icon: string): Entry => ({
   run: terminal(`omarchy-restart-${id}`, `Restart ${label}`),
 });
 
-/** Static menu tree mirroring Omarchy 4.0's menu entries applicable to Proscenium. */
+/** Static menu tree mirroring Omarchy 4.0's menu entries applicable to Smoothium. */
 export const root: Entry = {
   id: "root",
   label: "Go",

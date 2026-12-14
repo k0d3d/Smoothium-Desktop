@@ -6,7 +6,7 @@
 
 import { accessSync, constants } from "node:fs";
 import { delimiter, join } from "node:path";
-import { launch } from "proscenium";
+import { launch } from "smoothium";
 import { launchApplication } from "../../lib/system/applications.js";
 import { config } from "../config.js";
 import type { SessionValue } from "../session.js";

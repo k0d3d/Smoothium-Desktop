@@ -1,7 +1,7 @@
 // <Web>: a page rendered by Chromium inside the scene.
 //
 // A React module source is bundled for the browser with this package's React
-// DOM and mounted by the page runtime (proscenium/page), which hands it the
+// DOM and mounted by the page runtime (smoothium/page), which hands it the
 // `props` given here and carries its send() calls back to `onMessage`. Saving
 // the module rebuilds it and reloads only that page. URLs, HTML files and
 // built app directories are shown as they are.
@@ -37,7 +37,7 @@ export interface WebProps extends ShapeProps, MotionProps, CursorProps, ShaderPr
   /**
    * For a page whose drawing depends on where its node is, such as one drawing
    * the canvas it lies on: each frame the page marks with a number (tagFrames
-   * from proscenium/page, 1 to 4095) shows where the node was while this was
+   * from smoothium/page, 1 to 4095) shows where the node was while this was
    * that number, for its last few. A move and the page's redraw for it then
    * show up together, in one frame.
    */
@@ -136,7 +136,7 @@ class Bundle {
     await writeFile(join(this.directory, "app.css"), "");
     this.options = {
       stdin: {
-        contents: `import { mount } from "proscenium/page";\n`
+        contents: `import { mount } from "smoothium/page";\n`
           + `import Page from ${JSON.stringify(this.module)};\nmount(Page);\n`,
         resolveDir: dirname(this.module),
         loader: "js",
@@ -153,7 +153,7 @@ class Bundle {
       logLevel: "silent",
       // The page's React and the page runtime come from this package.
       nodePaths: [join(packageRoot, "node_modules")],
-      alias: { "proscenium/page": join(packageRoot, "dist", "page.js") },
+      alias: { "smoothium/page": join(packageRoot, "dist", "page.js") },
       define: { "process.env.NODE_ENV": JSON.stringify(this.config.development ? "development" : "production") },
       // Images, fonts, video and audio are copied next to the page, which loads them by URL.
       loader: Object.fromEntries(pageAssets.map((extension) => [extension, "file"])),

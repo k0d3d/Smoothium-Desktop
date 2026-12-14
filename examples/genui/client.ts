@@ -12,7 +12,7 @@
 import { EventEmitter } from "node:events";
 import { createConnection, type Socket } from "node:net";
 import { socketPath, type AppInfo, type ClientMessage, type HostMessage, type Mode, type Place } from "./protocol.js";
-import type { JsonPatch, Spec } from "proscenium/genui";
+import type { JsonPatch, Spec } from "smoothium/genui";
 
 export type { AppInfo, JsonPatch, Mode, Place, Spec };
 
@@ -97,7 +97,7 @@ export interface ClientOptions {
   name: string;
   /** This program is the assistant, which keeps the chat. */
   agent?: boolean;
-  /** The app this program is; $PROSCENIUM_APP, which the world sets when it starts one, by default. */
+  /** The app this program is; $SMOOTHIUM_APP, which the world sets when it starts one, by default. */
   app?: string;
   socket?: string;
   /** Keep trying to connect when there is no world yet or it goes away (default true). */
@@ -254,7 +254,7 @@ export class UIClient extends EventEmitter<Events> {
     return this.request({ op: "catalog", request: 0 });
   }
 
-  /** The apps there are, the person's and Proscenium's, and which run. */
+  /** The apps there are, the person's and Smoothium's, and which run. */
   apps(): Promise<Result> {
     return this.request({ op: "apps", request: 0 });
   }
@@ -322,7 +322,7 @@ export class UIClient extends EventEmitter<Events> {
       this.sent = 0;
       this.inflight = [];
       this.send({ op: "hello", name: this.name, agent: this.options.agent,
-                  app: this.options.app ?? (process.env.PROSCENIUM_APP || undefined), pid: process.pid });
+                  app: this.options.app ?? (process.env.SMOOTHIUM_APP || undefined), pid: process.pid });
       // A new world knows none of this program's interfaces: open them again.
       for (const [id, kept] of this.kept) this.reopen(id, kept);
       this.emit("connect");

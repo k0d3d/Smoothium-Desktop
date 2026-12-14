@@ -1,4 +1,4 @@
-import type { StageKeyEvent } from "proscenium";
+import type { StageKeyEvent } from "smoothium";
 
 export function idleSeconds(override: string | undefined, idle: number, delay: number, enabled: boolean) {
   if (override && /^\d+$/.test(override) && Number(override) <= 86400) return Number(override);

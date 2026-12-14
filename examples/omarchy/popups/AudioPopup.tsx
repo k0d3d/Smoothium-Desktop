@@ -8,7 +8,7 @@
  */
 
 import { useContext } from "react";
-import { Box } from "proscenium";
+import { Box } from "smoothium";
 import { alpha, measureMonospace, useLook } from "../style.js";
 import {
   anyAudible,

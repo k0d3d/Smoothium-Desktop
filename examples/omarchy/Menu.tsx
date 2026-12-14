@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { Box, Group, useModifiers, usePersistentState, type StageKeyEvent } from "proscenium";
+import { Box, Group, useModifiers, usePersistentState, type StageKeyEvent } from "smoothium";
 import { launchApplication } from "../lib/system/applications.js";
 import { backdropKey, type Backdrop } from "./Bar.js";
 import { useCapture } from "./Capture.js";

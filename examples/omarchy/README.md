@@ -1,6 +1,6 @@
 # Omarchy, with a canvas (`examples/omarchy.tsx`)
 
-[Omarchy](https://omarchy.org)'s desktop, written as a Proscenium world: Hyprland's
+[Omarchy](https://omarchy.org)'s desktop, written as a Smoothium world: Hyprland's
 tiling with Omarchy's gaps, borders, bar, menu, launcher, themes and keys. Beside
 its numbered workspaces there is one more that is an endless canvas.
 
@@ -19,13 +19,13 @@ its numbered workspaces there is one more that is an endless canvas.
 
 ```sh
 scripts/fetch-omarchy          # wallpapers, the Omarchy mark and JetBrainsMono Nerd Font (not kept in this repository)
-build/meson/proscenium --script examples/omarchy.tsx
+build/meson/smoothium --script examples/omarchy.tsx
 ```
 
 The compositor is built as [`docs/GUIDE.md`](../../docs/GUIDE.md#build-and-run) says;
 that runs the world nested in another session or on a tty. `scripts/run-session
 examples/omarchy.tsx` makes it the desktop on this seat, as a systemd user unit
-(it streams to browsers on port 8080 unless `PROSCENIUM_REMOTE` says otherwise).
+(it streams to browsers on port 8080 unless `SMOOTHIUM_REMOTE` says otherwise).
 `--remote PORT` streams the screen to a browser: see [A phone](#a-phone).
 
 Without the fetched assets it still runs, with the Omarchy mark as wallpaper and
@@ -69,7 +69,7 @@ Where things are found and kept:
 | `OMARCHY_SHELL` | The shell a new terminal runs; else `SHELL`, else `bash`. |
 | `OMARCHY_LOCK_PHRASE` | If set and not empty, the lock's password is this phrase and the account's is not asked. For a kiosk or a demo; see [Lock](#lock-and-idle). |
 | `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_DATA_HOME`, `XDG_DATA_DIRS`, `XDG_RUNTIME_DIR` | Read as the XDG specification says: user backgrounds and themes (`$XDG_CONFIG_HOME/omarchy`), the Stay Awake file, the idle indicators and saved window widths (`$XDG_STATE_HOME/omarchy`), desktop entries, the notification pictures. |
-| `PROSCENIUM_REMOTE_TOKEN` | Read (with `--remote-token`) only to tell the Remote panel that viewers are asked for a token. |
+| `SMOOTHIUM_REMOTE_TOKEN` | Read (with `--remote-token`) only to tell the Remote panel that viewers are asked for a token. |
 
 For development and tests, never set in real use:
 
@@ -713,7 +713,7 @@ wheel and gesture bindings) are described in [`docs/GUIDE.md`](../../docs/GUIDE.
 
 How long the world (this node process) is busy between an input and the commit
 that answers it. Measured on 2026-12-07 on a headless output at 1920×1200, 60 Hz
-(one frame is 16.7 ms), with `PROSCENIUM_TRACE_DIRECTOR`; "warm" is the median of
+(one frame is 16.7 ms), with `SMOOTHIUM_TRACE_DIRECTOR`; "warm" is the median of
 nine repeats after the first.
 
 | Interaction | First time | Warm |

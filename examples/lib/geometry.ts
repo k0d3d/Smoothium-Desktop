@@ -1,4 +1,4 @@
-import type { Rectangle } from "proscenium";
+import type { Rectangle } from "smoothium";
 
 export type Direction = readonly [dx: number, dy: number];
 

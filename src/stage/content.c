@@ -901,14 +901,14 @@ bool content_image_prepare(struct server *server, struct node *node, struct vec 
 
 /* Uploads. */
 
-/* PROSCENIUM_SLOW_SLICES=MS, for testing: each slice of a sliced upload takes MS longer where
+/* SMOOTHIUM_SLOW_SLICES=MS, for testing: each slice of a sliced upload takes MS longer where
  * it is put in place, so slices queue up there behind the main thread's decisions. */
 static int slow_slices(void) {
     static int ms = -1;
     if (ms < 0) {
-        const char *setting = getenv("PROSCENIUM_SLOW_SLICES");
+        const char *setting = getenv("SMOOTHIUM_SLOW_SLICES");
         ms = setting ? MAX(atoi(setting), 0) : 0;
-        if (ms) wlr_log(WLR_INFO, "each slice takes %d ms longer (PROSCENIUM_SLOW_SLICES)", ms);
+        if (ms) wlr_log(WLR_INFO, "each slice takes %d ms longer (SMOOTHIUM_SLOW_SLICES)", ms);
     }
     return ms;
 }
@@ -1212,7 +1212,7 @@ void content_finish(struct server *server) {
  * Client textures. wlroots puts a shared-memory buffer into a texture as its commit is
  * applied, on the main thread; for a large one that takes milliseconds, and many more
  * while the render thread draws, as the two wait on the driver for each other. So a
- * window's large buffers get textures of a renderer of proscenium's own, standing in
+ * window's large buffers get textures of a renderer of smoothium's own, standing in
  * for wlroots' as the compositor's: the commit copies the pixels (what the client
  * damaged, or all) into memory of its own on the main thread, which takes no driver
  * lock, the buffer goes back to the client as before, and a job puts them in the
@@ -1568,16 +1568,16 @@ void client_textures_finish(struct server *server) {
     wlr_renderer_destroy(&owner->base);
 }
 
-/* PROSCENIUM_CLIENT_UPLOADS=render puts large client buffers up on the render thread, in frame
+/* SMOOTHIUM_CLIENT_UPLOADS=render puts large client buffers up on the render thread, in frame
  * order. Unless it is set every client buffer goes up as wlroots puts it, on the main thread. */
 static bool uploads_where_drawn(void) {
     static int on = -1;
     if (on < 0) {
-        const char *setting = getenv("PROSCENIUM_CLIENT_UPLOADS");
+        const char *setting = getenv("SMOOTHIUM_CLIENT_UPLOADS");
         on = setting && !strcmp(setting, "render");
         if (on)
             wlr_log(WLR_INFO,
-                    "large client buffers go up on the render thread (PROSCENIUM_CLIENT_UPLOADS)");
+                    "large client buffers go up on the render thread (SMOOTHIUM_CLIENT_UPLOADS)");
     }
     return on;
 }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Group, Text, type Color } from "proscenium";
+import { Group, Text, type Color } from "smoothium";
 
 interface MarqueeProps {
   text: string;

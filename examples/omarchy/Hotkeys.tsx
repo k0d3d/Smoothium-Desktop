@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useMemo } from "react";
-import { Box, Text } from "proscenium";
+import { Box, Text } from "smoothium";
 import { useBindings, type Binding } from "./Keys.js";
 import { metrics, OverlayLayer, Presence, useInkMotion } from "./launcher/Overlay.js";
 import { Picker } from "./launcher/Picker.js";

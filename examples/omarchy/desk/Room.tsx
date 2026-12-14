@@ -16,7 +16,7 @@ import {
   type Rectangle,
   type StageDragEvent,
   type StageResizeEvent,
-} from "proscenium";
+} from "smoothium";
 import type { Edge } from "../../hypr/dwindle.js";
 import type { HyprAction, HyprState } from "../../hypr/state.js";
 import { tileWorkspace, workspaceWindows } from "../../hypr/tiling.js";

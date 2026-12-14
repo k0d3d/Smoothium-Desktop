@@ -3,7 +3,7 @@
  * screen_shader: whole-output effects, each skipped while its `amount` is 0.
  */
 
-import { effectShader } from "proscenium";
+import { effectShader } from "smoothium";
 
 /** Takes a fifth of the blue away. */
 export const bluelight = effectShader({

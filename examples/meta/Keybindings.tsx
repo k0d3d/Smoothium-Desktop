@@ -9,7 +9,7 @@ import {
   Shortcut,
   WheelBinding,
   type Rectangle,
-} from "proscenium";
+} from "smoothium";
 import { SwitcherKeys } from "../components/SwitcherKeys.js";
 import type { HyprAction, HyprState } from "../hypr/state.js";
 import { directions, neighbour, type Direction } from "../lib/geometry.js";

@@ -1,7 +1,7 @@
 // Director runtime: bundles a world module with esbuild, renders its default
 // export, and hot-reloads it whenever one of its source files changes.
 //
-// The bundle imports React and proscenium from this runtime's own copies,
+// The bundle imports React and smoothium from this runtime's own copies,
 // so every reload shares one session, one store and one React root. A reload
 // remounts the world; nodes with the same identity (windows, cameras and
 // layoutIds) animate from where they are to where the new code puts them.
@@ -24,7 +24,7 @@ import { closeWebBundles, configureWebBundles } from "./web.js";
 export interface RunOptions {
   /** World module whose default export is the root component. */
   entry: string;
-  /** Compositor socket; defaults to $PROSCENIUM_SOCKET. */
+  /** Compositor socket; defaults to $SMOOTHIUM_SOCKET. */
   socket?: string;
   /** Rebuild and reload when sources change (default true). */
   watch?: boolean;
@@ -93,23 +93,23 @@ const imageFiles = /\.(png|jpe?g|webp|gif|svg|avif|bmp|ico|tiff?)$/i;
 const shared: Record<string, string> = {
   react: import.meta.resolve("react"),
   "react/jsx-runtime": import.meta.resolve("react/jsx-runtime"),
-  "proscenium": new URL("./index.js", import.meta.url).href,
-  "proscenium/ui": new URL("./ui/index.js", import.meta.url).href,
-  "proscenium/genui": new URL("./genui/index.js", import.meta.url).href,
+  "smoothium": new URL("./index.js", import.meta.url).href,
+  "smoothium/ui": new URL("./ui/index.js", import.meta.url).href,
+  "smoothium/genui": new URL("./genui/index.js", import.meta.url).href,
 };
 
 export async function run(options: RunOptions): Promise<void> {
-  const socket = options.socket ?? process.env.PROSCENIUM_SOCKET;
-  if (!socket) throw new Error("No compositor socket: pass --socket or set PROSCENIUM_SOCKET.");
+  const socket = options.socket ?? process.env.SMOOTHIUM_SOCKET;
+  if (!socket) throw new Error("No compositor socket: pass --socket or set SMOOTHIUM_SOCKET.");
   const entry = resolve(options.entry);
   setAssetBase(dirname(entry));
-  const parent = process.env.PROSCENIUM_PARENT;
+  const parent = process.env.SMOOTHIUM_PARENT;
   const session = new Session({
     socket, parentPid: parent ? Number(parent) : undefined, onRejected: () => void shutdown(),
   });
-  const scratch = await mkdtemp(join(tmpdir(), "proscenium-"));
+  const scratch = await mkdtemp(join(tmpdir(), "smoothium-"));
   const stateHome = process.env.XDG_STATE_HOME || join(homedir(), ".local", "state");
-  session.store.persistTo(join(stateHome, "proscenium", `${basename(entry, extname(entry))}.json`));
+  session.store.persistTo(join(stateHome, "smoothium", `${basename(entry, extname(entry))}.json`));
   configureWebBundles({ scratch, watch: options.watch ?? true,
                         development: process.env.NODE_ENV === "development", log });
   let generation = 0;
@@ -161,7 +161,7 @@ export async function run(options: RunOptions): Promise<void> {
     plugins: [{
       name: "stage-runtime",
       setup(build) {
-        build.onResolve({ filter: /^(react|react\/jsx-runtime|proscenium|proscenium\/ui|proscenium\/genui)$/ },
+        build.onResolve({ filter: /^(react|react\/jsx-runtime|smoothium|smoothium\/ui|smoothium\/genui)$/ },
                         (args) => ({ path: shared[args.path]!, external: true }));
         // `import photo from "./photo.jpg"` and `import page from "./page.tsx?url"`
         // yield the file's absolute path, for <Image src> and <Web src>. Images

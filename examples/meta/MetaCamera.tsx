@@ -8,7 +8,7 @@ import {
   type CameraInfo,
   type OutputInfo,
   type StagePointerEvent,
-} from "proscenium";
+} from "smoothium";
 import { colors } from "../lib/theme.js";
 import { overviewCamera, roomCamera } from "./geometry.js";
 import { useMeta } from "./MetaProvider.js";

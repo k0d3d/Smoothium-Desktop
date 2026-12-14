@@ -1,6 +1,6 @@
 # Writing worlds
 
-Proscenium is a Wayland compositor whose scene is written in TypeScript with
+Smoothium is a Wayland compositor whose scene is written in TypeScript with
 React. A *director* process renders a world's components, such as `<Camera>`,
 `<Window>`, `<Text>` and `<Web>`; the compositor keeps the resulting scene
 graph, animates it on its own frame clock, renders it with GLES and routes
@@ -12,11 +12,11 @@ React renderer whose host elements are not DOM nodes but, here, compositor scene
 nodes. React DOM still has a place: a `<Web>` node shows a React DOM page,
 rendered by Chromium, inside the scene.
 
-Proscenium grew from the Stage World of [Ataxia](../../ataxia/docs/STAGE-WORLD.md),
+Smoothium grew from the Stage World of [Ataxia](../../ataxia/docs/STAGE-WORLD.md),
 built directly in C on wlroots 0.20.
 
 ```tsx
-import { Background, Camera, Window, scale, spring, useWindows } from "proscenium";
+import { Background, Camera, Window, scale, spring, useWindows } from "smoothium";
 
 export default function World() {
   const windows = useWindows();
@@ -42,17 +42,17 @@ export default function World() {
 meson setup build/meson               # PKG_CONFIG_PATH must find wlroots-0.20
 ninja -C build/meson
 (cd sdk && npm ci && npm run build)   # Node 22+
-build/meson/proscenium --script examples/hypr.tsx
+build/meson/smoothium --script examples/hypr.tsx
 ```
 
 The [README](../README.md#build) lists the libraries the build needs and how to
 build the Chromium helper that web nodes use. The compositor runs nested in a
 session or on a tty; `--headless --size 1280x720` runs it without a display, and
 `scripts/run-session WORLD.tsx` makes it the desktop on this seat, as a systemd
-user unit logging to `$XDG_STATE_HOME/proscenium/run.log`.
+user unit logging to `$XDG_STATE_HOME/smoothium/run.log`.
 
 The compositor starts XWayland, then the director on `--script`
-(`node sdk/bin/proscenium.mjs WORLD.tsx`). Worlds draw their own bar in TSX. Eight examples ship with it, organized as ordinary React
+(`node sdk/bin/smoothium.mjs WORLD.tsx`). Worlds draw their own bar in TSX. Eight examples ship with it, organized as ordinary React
 apps:
 
 - [`canvas.tsx`](../examples/canvas.tsx): an infinite canvas with
@@ -137,11 +137,11 @@ application launcher), [`hooks/`](../examples/hooks) and
 [`pages/`](../examples/pages) the React DOM pages they show.
 
 Without `--script` only the compositor starts, showing every window in its
-fallback layout. It prints the socket it listens on (`PROSCENIUM_SOCKET=...`)
+fallback layout. It prints the socket it listens on (`SMOOTHIUM_SOCKET=...`)
 when it starts; run a director on it yourself, e.g. under a debugger:
 
 ```sh
-node sdk/bin/proscenium.mjs --socket "$PROSCENIUM_SOCKET" my-world.tsx
+node sdk/bin/smoothium.mjs --socket "$SMOOTHIUM_SOCKET" my-world.tsx
 ```
 
 `--once` loads the world without watching it, and `--dev` selects React's
@@ -149,7 +149,7 @@ development build for detailed component errors and connects to React DevTools
 (`npx react-devtools`), which shows the world's components, props and hooks
 live; the compositor passes both on to the director it starts. `--socket PATH`,
 `--no-xwayland`, `--no-screen-sharing`, `--run-for SECONDS`, `--damage-debug`
-and `--remote [ADDRESS:]PORT` (see [Remote access](#remote-access)) also apply; `proscenium --help` lists them.
+and `--remote [ADDRESS:]PORT` (see [Remote access](#remote-access)) also apply; `smoothium --help` lists them.
 
 ## Architecture
 
@@ -232,7 +232,7 @@ Yoga, the engine of React Native and Ink), `session.ts`/`connection.ts`/`store.t
 (compositor state and durable persistence), `hooks.ts`, `components.ts`,
 `layouts.ts`, `shader.ts` (shaders and the standard ones), `animation.ts` (keyframes), `web.ts` (page bundling), `page.ts`
 (the in-page runtime) and `runtime.ts` (bundling and hot reload);
-[`bin/proscenium.mjs`](../sdk/bin/proscenium.mjs) is its command line.
+[`bin/smoothium.mjs`](../sdk/bin/smoothium.mjs) is its command line.
 
 ### Why a separate process
 
@@ -380,7 +380,7 @@ Hooks and actions:
 | `setOutputPower(output \| undefined, on, { wakeOnInput }?)` | Powers an output, or all, off or on as DPMS does, e.g. some seconds after locking: the panel goes dark and keeps its size and place, so nothing lays out anew, and draws nothing until it is on. With `wakeOnInput` (the default; it is kept for each output) the compositor powers the output on at a key press, pointer motion, click, wheel, touch or gesture, a frame later, and the input still goes where it would have ; letting go of a key does not wake them. A director that goes away leaves them to wake at any input. Clients can power outputs too, through wlr-output-power-management. Returns false where there is no `"output-power"`. |
 | `useCamera(output?)`, `getCamera(output?)`, `moveCamera(move, options?)` | Where a camera is headed, subscribed or once; move it from code. |
 | `useClipboard()`, `copyData(mime, data)` | Text copied this session, newest first (memory only), and `copy(text)`; `copyData` puts any data on the clipboard, e.g. a screenshot as `image/png`. |
-| `usePersistentState(key, initial)`, `usePersistentReducer(key, reducer, initial)` | `useState` and `useReducer` that survive hot reloads, remounts and restarts (saved as JSON in `$XDG_STATE_HOME/proscenium/<world name>.json`). |
+| `usePersistentState(key, initial)`, `usePersistentReducer(key, reducer, initial)` | `useState` and `useReducer` that survive hot reloads, remounts and restarts (saved as JSON in `$XDG_STATE_HOME/smoothium/<world name>.json`). |
 | `useCompositorInstance()` | Names the compositor process, or `null` before it says hello. Window ids start over when the compositor restarts, so persistent state keyed by window id should be forgotten when this changes; the examples' `sync` actions do so. |
 | `useShares()`, `acceptShare(id, source)`, `cancelShare(id)` | Screen-sharing requests and running shares; see [Screen sharing](#screen-sharing). |
 | `screenshot(source?)`, `encodePng(shot)` | Pixels of a window, an output or a region of one (as small as 1 × 1, e.g. for a colour picker), at full resolution; PNG encoding runs on a worker thread. |
@@ -448,7 +448,7 @@ effect otherwise. Nodes then use shaders in `shaders`, with uniforms that
 animate like any prop:
 
 ```tsx
-import { paintShader, Rect, spring } from "proscenium";
+import { paintShader, Rect, spring } from "smoothium";
 
 const ring = paintShader({
   uniforms: { tint: 4, width: 1 },
@@ -592,7 +592,7 @@ takes is the part of the web that comes out the same on both sides:
 There is no cascade: `className`, stylesheets, `:hover`, grid, floats, inline
 flow of boxes among text, scrolling, forms and focus are not there, and what is
 left out warns once in the log. A browser needs the SDK's `webBaseCss`
-(`import { webBaseCss } from "proscenium/page"`, in a `<style>`), a reset giving
+(`import { webBaseCss } from "smoothium/page"`, in a `<style>`), a reset giving
 it the same defaults. Web elements and the SDK's own nodes mix freely in a world.
 
 ### Input
@@ -746,7 +746,7 @@ user, which can talk to the compositor's director socket.
 
 ```tsx
 // panel.tsx: an ordinary React DOM component, bundled for the browser.
-import { send } from "proscenium/page";
+import { send } from "smoothium/page";
 export default function Panel({ count }: { count: number }) {
   return <button onClick={() => send("increment")}>Clicked {count} times</button>;
 }
@@ -835,12 +835,12 @@ one director wakeup and one small repaint a minute.
 ## Screen sharing and global shortcuts
 
 The compositor serves the desktop portal's ScreenCast and GlobalShortcuts
-backends itself, as `org.freedesktop.impl.portal.desktop.proscenium` on the
+backends itself, as `org.freedesktop.impl.portal.desktop.smoothium` on the
 session bus (`--no-screen-sharing` turns both off; headless sessions have none).
 On a seat it owns, it runs
 [`scripts/setup-desktop-session`](../scripts/setup-desktop-session), which
-installs [`data/proscenium.portal`](../data/proscenium.portal) and
-[`proscenium-portals.conf`](../data/proscenium-portals.conf) for the portal
+installs [`data/smoothium.portal`](../data/smoothium.portal) and
+[`smoothium-portals.conf`](../data/smoothium-portals.conf) for the portal
 frontend and restarts the frontend, so ScreenCast and GlobalShortcuts requests
 reach the compositor; [`data/README.md`](../data/README.md) explains the files
 for other setups.
@@ -871,14 +871,14 @@ output frame. With no share streaming, sharing costs nothing.
 
 ## Remote access
 
-`--remote PORT` (or `--remote ADDRESS:PORT`, or `PROSCENIUM_REMOTE` in the
+`--remote PORT` (or `--remote ADDRESS:PORT`, or `SMOOTHIUM_REMOTE` in the
 environment; [`scripts/run-session`](../scripts/run-session) passes it on)
 streams an output to web browsers as H.264 and lets them drive the session with
 their pointer and keyboard. Open `http://localhost:PORT/` on the same machine,
 or `https://HOST:PORT/` from another: browsers decode with WebCodecs only on
 secure pages, so the same port also speaks TLS, with a self-signed certificate
 the compositor makes on first use and keeps in
-`$XDG_STATE_HOME/proscenium/remote.pem` (accept it once per browser). There is
+`$XDG_STATE_HOME/smoothium/remote.pem` (accept it once per browser). There is
 no password: anyone who reaches the port controls the session, so listen on a
 trusted network, or on `127.0.0.1` behind an SSH tunnel.
 
@@ -889,13 +889,13 @@ it to the encoder's I420 in a shader, and reads it back asynchronously behind a
 fence, which the compositor collects when done. Streaming never stalls the loop,
 draws the scene twice or converts colours on the CPU, and reads back 1.5 bytes a
 pixel. Only changes are sent,
-at most `PROSCENIUM_REMOTE_FPS` (60) a second, and nothing is captured while no
+at most `SMOOTHIUM_REMOTE_FPS` (60) a second, and nothing is captured while no
 one watches. A thread of its own encodes with the first hardware encoder
 libavcodec can open, VA-API, then NVENC, then V4L2 (Raspberry Pi and other
 SoCs), and falls back to x264 tuned for zero latency, on half the cores and at a lower
 priority than the compositor so the session itself stays smooth;
-`PROSCENIUM_REMOTE_ENCODER=h264_vaapi` (or another) insists on one and
-`PROSCENIUM_REMOTE_BITRATE` sets kilobits a second (by default about 0.08 bits
+`SMOOTHIUM_REMOTE_ENCODER=h264_vaapi` (or another) insists on one and
+`SMOOTHIUM_REMOTE_BITRATE` sets kilobits a second (by default about 0.08 bits
 a pixel at full rate). There are no B-frames and no buffering: each frame goes
 out as soon as it is encoded, a viewer that falls behind skips to the next
 keyframe instead of queueing, and the page decodes with latency optimization
@@ -913,19 +913,19 @@ Ctrl+wheel, or Safari's gesture events), which the page plays as a two-finger
 pinch. A touchscreen's fingers are all seen: two pinch and three or more swipe.
 Three-finger swipes on a touchpad stay with the viewer's own system, so the
 page's swipe toggle turns two-finger scrolling into a three-finger swipe.
-`PROSCENIUM_REMOTE_OUTPUT` picks the output; the first one streams otherwise.
+`SMOOTHIUM_REMOTE_OUTPUT` picks the output; the first one streams otherwise.
 
-The page is "Proscenium Remote" until the world names it. A world module that
+The page is "Smoothium Remote" until the world names it. A world module that
 exports a `remoteIdentity` beside its default component gives the page its
 title, its name as an installed app and its icons, for as long as that version
 of the world is loaded:
 
 ```tsx
-import type { RemoteIdentity } from "proscenium";
+import type { RemoteIdentity } from "smoothium";
 
 export const remoteIdentity: RemoteIdentity = {
-  name: "Proscenium Remote",
-  shortName: "Proscenium",                         // under an app icon; the name by default
+  name: "Smoothium Remote",
+  shortName: "Smoothium",                         // under an app icon; the name by default
   icon: ["icons/192.png", "icons/512.png"],     // square PNGs, from the entry's directory
 };
 ```
@@ -940,7 +940,7 @@ pointer and the keyboard, by rendering `ComputerUseService` from
 [`lib/computer-use.ts`](../examples/lib/computer-use.ts) with an `AgentSurface`:
 pixels of the world's own, which agents work on wherever the view looks. The
 service serves several agents at once on
-`$XDG_RUNTIME_DIR/proscenium-computer-use.sock`, one a connection:
+`$XDG_RUNTIME_DIR/smoothium-computer-use.sock`, one a connection:
 
 - Each has a pointer of its own on the surface. A click, drag or scroll goes
   straight to the window under it through `injectPointer`, whether any output
@@ -951,7 +951,7 @@ service serves several agents at once on
   windows and where they lie.
 - Keys go to the window the agent last clicked, given the keyboard quietly
   (`focusedByAgent` tells a world not to bring it into view), through
-  `proscenium-drive`, the virtual keyboard beside the compositor's binary (on a
+  `smoothium-drive`, the virtual keyboard beside the compositor's binary (on a
   real seat the compositor offers virtual input to that binary alone). There is
   one keyboard, so what reaches windows takes turns, a whole action at a time.
 - A `draw` is a freehand stroke through up to 400 points, in a colour and
@@ -969,7 +969,7 @@ is taken, and `stopComputerUse()` lets one go, or all.
 server an agent talks to; for Claude Code:
 
 ```sh
-claude mcp add proscenium -- node /path/to/proscenium/scripts/computer-use-mcp.mjs
+claude mcp add smoothium -- node /path/to/smoothium/scripts/computer-use-mcp.mjs
 ```
 
 Agents type plain ASCII.
@@ -977,8 +977,8 @@ Agents type plain ASCII.
 ## Protocol
 
 The director and the compositor exchange newline-delimited JSON over
-`$XDG_RUNTIME_DIR/proscenium-<pid>.sock` (mode 0600), passed to the director in
-`PROSCENIUM_SOCKET` along with the compositor's pid in `PROSCENIUM_PARENT`. The
+`$XDG_RUNTIME_DIR/smoothium-<pid>.sock` (mode 0600), passed to the director in
+`SMOOTHIUM_SOCKET` along with the compositor's pid in `SMOOTHIUM_PARENT`. The
 director says `hello`, receives a `welcome` snapshot of outputs, windows,
 cameras, focus and shares, then streams scene `commit`s (`create`, `set`,
 `insert`, `remove`, `reset`) and a few imperative requests. The compositor
@@ -1086,7 +1086,7 @@ committed.
   meanwhile makes it into the frame. With one, a frame starts at the flip and
   may be built while the one before it draws, which keeps a heavy scene at
   the display's rate but shows what came in a refresh later.
-  `PROSCENIUM_LATE_START=1` starts them as without a render thread, one at a
+  `SMOOTHIUM_LATE_START=1` starts them as without a render thread, one at a
   time and as late as what starting to drawn took lately still meets the
   vblank, for as long as that fits a refresh (a heavier scene is pipelined as
   before): input then reaches the screen about a refresh sooner, but a frame
@@ -1098,7 +1098,7 @@ committed.
   three times within two seconds, late starts pause on that output for ten
   seconds, twice as long each time they pause again within a minute, and the
   log says so once a pause (`frames start pipelined for N s`), so turning it on
-  never leaves frames worse off for long. `PROSCENIUM_ONE_FRAME=1`
+  never leaves frames worse off for long. `SMOOTHIUM_ONE_FRAME=1`
   only keeps a frame from starting while the one before it draws.
 - Offscreen items are culled; windows join only outputs where they are visible,
   visible clients receive frame callbacks even when their pixels were not
@@ -1111,7 +1111,7 @@ committed.
   frame a refresh later. Frames dropped in a row wait twice as long each time,
   up to a quarter of a second, so an output that keeps failing costs a few
   tries a second while input goes on as ever.
-  `PROSCENIUM_FLIP_SETTLE` sets that wait in microseconds (1000 by default,
+  `SMOOTHIUM_FLIP_SETTLE` sets that wait in microseconds (1000 by default,
   0 for none, a quarter refresh at most); raise it when the journal still shows
   `commit failed … try 1 … N ms after the last flip` with N just above it.
 - wlroots copies a client's shared-memory buffer into a texture as the commit
@@ -1151,25 +1151,25 @@ committed.
   waits for them to be ready rather than draw a node without its shader, they
   mostly are. A driver without that builds them on the render thread, so they
   are built one at a time while nothing moves; the log says which at startup,
-  and `PROSCENIUM_PARALLEL_COMPILE=0` takes the second way on any driver.
+  and `SMOOTHIUM_PARALLEL_COMPILE=0` takes the second way on any driver.
 - An item a pass reached that drew nothing (a surface without a texture, a
   raster gone, an effect without its target) is repainted in the next frames,
   then every half second while it stays as it is, and logged; however many
   items do this, they cost a few frames a second at most.
 
 When the screen looks wrong (rows gone black, a flicker, input that seems
-stuck), run `pkill -USR1 -x proscenium` while it does, then look at the
+stuck), run `pkill -USR1 -x smoothium` while it does, then look at the
 journal: the compositor logs how each output's frames stand (frames queued and
 drawn, retries, the last commit and flip, the buffers held, the cursor plane,
 items skipped) and repaints every output whole. A glitch the repaint clears was
-in pixels proscenium drew; one that stays more likely lies below it, in the
+in pixels smoothium drew; one that stays more likely lies below it, in the
 display engine or the panel. Failed commits, waits on the
 render thread long enough to hold up input, and backoffs after failures are
 logged as they happen, at most a line a second.
 
 ## Energy
 
-A compositor runs all day, often on battery, so Proscenium does no work it does
+A compositor runs all day, often on battery, so Smoothium does no work it does
 not have to:
 
 - When motion settles and clients are idle, nothing runs: no compositor frames,
@@ -1237,34 +1237,34 @@ renders a page through the Chromium helper and checks its pixels, messages,
 props and input, and that the helper pauses while no page is visible.
 
 Whole sessions run headless. With `--headless` the compositor offers virtual
-pointers and keyboards, and `build/meson/proscenium-drive` plays scripted input
+pointers and keyboards, and `build/meson/smoothium-drive` plays scripted input
 through them on the display in `WAYLAND_DISPLAY`, one command per line on
 standard input ([`tests/drive.c`](../tests/drive.c)): `move`, `glide`,
 `down`/`up`/`click`, `wheel`, `key`, `chord`, `hold`/`release`, `type`, `spawn`
 and `sleep`, so a session can be driven like a desktop. With
-`PROSCENIUM_CHECK=1` the compositor compares every frame with a full redraw of
+`SMOOTHIUM_CHECK=1` the compositor compares every frame with a full redraw of
 the same display, which damage tracking must reproduce pixel for pixel, and logs
 the frames that differ; such frames are drawn while the main thread waits, and
-`PROSCENIUM_CHECK=async` checks them on the render thread as they are drawn
-instead. `PROSCENIUM_FAIL_COMMITS=N,K` takes K commits in a row of every N as
+`SMOOTHIUM_CHECK=async` checks them on the render thread as they are drawn
+instead. `SMOOTHIUM_FAIL_COMMITS=N,K` takes K commits in a row of every N as
 refused, to exercise the paths after a failed commit, and
-`PROSCENIUM_FAIL_DRAWS=N` skips the paints whose key N divides, as if they had
-no program, `PROSCENIUM_SLOW_SLICES=MS` makes each slice of a sliced picture
+`SMOOTHIUM_FAIL_DRAWS=N` skips the paints whose key N divides, as if they had
+no program, `SMOOTHIUM_SLOW_SLICES=MS` makes each slice of a sliced picture
 take MS longer where it is put in place, so slices queue up behind the main
-thread, and `PROSCENIUM_SLOW_DRAWS=N,MS` makes every Nth frame take MS longer to
+thread, and `SMOOTHIUM_SLOW_DRAWS=N,MS` makes every Nth frame take MS longer to
 draw, as a frame meeting a driver's slow path does. Two experiments are off unless
-asked for: `PROSCENIUM_CLIENT_UPLOADS=render` puts a window's large shared-memory
+asked for: `SMOOTHIUM_CLIENT_UPLOADS=render` puts a window's large shared-memory
 buffers in their textures on the render thread, in frame order, instead of on the
-main thread at commit, and `PROSCENIUM_HOLD_COMMITS=1` holds a commit for up to a
+main thread at commit, and `SMOOTHIUM_HOLD_COMMITS=1` holds a commit for up to a
 frame when its copy on the main thread would make a frame late. Measured headless,
 the first takes the worst frame gap with six large windows committing every 40 ms
 from 118 ms to 92 ms and leaves one window at 60 Hz as it is; the second makes a
 client that does not wait for frame callbacks late (7–9 gaps over 25 ms in 5 s
 where there are none without it). Neither has run on real hardware. A frame that differs from
 its full redraw is logged with the box the difference lies in and what the frame
-repaired; `PROSCENIUM_CHECK_DUMP=DIR` also writes both, around the difference,
-to DIR as portable pixmaps. To find where a frame went late, `PROSCENIUM_FRAME_LOG=1` logs each frame's
-cost and how long after the frame before it started; `PROSCENIUM_TRACE_ANIM=1`
+repaired; `SMOOTHIUM_CHECK_DUMP=DIR` also writes both, around the difference,
+to DIR as portable pixmaps. To find where a frame went late, `SMOOTHIUM_FRAME_LOG=1` logs each frame's
+cost and how long after the frame before it started; `SMOOTHIUM_TRACE_ANIM=1`
 adds when input, director commits, configures, resized client commits and
 frames happen, on one clock, with what each frame sampled, the offscreen
 targets made, woken from rest and freed, and each screenshot's way (drawn, read,
@@ -1273,12 +1273,12 @@ when the director reads each event, has run its handlers, renders and sends its
 ops, so one input can be followed hop by hop to the frame that shows it
 (the input's own time, when it went to the director, when its ops were read and
 applied, when the frame showing them started, was drawn and committed);
-`PROSCENIUM_TRACE_STALLS=MS` logs every turn of the main loop and every render
+`SMOOTHIUM_TRACE_STALLS=MS` logs every turn of the main loop and every render
 thread job that kept its thread busy MS or longer, with where the thread was
 every 2 ms of it (stack samples by frame records, as `module+offset`, which
-`addr2line -f -e build/meson/proscenium` resolves; proscenium's own frames chain
+`addr2line -f -e build/meson/smoothium` resolves; smoothium's own frames chain
 only when it is built with `-fno-omit-frame-pointer`); and
-`PROSCENIUM_TRACE_DIRECTOR=MS`, read by the SDK, logs each time the director's
+`SMOOTHIUM_TRACE_DIRECTOR=MS`, read by the SDK, logs each time the director's
 event loop was held up MS or longer with what it was handling, and each
 commit's layout or sending that took as long, on the compositor's clock. All
 are off unless set, and cost nothing then.

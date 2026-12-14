@@ -5,7 +5,7 @@
 
 static void *check(void *pointer) {
     if (!pointer) {
-        fprintf(stderr, "proscenium: out of memory\n");
+        fprintf(stderr, "smoothium: out of memory\n");
         abort();
     }
     return pointer;

@@ -25,7 +25,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, extname, join } from "node:path";
-import { filterShader, tween } from "proscenium";
+import { filterShader, tween } from "smoothium";
 import logoPath from "./assets/logo.svg?url";
 import { currentSurface, type SessionValue } from "./session.js";
 

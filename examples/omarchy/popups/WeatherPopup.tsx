@@ -5,8 +5,8 @@
  */
 
 import { useContext, useEffect, useState } from "react";
-import { Box, Text } from "proscenium";
-import { Pressable, TextField } from "proscenium/ui";
+import { Box, Text } from "smoothium";
+import { Pressable, TextField } from "smoothium/ui";
 import { useEscape } from "../launcher/Overlay.js";
 import { alpha, useLook } from "../style.js";
 import {

@@ -12,7 +12,7 @@
  */
 
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { type BoxProps, type Motion, useRemote } from "proscenium";
+import { type BoxProps, type Motion, useRemote } from "smoothium";
 import {
   Box,
   Rect,
@@ -21,8 +21,8 @@ import {
   Text,
   type StageKeyEvent,
   type StagePointerEvent,
-} from "proscenium";
-import { FocusScope, Pressable, TextField, useFocusable, type TextFieldHandle } from "proscenium/ui";
+} from "smoothium";
+import { FocusScope, Pressable, TextField, useFocusable, type TextFieldHandle } from "smoothium/ui";
 import { config } from "../config.js";
 import { restPointer } from "../Desk.js";
 import { useSession } from "../session.js";

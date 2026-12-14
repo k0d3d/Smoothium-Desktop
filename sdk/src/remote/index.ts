@@ -1,4 +1,4 @@
-// Proscenium Remote Web Access SDK & <proscenium-remote> Web Component.
+// Smoothium Remote Web Access SDK & <smoothium-remote> Web Component.
 
 export * from "./protocol.js";
 export * from "./viewport.js";
@@ -7,7 +7,7 @@ export * from "./hud.js";
 export * from "./connection-ui.js";
 export * from "./ime.js";
 export * from "./client.js";
-export { ProsceniumRemoteElement, registerRemoteElement } from "./element.js";
+export { SmoothiumRemoteElement, registerRemoteElement } from "./element.js";
 
 import { registerRemoteElement } from "./element.js";
 

@@ -8,8 +8,8 @@
  */
 
 import { Children, createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Box, Group, type StageKeyEvent } from "proscenium";
-import { Pressable, ScrollView, type ScrollViewHandle } from "proscenium/ui";
+import { Box, Group, type StageKeyEvent } from "smoothium";
+import { Pressable, ScrollView, type ScrollViewHandle } from "smoothium/ui";
 import type { PopupId } from "../session.js";
 import { faint, mouseButton, revealAfter, useLook, type Look } from "../style.js";
 import { advance } from "../system/glyphs.js";

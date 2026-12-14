@@ -26,7 +26,7 @@ import {
   useShares,
   type StagePointerEvent,
   type StageWheelEvent,
-} from "proscenium";
+} from "smoothium";
 import { useHasBattery } from "../lib/system/battery.js";
 import { canvasButton, useLanded } from "./Canvas.js";
 import { RecordingChip, recordingChipWidth, toggleCapture, useCapture } from "./Capture.js";

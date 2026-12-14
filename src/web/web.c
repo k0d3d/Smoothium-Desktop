@@ -37,10 +37,10 @@ extern char **environ;
 #define SCALE_MAX 3.0
 /* Raster scale changes smaller than this fraction keep the current raster. */
 #define SCALE_HYSTERESIS 0.15
-/* Pages talk to the director with proscenium.postMessage(MESSAGE_NAME, {name, value}). */
+/* Pages talk to the director with smoothium.postMessage(MESSAGE_NAME, {name, value}). */
 #define MESSAGE_NAME "stage"
 /* Files are served under this origin, so modules and fetch() work as on the web. */
-#define FILE_ORIGIN "proscenium://ui/"
+#define FILE_ORIGIN "smoothium://ui/"
 #define IMPORTS 3
 
 struct frame {
@@ -529,7 +529,7 @@ static void post_props(struct web_page *page) {
     page->posted = xstrdup(page->props);
     struct strbuf script;
     strbuf_init(&script);
-    strbuf_puts(&script, "dispatchEvent(new CustomEvent('proscenium-message',"
+    strbuf_puts(&script, "dispatchEvent(new CustomEvent('smoothium-message',"
                          "{detail:{name:\"props\",value:JSON.parse(");
     struct json_writer writer;
     json_writer_init(&writer, &script);
@@ -650,7 +650,7 @@ static struct engine *engine_start(struct web *web) {
     engine->web = web;
     engine->socket = pair[0];
     engine->wake = wake;
-    strcpy(engine->cache, "/tmp/proscenium-web-engine-XXXXXX");
+    strcpy(engine->cache, "/tmp/smoothium-web-engine-XXXXXX");
     if (!mkdtemp(engine->cache)) {
         fail("browser cache directory");
         close(pair[0]);
@@ -665,10 +665,10 @@ static struct engine *engine_start(struct web *web) {
     strbuf_init(&wake_arg);
     strbuf_init(&cache_arg);
     strbuf_init(&display_arg);
-    strbuf_printf(&command_arg, "--proscenium-command-fd=%d", pair[1]);
-    strbuf_printf(&wake_arg, "--proscenium-wake-fd=%d", wake);
-    strbuf_printf(&cache_arg, "--proscenium-cache-dir=%s", engine->cache);
-    strbuf_printf(&display_arg, "--proscenium-wayland-display=%s", web->display);
+    strbuf_printf(&command_arg, "--smoothium-command-fd=%d", pair[1]);
+    strbuf_printf(&wake_arg, "--smoothium-wake-fd=%d", wake);
+    strbuf_printf(&cache_arg, "--smoothium-cache-dir=%s", engine->cache);
+    strbuf_printf(&display_arg, "--smoothium-wayland-display=%s", web->display);
     char *argv[] = {web->helper,    command_arg.data, wake_arg.data,
                     cache_arg.data, display_arg.data, NULL};
 
@@ -732,7 +732,7 @@ struct web *web_create(struct wl_event_loop *loop, const char *helper,
                        const char *wayland_display) {
     struct web *web = xcalloc(1, sizeof *web);
     web->loop = loop;
-    if (!helper) helper = getenv("PROSCENIUM_WEB_HELPER");
+    if (!helper) helper = getenv("SMOOTHIUM_WEB_HELPER");
     if (helper && *helper) {
         web->helper = xstrdup(helper);
     } else {
@@ -743,7 +743,7 @@ struct web *web_create(struct wl_event_loop *loop, const char *helper,
         if (slash) *slash = '\0';
         struct strbuf path;
         strbuf_init(&path);
-        strbuf_printf(&path, "%s/web/proscenium-web-helper", slash ? executable : ".");
+        strbuf_printf(&path, "%s/web/smoothium-web-helper", slash ? executable : ".");
         web->helper = path.data;
     }
     web->display = xstrdup(wayland_display ? wayland_display : "");
@@ -1114,7 +1114,7 @@ struct web_page *web_page_create(struct web *web, const struct web_page_options 
 
     struct engine *engine = web->engine ? web->engine : engine_start(web);
     if (!engine) goto fail_config;
-    int fd = memfd_create("proscenium-web-page", MFD_CLOEXEC);
+    int fd = memfd_create("smoothium-web-page", MFD_CLOEXEC);
     if (fd < 0 || ftruncate(fd, WEB_MAP_SIZE) < 0) {
         fail("web page memory");
         goto fail_memory;

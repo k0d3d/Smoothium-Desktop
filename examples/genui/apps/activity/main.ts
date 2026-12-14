@@ -2,12 +2,12 @@
 // last minute, and the processes using the most CPU or memory, read from /proc
 // every second and a half and sent as state changes.
 //
-//     proscenium-ui start activity
+//     smoothium-ui start activity
 
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { app } from "proscenium-app";
+import { app } from "smoothium-app";
 
 const ui = app({ name: "activity", title: "Activity" });
 

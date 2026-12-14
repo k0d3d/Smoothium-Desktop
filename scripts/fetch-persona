@@ -7,7 +7,7 @@ are H.264, which Chromium as CEF builds it does not play, so they are converted
 to VP9 with ffmpeg, or VLC without it, at 1920 by 1080 and 30 frames a second at
 most: Chromium decodes them in software, and a menu's backdrop at 1440p60 cost a
 core. The fonts are openly licensed stand-ins for the ones the theme names; they
-are also installed into ~/.local/share/fonts/proscenium-persona, for the
+are also installed into ~/.local/share/fonts/smoothium-persona, for the
 compositor's own text.
 """
 import io
@@ -66,7 +66,7 @@ root = pathlib.Path(__file__).resolve().parent.parent / 'examples' / 'persona' /
 done = root / '.fetched'
 # Raised when what is fetched changes, so an older fetch is done again.
 VERSION = '3'
-installed = pathlib.Path.home() / '.local' / 'share' / 'fonts' / 'proscenium-persona'
+installed = pathlib.Path.home() / '.local' / 'share' / 'fonts' / 'smoothium-persona'
 
 
 def download(url):

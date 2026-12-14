@@ -16,7 +16,7 @@
  * spine as it grows, and closing a window lets its book fall.
  */
 
-import { Background } from "proscenium";
+import { Background } from "smoothium";
 import { Desktop } from "./components/Desktop.js";
 import { Launcher } from "./components/Launcher.js";
 import { ScreenEffects } from "./components/ScreenEffects.js";

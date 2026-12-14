@@ -14,7 +14,7 @@
  */
 
 import { useEffect, useRef } from "react";
-import { setInput, useFeature, useInput, useModifiers, warpPointer, type Modifier, type StageInputEvent } from "proscenium";
+import { setInput, useFeature, useInput, useModifiers, warpPointer, type Modifier, type StageInputEvent } from "smoothium";
 import { useMeta } from "../meta/MetaProvider.js";
 import { useCanvas } from "./Canvas.js";
 import { config } from "./config.js";

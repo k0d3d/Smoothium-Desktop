@@ -11,7 +11,7 @@ import {
   tween,
   Window,
   type Motion,
-} from "proscenium";
+} from "smoothium";
 import type { Rect as Box } from "./model.js";
 import { findPanel, frameToggle } from "./navigation.js";
 import { wallpaper } from "./paints.js";

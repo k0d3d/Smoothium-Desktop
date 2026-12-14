@@ -14,7 +14,7 @@
  */
 
 import { Worker } from "node:worker_threads";
-import type { Screenshot } from "proscenium";
+import type { Screenshot } from "smoothium";
 
 /** The worker, in plain JavaScript: it runs as it is, with no build of its own. */
 const source = `

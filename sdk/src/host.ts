@@ -906,7 +906,7 @@ const boxContext = {};
 // The published typings trail react-reconciler 0.34, so the configuration is
 // checked against the methods React actually calls rather than those types.
 const hostConfig = {
-  rendererPackageName: "proscenium",
+  rendererPackageName: "smoothium",
   rendererVersion: version,
   isPrimaryRenderer: true,
   supportsMutation: true,

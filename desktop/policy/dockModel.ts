@@ -1,4 +1,4 @@
-import type { WindowInfo } from "proscenium";
+import type { WindowInfo } from "smoothium";
 import type { ApplicationInfo } from "../system/applications.js";
 
 

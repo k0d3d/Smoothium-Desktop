@@ -11,7 +11,7 @@ import {
   type Rectangle,
   type StageDragEvent,
   type StagePointerEvent,
-} from "proscenium";
+} from "smoothium";
 import { font } from "../lib/theme.js";
 import { placement, type Hover, type Pose, type Size } from "./layout.js";
 import { cardFoil } from "./shaders.js";

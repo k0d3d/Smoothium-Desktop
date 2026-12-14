@@ -2,11 +2,11 @@
 // it is saved as it changes and is back after a restart. Other programs add to
 // it as well, by telling it:
 //
-//     proscenium-ui start todo
-//     proscenium-ui tell todo '"Water the plants"'
-//     proscenium-ui tell todo '{"text": "Renew the passport"}'
+//     smoothium-ui start todo
+//     smoothium-ui tell todo '"Water the plants"'
+//     smoothium-ui tell todo '{"text": "Renew the passport"}'
 
-import { app, type View } from "proscenium-app";
+import { app, type View } from "smoothium-app";
 
 interface Item {
   id: string;

@@ -4,7 +4,7 @@
  */
 
 import { useEffect, type CSSProperties } from "react";
-import { send } from "proscenium/page";
+import { send } from "smoothium/page";
 import { ease } from "../easing.js";
 import { afterPaint } from "../painted.js";
 import { Calendar } from "./Calendar.js";

@@ -22,7 +22,7 @@ import {
   type Rectangle,
   type Transition,
   type WindowInfo,
-} from "proscenium";
+} from "smoothium";
 import codeViewerPage from "../pages/code-viewer/index.tsx?url";
 import { usePageChannel } from "./channel.js";
 import { DismissButton, isMenuPress, usePointAt } from "./Ui.js";

@@ -2,11 +2,11 @@
 // CPU, memory and battery pinned over everything in the top right corner, sent
 // as a json-render spec once and then as state changes every two seconds.
 //
-//     proscenium-ui start monitor
+//     smoothium-ui start monitor
 //     node examples/genui/run.mjs examples/genui/apps/monitor/main.ts   (by hand, unsupervised)
 
 import { readdirSync, readFileSync } from "node:fs";
-import { app } from "proscenium-app";
+import { app } from "smoothium-app";
 
 const ui = app({ name: "monitor", title: "Monitor" });
 

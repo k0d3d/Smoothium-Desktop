@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { useEffect, useState } from "react";
 
-const directory = join(process.env.XDG_RUNTIME_DIR ?? tmpdir(), "proscenium-persona-art");
+const directory = join(process.env.XDG_RUNTIME_DIR ?? tmpdir(), "smoothium-persona-art");
 const downloads = new Map<string, Promise<string | null>>();
 
 function download(url: string): Promise<string | null> {

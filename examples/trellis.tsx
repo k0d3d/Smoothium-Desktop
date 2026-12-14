@@ -24,7 +24,7 @@
  *   Super+Return / Q / M / D     terminal / close / minimize / launcher
  */
 
-import { Camera } from "proscenium";
+import { Camera } from "smoothium";
 import { Launcher } from "./components/Launcher.js";
 import { ShareChooser } from "./components/ShareChooser.js";
 import { Arrangement, layoutMotion } from "./trellis/Arrangement.js";

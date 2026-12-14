@@ -7,7 +7,7 @@
 // read or not. Clicking one goes to it; Super+N goes to the most pressing.
 
 import { useEffect, useRef, useState } from "react";
-import { Box, Group, Rect, Spacer, spring, Text, type Rectangle } from "proscenium";
+import { Box, Group, Rect, Spacer, spring, Text, type Rectangle } from "smoothium";
 import { UiScreen } from "./UiScale.js";
 import { looks, paneName, type AgentStatus, type Session } from "./client.js";
 import { paneKey, type TabKey } from "./Sidebar.js";

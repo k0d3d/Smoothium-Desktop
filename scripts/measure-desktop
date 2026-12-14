@@ -2,7 +2,7 @@
 # Measure the desktop settled, with windows, with them on a hidden workspace and in
 # the overview. Headless: no applications' own cost beyond the terminals is counted.
 set -eu
-root="${PROSCENIUM_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+root="${SMOOTHIUM_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 cd "$root"
 command -v pidstat > /dev/null || { echo "pidstat (sysstat) is needed" >&2; exit 1; }
 size="${SIZE:-1920x1080}"

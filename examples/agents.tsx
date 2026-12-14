@@ -1,6 +1,6 @@
-// Proscenium Agent & Herdr Workbench:
+// Smoothium Agent & Herdr Workbench:
 // Edge-to-edge multi-agent desktop & touch workbench uniting Claude Code, Codex,
-// Antigravity CLI, OpenCode, Shell, and live herdr sessions with Proscenium's real
+// Antigravity CLI, OpenCode, Shell, and live herdr sessions with Smoothium's real
 // CodeMirror 6 <Web> code & unified diff viewer, dark fuzzy Finder, side-by-side
 // multi-agent comparison tabs, draggable split divider, and Toast feedback.
 
@@ -28,7 +28,7 @@ import {
   useWindows,
   type OutputInfo,
   type WindowInfo,
-} from "proscenium";
+} from "smoothium";
 import {
   Button,
   CommandPalette,
@@ -69,7 +69,7 @@ import {
   type MenuItem,
   type TabBarItem,
   type ToastMessage,
-} from "proscenium/ui";
+} from "smoothium/ui";
 import { icons, PERSONA_ICONS } from "./agents/icons.js";
 import codeViewerPage from "./pages/code-viewer/index.tsx?url";
 import { usePageChannel } from "./herdr/channel.js";
@@ -380,7 +380,7 @@ function WorkbenchOutput({
   const [promptOpen, setPromptOpen] = useState(false);
   const [workspacePath, setWorkspacePath] = usePersistentState(
     "agents.workspacePath",
-    "/home/sho/fun/proscenium",
+    "/home/sho/fun/smoothium",
   );
   const [overlay, setOverlay] = useState<OverlayKind>("none");
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -399,7 +399,7 @@ function WorkbenchOutput({
   const [dismissedApprovals, setDismissedApprovals] = useState<Record<string, boolean>>({});
 
   const [workspaces, setWorkspaces] = useState<WorkspaceOption[]>([
-    { path: "/home/sho/fun/proscenium", label: "proscenium" },
+    { path: "/home/sho/fun/smoothium", label: "smoothium" },
     { path: homedir(), label: "~ Home" },
   ]);
   const [sessionDirs, setSessionDirs] = useState<Record<string, string>>({});
@@ -415,7 +415,7 @@ function WorkbenchOutput({
   const pendingSpawnWorkspaceRef = useRef<string | null>(null);
   const herdrLaunchTimes = useRef(new Map<string, number>());
 
-  const activeWorkspaceKey = normalizeDir(workspacePath || "/home/sho/fun/proscenium");
+  const activeWorkspaceKey = normalizeDir(workspacePath || "/home/sho/fun/smoothium");
   const compact = output.width < 600;
   const phoneNarrow = output.width < 520;
   const portrait = output.height > output.width;

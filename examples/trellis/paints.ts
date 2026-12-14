@@ -1,4 +1,4 @@
-import { paintShader } from "proscenium";
+import { paintShader } from "smoothium";
 
 /**
  * The wallpaper: TrellisWM's dark field of lime, green, teal and violet light,

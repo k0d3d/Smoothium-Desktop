@@ -7,7 +7,7 @@
  * text is the accent.
  */
 
-import { Box, Image, Text, translate } from "proscenium";
+import { Box, Image, Text, translate } from "smoothium";
 import { useLook } from "../style.js";
 import { inkShift } from "../system/glyphs.js";
 import { metrics, useInkMotion } from "./Overlay.js";

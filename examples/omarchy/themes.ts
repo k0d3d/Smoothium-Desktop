@@ -4,7 +4,7 @@
  * assets/backgrounds/<name>.* once scripts/fetch-omarchy has run.
  */
 
-import type { Paint } from "proscenium";
+import type { Paint } from "smoothium";
 
 export interface Palette {
   /** The directory name Omarchy gives the theme. */

@@ -15,7 +15,7 @@ import {
   type StagePointerEvent,
   type StageWheelEvent,
   type TextProps,
-} from "proscenium";
+} from "smoothium";
 import { config } from "../config.js";
 import { alpha, contrast, mix, mouseButton, useLook, type Look } from "../style.js";
 import { advance, fitGlyph, inkTop } from "../system/glyphs.js";

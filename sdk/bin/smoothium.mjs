@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Direct the compositor with a TSX world: proscenium [--socket PATH] [--once] [--dev] WORLD.tsx
+// Direct the compositor with a TSX world: smoothium [--socket PATH] [--once] [--dev] WORLD.tsx
 import { parseArgs } from "node:util";
 
 const { values, positionals } = parseArgs({
@@ -13,8 +13,8 @@ const { values, positionals } = parseArgs({
 });
 
 if (values.help || positionals.length !== 1) {
-  console.error("Usage: proscenium [--socket PATH] [--once] [--dev] WORLD.tsx\n\n"
-    + "  --socket PATH  Compositor socket (default: $PROSCENIUM_SOCKET)\n"
+  console.error("Usage: smoothium [--socket PATH] [--once] [--dev] WORLD.tsx\n\n"
+    + "  --socket PATH  Compositor socket (default: $SMOOTHIUM_SOCKET)\n"
     + "  --once         Load WORLD once instead of reloading it on change\n"
     + "  --dev          Use React's development build for detailed errors, and\n"
     + "                 connect to React DevTools (`npx react-devtools`)");

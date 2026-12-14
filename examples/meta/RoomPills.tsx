@@ -1,4 +1,4 @@
-import { Box, useCamera, type OutputInfo } from "proscenium";
+import { Box, useCamera, type OutputInfo } from "smoothium";
 import { RollingText } from "../components/bar/BarText.js";
 import { Pills } from "../components/bar/Pills.js";
 import { useMeta } from "./MetaProvider.js";

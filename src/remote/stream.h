@@ -4,7 +4,7 @@
  * WebSocket to every viewer, and hands viewers' input back. It encodes with
  * the first of the GPU's H.264 encoders libavcodec can open (VA-API, NVENC,
  * V4L2 memory-to-memory), else with x264 tuned for zero latency;
- * PROSCENIUM_REMOTE_ENCODER names one to use instead.
+ * SMOOTHIUM_REMOTE_ENCODER names one to use instead.
  *
  * Like screencast.c it never touches GL or the scene: the owner captures pixels
  * and pushes them, and reads viewer events behind an eventfd. With no viewer
@@ -13,7 +13,7 @@
  *
  * Browsers decode with WebCodecs, which they offer only on secure origins: a
  * viewer on another machine opens the https:// address, whose certificate the
- * thread makes itself on first use and keeps under $XDG_STATE_HOME/proscenium.
+ * thread makes itself on first use and keeps under $XDG_STATE_HOME/smoothium.
  */
 #pragma once
 
@@ -216,7 +216,7 @@ struct stream_icon {
  * What the viewer page calls itself: NAME in its title, its web manifest and its own
  * cards, SHORT_NAME under an installed app's icon, and COUNT of ICONS, at most two with
  * the smaller first, as its favicon and app icons; one serves as both. The stream takes
- * the icons' bytes. A NULL NAME is "Proscenium Remote" again, and no icons are Proscenium's.
+ * the icons' bytes. A NULL NAME is "Smoothium Remote" again, and no icons are Smoothium's.
  */
 void stream_set_identity(struct stream *stream, const char *name, const char *short_name,
                          const struct stream_icon *icons, int count);

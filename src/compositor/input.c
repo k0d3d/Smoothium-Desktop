@@ -2399,7 +2399,7 @@ static void handle_new_input(struct wl_listener *listener, void *data) {
 }
 
 /* Virtual devices, for test drivers on headless sessions, and on a real seat for
- * proscenium-drive alone, which plays a computer-use agent's input. */
+ * smoothium-drive alone, which plays a computer-use agent's input. */
 
 static void handle_virtual_keyboard(struct wl_listener *listener, void *data) {
     struct input *in = wl_container_of(listener, in, virtual_keyboard);
@@ -2453,7 +2453,7 @@ void input_enable_virtual_devices(struct server *server, bool drive_only) {
     ssize_t length = readlink("/proc/self/exe", self, sizeof(self) - 1);
     if (length > 0) {
         self[length] = '\0';
-        int n = snprintf(in->drive, sizeof(in->drive), "%s/proscenium-drive", dirname(self));
+        int n = snprintf(in->drive, sizeof(in->drive), "%s/smoothium-drive", dirname(self));
         if (n < 0 || (size_t)n >= sizeof(in->drive)) in->drive[0] = '\0';
     }
     wl_display_set_global_filter(server->wl_display, filter_virtual_devices, in);
@@ -2825,7 +2825,7 @@ static void ensure_pointer_enter(struct server *server, const struct hit *hit, b
 static bool is_remote_axis(const struct wlr_pointer_axis_event *event) {
     if (!event->pointer) return true;
     return event->pointer->impl && event->pointer->impl->name &&
-           !strcmp(event->pointer->impl->name, "proscenium-remote-pointer");
+           !strcmp(event->pointer->impl->name, "smoothium-remote-pointer");
 }
 
 /* Scroll EVENT FACTOR times as far: both its distance and its notches in 120ths (which

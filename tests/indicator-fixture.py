@@ -17,7 +17,7 @@ class Item(dbus.service.Object):
 
     @dbus.service.method("org.kde.StatusNotifierItem", in_signature="ii")
     def Activate(self, x, y):
-        Path(os.environ["PROSCENIUM_TEST_SCRATCH"], "activated").touch()
+        Path(os.environ["SMOOTHIUM_TEST_SCRATCH"], "activated").touch()
         loop.quit()
 
 item = Item(bus, "/StatusNotifierItem")

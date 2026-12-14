@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Group, Rect, Screen, Shortcut } from "proscenium";
+import { Group, Rect, Screen, Shortcut } from "smoothium";
 import { centered } from "../lib/geometry.js";
 import { motion } from "../lib/theme.js";
 import { HyprWindow } from "./HyprWindow.js";

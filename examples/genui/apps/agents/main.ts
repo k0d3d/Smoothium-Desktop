@@ -11,7 +11,7 @@
 
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { app, type Element, type View } from "proscenium-app";
+import { app, type Element, type View } from "smoothium-app";
 
 type Agent = "claude" | "codex";
 
@@ -152,7 +152,7 @@ const short = (value: string, length: number) => {
 };
 const fileName = (input: Record<string, unknown> | undefined) => basename(String(input?.file_path ?? input?.path ?? input?.notebook_path ?? ""));
 
-/** Whether a tool waits for the person: the MCP server's questions and interfaces (scripts/proscenium-mcp). */
+/** Whether a tool waits for the person: the MCP server's questions and interfaces (scripts/smoothium-mcp). */
 function waitsForPerson(event: HookEvent): boolean {
   const tool = /^mcp__.+?__(.+)$/.exec(event.tool_name ?? "")?.[1];
   return tool === "ask_person" || tool === "wait_for_person" || (tool === "show_interface" && event.tool_input?.wait === true);
@@ -313,9 +313,9 @@ type Decision = Record<string, unknown> | null;
 
 /** Ask the person what EVENT wants, in a card over everything, and give the hook its answer (null: ask in the terminal). */
 async function request(session: Session, event: HookEvent, signal: AbortSignal): Promise<Decision> {
-  // The proscenium MCP server's tools only put things on this screen, where the person answers anyway:
+  // The smoothium MCP server's tools only put things on this screen, where the person answers anyway:
   // asking whether the agent may ask is noise.
-  if (event.hook_event_name === "PermissionRequest" && /^mcp__proscenium__/.test(event.tool_name ?? "")) {
+  if (event.hook_event_name === "PermissionRequest" && /^mcp__smoothium__/.test(event.tool_name ?? "")) {
     return { hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow" } } };
   }
   const id = `ask-${Date.now().toString(36)}-${(asks + Math.random()).toString(36).slice(2, 6)}`;

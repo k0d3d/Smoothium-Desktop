@@ -3,7 +3,7 @@
  * pixels. Every spring is niri's: critically damped unless stated, by stiffness.
  */
 
-import { spring, tween, type Motion } from "proscenium";
+import { spring, tween, type Motion } from "smoothium";
 
 export const gaps = 16;
 export const presetWidths = [1 / 3, 1 / 2, 2 / 3];

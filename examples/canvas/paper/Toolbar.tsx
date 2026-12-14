@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Box, Image, Rect, rotate, scale, Screen, Shortcut, translate } from "proscenium";
+import { Box, Image, Rect, rotate, scale, Screen, Shortcut, translate } from "smoothium";
 import { colors, motion } from "../../lib/theme.js";
 import arrow from "./icons/arrow.svg";
 import diamond from "./icons/diamond.svg";

@@ -29,7 +29,7 @@ import { existsSync, mkdirSync, rmSync, watch, writeFileSync, type FSWatcher } f
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { hasFeature, Shortcut, useFeature, useIdle, useIdleInhibit, useIdleInhibited } from "proscenium";
+import { hasFeature, Shortcut, useFeature, useIdle, useIdleInhibit, useIdleInhibited } from "smoothium";
 import { config } from "./config.js";
 import { lockSessionNow, useLocked } from "./Lock.js";
 
