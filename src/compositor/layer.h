@@ -17,6 +17,7 @@
 #include "compositor/server.h"
 
 struct wlr_surface;
+struct wlr_xdg_popup;
 struct output;
 struct layer_surface;
 
@@ -44,6 +45,10 @@ struct wlr_surface *layers_surface_at(struct layer_surface *layer, double x, dou
                                       double *sx, double *sy);
 struct box layers_box(struct layer_surface *layer);
 uint64_t layers_serial(struct layer_surface *layer);
+
+/* Keep a layer surface's popup (a menu) on the output, allowing it to extend
+ * past the panel. xdg-shell's own unconstrain calls this for layer parents. */
+void layers_unconstrain_popup(struct wlr_xdg_popup *popup);
 
 /* The layer holding exclusive keyboard focus, if any, and its surface. */
 struct wlr_surface *layers_keyboard_surface(struct server *server);

@@ -1,16 +1,17 @@
 /*
  * wlr-layer-shell surfaces: arranged by the compositor, drawn in the scene's
- * display list and routed input before the scene. See layer.h for what is not
- * arranged yet.
+ * display list and routed input before the scene.
  */
 #define _GNU_SOURCE
 #include "compositor/layer.h"
 
+#include <math.h>
 #include <wayland-server-core.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_layer_shell_v1.h>
 #include <wlr/types/wlr_output.h>
+#include <wlr/types/wlr_xdg_shell.h>
 #include <wlr/util/log.h>
 
 #include "core/util.h"
@@ -33,16 +34,34 @@ struct layer_surface {
     struct box box;
     bool mapped;
     uint64_t serial;
-    struct wl_listener commit, map, unmap, destroy;
+    struct wl_listener commit, map, unmap, destroy, new_popup;
+};
+
+struct layer_popup {
+    struct wlr_xdg_popup *popup;
+    struct wl_listener commit, reposition, destroy;
 };
 
 static void layer_arrange(struct layer_surface *surface, bool configure);
+static void arrange_output(struct output *output);
 
 static void layer_damage(struct layer_surface *surface) {
     surface->serial++;
-    if (!surface->output) return;
+    if (!surface->output || surface->output->closing) return;
     display_invalidate(surface->output);
     output_request_frame(surface->output);
+}
+
+/* A positive zone reserves its edge only when the surface is anchored to that
+ * edge alone, or to it and both perpendicular edges; anything else is zero. */
+static bool zone_edge(const struct wlr_layer_surface_v1_state *state) {
+    if (state->exclusive_zone <= 0) return false;
+    uint32_t a = state->anchor;
+    bool top = a & ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP;
+    bool bottom = a & ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM;
+    bool left = a & ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT;
+    bool right = a & ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT;
+    return ((top != bottom) && (left == right)) || ((left != right) && (top == bottom));
 }
 
 /* The topmost keyboard-exclusive layer, or none; the list is bottom first. */
@@ -69,28 +88,85 @@ static void update_keyboard(struct layers *layers, struct layer_surface *surface
     keyboard_sync_focus(layers->server);
 }
 
+/* Each output's positive exclusive zones, summed per edge, become the work area. */
+static bool update_reservations(struct layers *layers) {
+    bool changed = false;
+    struct output *output;
+    wl_list_for_each(output, &layers->server->outputs, link) {
+        double top = 0, right = 0, bottom = 0, left = 0;
+        struct layer_surface *surface;
+        wl_list_for_each(surface, &layers->surfaces, link) {
+            if (!surface->mapped || surface->output != output) continue;
+            const struct wlr_layer_surface_v1_state *state = &surface->layer->current;
+            if (!zone_edge(state)) continue;
+            double zone = state->exclusive_zone;
+            uint32_t anchor = state->anchor;
+            if ((anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP) &&
+                !(anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM))
+                top += zone;
+            else if ((anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM) &&
+                     !(anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP))
+                bottom += zone;
+            if ((anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT) &&
+                !(anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT))
+                left += zone;
+            else if ((anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT) &&
+                     !(anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT))
+                right += zone;
+        }
+        left = fmin(left, output->width);
+        right = fmin(right, output->width);
+        top = fmin(top, output->height);
+        bottom = fmin(bottom, output->height);
+        if (left != output->layer_reserve_left || right != output->layer_reserve_right ||
+            top != output->layer_reserve_top || bottom != output->layer_reserve_bottom) {
+            output->layer_reserve_left = left;
+            output->layer_reserve_right = right;
+            output->layer_reserve_top = top;
+            output->layer_reserve_bottom = bottom;
+            changed = true;
+        }
+    }
+    if (changed) outputs_layer_reservations_changed(layers->server);
+    return changed;
+}
+
+static void arrange_output(struct output *output) {
+    struct layers *layers = output->server->layers;
+    if (!layers) return;
+    struct layer_surface *surface;
+    wl_list_for_each(surface, &layers->surfaces, link) {
+        if (surface->output != output) continue;
+        layer_arrange(surface, true);
+        layer_arrange(surface, false);
+        layer_damage(surface);
+    }
+}
+
 static void layer_commit(struct wl_listener *listener, void *data) {
     struct layer_surface *surface = wl_container_of(listener, surface, commit);
     struct wlr_layer_surface_v1 *layer = surface->layer;
-    if (layer->initial_commit) {
-        layer->initial_commit = false;
-        layer_arrange(surface, true);
-    } else {
-        uint32_t changed = layer->current.committed &
-                           (WLR_LAYER_SURFACE_V1_STATE_DESIRED_SIZE |
-                            WLR_LAYER_SURFACE_V1_STATE_ANCHOR |
-                            WLR_LAYER_SURFACE_V1_STATE_MARGIN |
-                            WLR_LAYER_SURFACE_V1_STATE_EXCLUSIVE_ZONE |
-                            WLR_LAYER_SURFACE_V1_STATE_LAYER);
-        layer_arrange(surface, changed != 0);
-    }
+    bool initial = layer->initial_commit;
+    if (initial) layer->initial_commit = false;
+    uint32_t changed = layer->current.committed &
+                       (WLR_LAYER_SURFACE_V1_STATE_DESIRED_SIZE |
+                        WLR_LAYER_SURFACE_V1_STATE_ANCHOR |
+                        WLR_LAYER_SURFACE_V1_STATE_MARGIN |
+                        WLR_LAYER_SURFACE_V1_STATE_EXCLUSIVE_ZONE |
+                        WLR_LAYER_SURFACE_V1_STATE_LAYER);
+    bool reservations = update_reservations(surface->layers);
+    if (reservations) arrange_output(surface->output);
+    else layer_arrange(surface, initial || (changed & (WLR_LAYER_SURFACE_V1_STATE_DESIRED_SIZE |
+                                                       WLR_LAYER_SURFACE_V1_STATE_ANCHOR |
+                                                       WLR_LAYER_SURFACE_V1_STATE_MARGIN)));
     layer_damage(surface);
 }
 
 static void layer_map(struct wl_listener *listener, void *data) {
     struct layer_surface *surface = wl_container_of(listener, surface, map);
     surface->mapped = true;
-    layer_arrange(surface, false);
+    if (update_reservations(surface->layers)) arrange_output(surface->output);
+    else layer_arrange(surface, false);
     layer_damage(surface);
     if (surface->layer->current.keyboard_interactive ==
         ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE) {
@@ -101,6 +177,7 @@ static void layer_map(struct wl_listener *listener, void *data) {
 static void layer_unmap(struct wl_listener *listener, void *data) {
     struct layer_surface *surface = wl_container_of(listener, surface, unmap);
     surface->mapped = false;
+    if (update_reservations(surface->layers)) arrange_output(surface->output);
     if (surface->layers->keyboard == surface) {
         struct layer_surface *next = top_keyboard(surface->layers);
         update_keyboard(surface->layers, next);
@@ -111,18 +188,67 @@ static void layer_unmap(struct wl_listener *listener, void *data) {
 static void layer_destroy(struct wl_listener *listener, void *data) {
     struct layer_surface *surface = wl_container_of(listener, surface, destroy);
     struct layers *layers = surface->layers;
+    struct output *output = surface->output;
     input_forget_layer(layers->server, surface);
     if (layers->keyboard == surface) update_keyboard(layers, NULL);
     wl_list_remove(&surface->commit.link);
     wl_list_remove(&surface->map.link);
     wl_list_remove(&surface->unmap.link);
     wl_list_remove(&surface->destroy.link);
+    wl_list_remove(&surface->new_popup.link);
     wl_list_remove(&surface->link);
-    if (surface->output && !surface->output->closing) {
-        display_invalidate(surface->output);
-        output_request_frame(surface->output);
+    if (update_reservations(layers) && output && !output->closing) arrange_output(output);
+    if (output && !output->closing) {
+        display_invalidate(output);
+        output_request_frame(output);
     }
     free(surface);
+}
+
+static void layer_popup_damage(struct wlr_xdg_popup *popup) {
+    if (!popup || !popup->parent) return;
+    struct wlr_surface *root = wlr_surface_get_root_surface(popup->parent);
+    struct wlr_layer_surface_v1 *layer =
+        root ? wlr_layer_surface_v1_try_from_wlr_surface(root) : NULL;
+    struct layer_surface *surface = layer ? layer->data : NULL;
+    if (surface) layer_damage(surface);
+}
+
+static void layer_popup_commit(struct wl_listener *listener, void *data) {
+    struct layer_popup *popup = wl_container_of(listener, popup, commit);
+    layer_popup_damage(popup->popup);
+    if (popup->popup->base->initial_commit) {
+        layers_unconstrain_popup(popup->popup);
+        wlr_xdg_surface_schedule_configure(popup->popup->base);
+    }
+}
+
+static void layer_popup_reposition(struct wl_listener *listener, void *data) {
+    struct layer_popup *popup = wl_container_of(listener, popup, reposition);
+    layers_unconstrain_popup(popup->popup);
+    layer_popup_damage(popup->popup);
+}
+
+static void layer_popup_destroy(struct wl_listener *listener, void *data) {
+    struct layer_popup *popup = wl_container_of(listener, popup, destroy);
+    layer_popup_damage(popup->popup);
+    wl_list_remove(&popup->commit.link);
+    wl_list_remove(&popup->reposition.link);
+    wl_list_remove(&popup->destroy.link);
+    free(popup);
+}
+
+static void layer_new_popup(struct wl_listener *listener, void *data) {
+    struct wlr_xdg_popup *xdg_popup = data;
+    struct layer_popup *popup = calloc(1, sizeof(*popup));
+    if (!popup) return;
+    popup->popup = xdg_popup;
+    popup->commit.notify = layer_popup_commit;
+    wl_signal_add(&xdg_popup->base->surface->events.commit, &popup->commit);
+    popup->reposition.notify = layer_popup_reposition;
+    wl_signal_add(&xdg_popup->events.reposition, &popup->reposition);
+    popup->destroy.notify = layer_popup_destroy;
+    wl_signal_add(&xdg_popup->events.destroy, &popup->destroy);
 }
 
 static void new_surface(struct wl_listener *listener, void *data) {
@@ -157,14 +283,71 @@ static void new_surface(struct wl_listener *listener, void *data) {
     wl_signal_add(&layer->surface->events.unmap, &surface->unmap);
     surface->destroy.notify = layer_destroy;
     wl_signal_add(&layer->events.destroy, &surface->destroy);
+    surface->new_popup.notify = layer_new_popup;
+    wl_signal_add(&layer->events.new_popup, &surface->new_popup);
+}
+
+/* The zones earlier surfaces on the same output take from each edge, so panels
+ * on one edge stack instead of covering each other. */
+static void edge_offsets(struct layer_surface *surface, double *top, double *bottom,
+                         double *left, double *right) {
+    *top = 0;
+    *bottom = 0;
+    *left = 0;
+    *right = 0;
+    struct layer_surface *other;
+    wl_list_for_each(other, &surface->layers->surfaces, link) {
+        if (other == surface) break;
+        if (!other->mapped || other->output != surface->output) continue;
+        const struct wlr_layer_surface_v1_state *state = &other->layer->current;
+        if (!zone_edge(state)) continue;
+        uint32_t a = state->anchor;
+        double zone = state->exclusive_zone;
+        if ((a & ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP) &&
+            !(a & ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM))
+            *top += zone;
+        else if ((a & ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM) &&
+                 !(a & ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP))
+            *bottom += zone;
+        if ((a & ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT) &&
+            !(a & ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT))
+            *left += zone;
+        else if ((a & ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT) &&
+                 !(a & ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT))
+            *right += zone;
+    }
+    if (surface->output) {
+        *top = fmin(*top, surface->output->height);
+        *bottom = fmin(*bottom, surface->output->height);
+        *left = fmin(*left, surface->output->width);
+        *right = fmin(*right, surface->output->width);
+    }
 }
 
 static void layer_arrange(struct layer_surface *surface, bool configure) {
     struct wlr_layer_surface_v1 *layer = surface->layer;
     struct wlr_layer_surface_v1_state *state = &layer->current;
     if (!surface->output) return;
-    int available_width = (int)surface->output->width;
-    int available_height = (int)surface->output->height;
+    struct output *output = surface->output;
+    int output_width = (int)output->width;
+    int output_height = (int)output->height;
+    /* A zero-zone surface moves out of the way of exclusive zones; a positive
+     * one owns its edge (after earlier panels there); a negative one extends
+     * over the whole output. */
+    bool stretch = state->exclusive_zone < 0;
+    bool avoid = !stretch && !zone_edge(state);
+    double top_used = 0, bottom_used = 0, left_used = 0, right_used = 0;
+    if (!avoid && !stretch) edge_offsets(surface, &top_used, &bottom_used, &left_used, &right_used);
+    int origin_x = avoid ? (int)output->layer_reserve_left : (int)left_used;
+    int origin_y = avoid ? (int)output->layer_reserve_top : (int)top_used;
+    int available_width = avoid ? MAX(0, output_width - (int)output->layer_reserve_left -
+                                             (int)output->layer_reserve_right)
+                                : stretch ? output_width
+                                          : MAX(0, output_width - (int)left_used - (int)right_used);
+    int available_height = avoid ? MAX(0, output_height - (int)output->layer_reserve_top -
+                                              (int)output->layer_reserve_bottom)
+                                 : stretch ? output_height
+                                           : MAX(0, output_height - (int)top_used - (int)bottom_used);
     uint32_t width = state->desired_width;
     uint32_t height = state->desired_height;
     if ((state->anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT) &&
@@ -181,23 +364,23 @@ static void layer_arrange(struct layer_surface *surface, bool configure) {
     int x;
     if ((state->anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT) &&
         (state->anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT))
-        x = state->margin.left;
+        x = origin_x + state->margin.left;
     else if (state->anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT)
-        x = available_width - state->margin.right - w;
+        x = origin_x + available_width - state->margin.right - w;
     else if (state->anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT)
-        x = state->margin.left;
+        x = origin_x + state->margin.left;
     else
-        x = (available_width - w) / 2;
+        x = origin_x + (available_width - w) / 2;
     int y;
     if ((state->anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP) &&
         (state->anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM))
-        y = state->margin.top;
+        y = origin_y + state->margin.top;
     else if (state->anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM)
-        y = available_height - state->margin.bottom - h;
+        y = origin_y + available_height - state->margin.bottom - h;
     else if (state->anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP)
-        y = state->margin.top;
+        y = origin_y + state->margin.top;
     else
-        y = (available_height - h) / 2;
+        y = origin_y + (available_height - h) / 2;
     surface->box = (struct box){x, y, w, h};
 }
 
@@ -230,14 +413,8 @@ void layers_finish(struct server *server) {
 
 void layers_arrange(struct output *output) {
     if (!output || !output->server->layers) return;
-    struct layers *layers = output->server->layers;
-    struct layer_surface *surface;
-    wl_list_for_each(surface, &layers->surfaces, link) {
-        if (surface->output != output) continue;
-        layer_arrange(surface, true);
-        layer_arrange(surface, false);
-        layer_damage(surface);
-    }
+    update_reservations(output->server->layers);
+    arrange_output(output);
 }
 
 void layers_output_gone(struct server *server, struct output *output) {
@@ -294,7 +471,6 @@ struct layer_surface *layers_at(struct output *output, double x, double y,
                                 struct wlr_surface **leaf, double *sx, double *sy) {
     if (!output || !output->server->layers) return NULL;
     struct layers *layers = output->server->layers;
-    /* Only the layers drawn above the scene take input; windows cover bottom and background. */
     for (int level = ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY;
          level >= ZWLR_LAYER_SHELL_V1_LAYER_TOP; level--) {
         struct layer_surface *surface;
@@ -302,11 +478,17 @@ struct layer_surface *layers_at(struct output *output, double x, double y,
             if (!surface->mapped || surface->output != output ||
                 surface->layer->current.layer != (uint32_t)level)
                 continue;
-            if (x < surface->box.x || y < surface->box.y ||
-                x >= surface->box.x + surface->box.width ||
-                y >= surface->box.y + surface->box.height)
-                continue;
-            struct wlr_surface *found = layer_leaf(surface, x, y, sx, sy);
+            double lx = x - surface->box.x, ly = y - surface->box.y;
+            /* A popup (menu) may extend beyond its panel. */
+            struct wlr_surface *found =
+                wlr_layer_surface_v1_popup_surface_at(surface->layer, lx, ly, sx, sy);
+            if (!found) {
+                if (x < surface->box.x || y < surface->box.y ||
+                    x >= surface->box.x + surface->box.width ||
+                    y >= surface->box.y + surface->box.height)
+                    continue;
+                found = wlr_layer_surface_v1_surface_at(surface->layer, lx, ly, sx, sy);
+            }
             if (!found) continue;
             *leaf = found;
             return surface;
@@ -332,6 +514,22 @@ struct box layers_box(struct layer_surface *surface) {
 
 uint64_t layers_serial(struct layer_surface *surface) {
     return surface ? surface->serial : 0;
+}
+
+void layers_unconstrain_popup(struct wlr_xdg_popup *popup) {
+    if (!popup || !popup->parent) return;
+    struct wlr_surface *root = wlr_surface_get_root_surface(popup->parent);
+    struct wlr_layer_surface_v1 *layer =
+        root ? wlr_layer_surface_v1_try_from_wlr_surface(root) : NULL;
+    struct layer_surface *surface = layer ? layer->data : NULL;
+    if (!surface || !surface->output) return;
+    /* wlroots takes the box in the parent root surface's coordinates, which is
+     * the panel; negative origin lets the menu extend over the whole output. */
+    struct wlr_box box = {
+        -(int)floor(surface->box.x), -(int)floor(surface->box.y),
+        (int)ceil(surface->output->width), (int)ceil(surface->output->height),
+    };
+    wlr_xdg_popup_unconstrain_from_box(popup, &box);
 }
 
 struct wlr_surface *layers_keyboard_surface(struct server *server) {

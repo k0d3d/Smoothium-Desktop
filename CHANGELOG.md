@@ -14,9 +14,10 @@
   bottom surfaces draw below the scene, top and overlay above it; a surface is
   arranged on its requested output from anchors, margins and size, takes pointer
   input before the windows, and gets exclusive or on-demand keyboard focus.
-  Layer surfaces are hidden and inert while the session is locked. This lets
-  screenshot tools place a fullscreen selector on the right output above the
-  panel. Exclusive zones and popups are not arranged yet.
+  Positive exclusive zones shrink the work area the world sees, and a layer
+  surface's popups (menus) are kept on its output. Layer surfaces are hidden and
+  inert while the session is locked. This lets screenshot tools place a
+  fullscreen selector on the right output above the panel.
 - The desktop portal bridge now serves `GlobalShortcuts` beside `ScreenCast`.
   Applications can bind triggers such as `CTRL+SHIFT+F9` through
   `org.freedesktop.portal.GlobalShortcuts`; the compositor matches them in the
@@ -68,6 +69,11 @@
 - `tests/layer-shell-smoke.sh` runs slurp under a headless session; the layer
   surface takes the pointer and returns the selected rectangle, with no
   layer-shell error and a clean damage check.
+- `tests/layer-panel-smoke.sh` runs a layer-shell panel with an 80px top
+  exclusive zone and a popup at x=900 on a 1024-wide output; the world's work
+  area shrinks from y=0 to y=80 and back, and the popup is configured at x=824.
+- `tests/baseline-smoke.sh` no longer stands in an `enquadre` command: the
+  desktop's capture keys are gone in favour of the portal.
 - 2026-12-14, GMKtec NucBox M7 seat, DP-3 and HDMI-A-1: a local Firefox call
   test shared HDMI-A-1 through the ScreenCast portal and the SharePicker, with a
   PipeWire `Video/Source` and the page receiving the stream; the red stop bar

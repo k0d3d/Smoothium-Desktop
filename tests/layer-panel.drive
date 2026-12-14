@@ -1,0 +1,4 @@
+spawn build/meson/layer-panel-client > "$SMOOTHIUM_TEST_SCRATCH/panel.out" 2> "$SMOOTHIUM_TEST_SCRATCH/panel.err"
+sleep 1800
+spawn grim -o HEADLESS-1 "$SMOOTHIUM_TEST_SCRATCH/panel.png"
+sleep 500

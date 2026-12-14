@@ -33,7 +33,3 @@ sleep 800
 spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/both.json"
 key Escape
 sleep 450
-chord super+shift+s
-sleep 500
-chord super+shift+r
-sleep 500

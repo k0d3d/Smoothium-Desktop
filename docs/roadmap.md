@@ -104,8 +104,9 @@ set changes in `desktop/desktop.tsx`. It is unit-tested but not yet accepted.
 - [ ] **Layer surfaces.** Run Enquadre, slurp and Flameshot on the seat: the
   selector should cover the requested output, sit above the panel, take pointer
   and keyboard input, and disappear while locked. `tests/layer-shell-smoke.sh`
-  covers slurp on a headless output. Exclusive zones and popups are not
-  arranged yet, so a top/bottom panel and a menu remain open.
+  covers slurp on a headless output. Exclusive zones now shrink the world's work
+  area and layer popups are kept on their output, both covered by
+  `tests/layer-panel-smoke.sh`; a real panel and menu on the seat remain.
 
 ### P2 — necessary, after P1
 
@@ -384,7 +385,7 @@ Adapt existing Omarchy services where practical. Start testing display handling,
 - NetworkManager, Bluetooth, audio, media controls, brightness, battery and power profiles.
 - Notifications, clipboard, idle inhibition, screen locking, suspend and resume.
 - PAM authentication, polkit, keyring, autostart and D-Bus activation environment.
-- Screenshots, recording, screen sharing and XDG portal routing. Verify the existing Smoothium ScreenCast backend and GTK fallback before adding backends. GlobalShortcuts now serves applications that bind triggers through the portal; verify it with a real client on the seat. Layer surfaces (`zwlr_layer_shell_v1`) now carry screenshot selectors and panels; exclusive zones and popups remain.
+- Screenshots, recording, screen sharing and XDG portal routing. Verify the existing Smoothium ScreenCast backend and GTK fallback before adding backends. GlobalShortcuts now serves applications that bind triggers through the portal; verify it with a real client on the seat. Layer surfaces (`zwlr_layer_shell_v1`) now carry screenshot selectors and panels; exclusive zones reserve work area and popups stay on their output, covered headlessly by `tests/layer-panel-smoke.sh`.
 - Validate input methods, accessibility, XWayland and monitor layout requirements on hardware.
 - Test an independent GDM session with the new world and retain the GNOME fallback.
 

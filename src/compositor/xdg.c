@@ -11,6 +11,7 @@
 
 #include "stage/display.h"
 #include "compositor/input.h"
+#include "compositor/layer.h"
 #include "compositor/server.h"
 #include "stage/stage.h"
 
@@ -314,8 +315,12 @@ static bool window_popup_box(struct window *window, struct wlr_box *out) {
 static void unconstrain(struct popup *popup) {
     struct window *window = xdg_window(popup->popup->base);
     struct wlr_box box;
-    if (window && window_popup_box(window, &box))
+    if (window && window_popup_box(window, &box)) {
         wlr_xdg_popup_unconstrain_from_box(popup->popup, &box);
+        return;
+    }
+    /* A layer surface's popup (a panel menu) is constrained to its output. */
+    layers_unconstrain_popup(popup->popup);
 }
 
 static void handle_popup_commit(struct wl_listener *listener, void *data) {

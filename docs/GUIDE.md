@@ -870,9 +870,14 @@ This is what lets screenshot tools such as Enquadre, slurp and Flameshot put a
 fullscreen selector on the right output above the panel. `tests/layer-shell-smoke.sh`
 runs slurp against a headless session and checks the selection it returns.
 
-Not arranged yet: exclusive zones (a top or bottom panel does not reserve work
-area, and the shell's panel stays where it is) and popups (a menu's surface is
-not positioned). Touch input also goes to windows, not layer surfaces.
+Positive exclusive zones shrink the work area: each edge of an output reserves the
+largest zone anchored to it, the world's `workArea` reports the remainder, and a
+zero-zone surface is arranged inside it. The shell's own panel does not move.
+A layer surface's popups are constrained to the output rather than to the panel
+box, so a menu can open past the panel's edge while staying on screen.
+`tests/layer-panel-smoke.sh` runs a panel with an 80px zone and a popup placed at
+x=900 on a 1024-wide output: the world sees the shorter work area, and the popup
+is slid back to x=824. Touch input still goes to windows, not layer surfaces.
 
 ## Screen sharing and global shortcuts
 

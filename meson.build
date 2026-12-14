@@ -268,3 +268,28 @@ foreach name : ['wlr-virtual-pointer-unstable-v1', 'virtual-keyboard-unstable-v1
 endforeach
 executable('smoothium-drive', 'tests/drive.c', drive_protocols,
            dependencies: [wayland_client, xkbcommon])
+
+# A minimal layer-shell panel for tests/layer-panel-smoke.sh: top edge, 80px zone.
+wayland_protocols = dependency('wayland-protocols')
+wayland_protocols_dir = wayland_protocols.get_variable(pkgconfig: 'pkgdatadir')
+xdg_shell_xml = wayland_protocols_dir / 'stable/xdg-shell/xdg-shell.xml'
+layer_panel_protocols = [
+  custom_target('wlr-layer-shell-client-header',
+    input: 'protocols/wlr-layer-shell-unstable-v1.xml',
+    output: 'wlr-layer-shell-unstable-v1-client-protocol.h',
+    command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@']),
+  custom_target('wlr-layer-shell-client-code',
+    input: 'protocols/wlr-layer-shell-unstable-v1.xml',
+    output: 'wlr-layer-shell-unstable-v1-client-protocol.c',
+    command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@']),
+  custom_target('xdg-shell-client-header',
+    input: xdg_shell_xml,
+    output: 'xdg-shell-client-protocol.h',
+    command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@']),
+  custom_target('xdg-shell-client-code',
+    input: xdg_shell_xml,
+    output: 'xdg-shell-client-protocol.c',
+    command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@']),
+]
+executable('layer-panel-client', 'tests/layer-panel-client.c', layer_panel_protocols,
+           dependencies: [wayland_client])

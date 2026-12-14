@@ -407,9 +407,12 @@ static bool parse_transform(const char *name, enum wl_output_transform *out) {
 
 /* The output-local area windows may use, after reservations. */
 static struct box output_work_area(struct output *output) {
-    double left = output->reserve_left, top = output->reserve_top;
-    return (struct box){left, top, fmax(0, output->width - left - output->reserve_right),
-                        fmax(0, output->height - top - output->reserve_bottom)};
+    double left = fmax(output->reserve_left, output->layer_reserve_left);
+    double top = fmax(output->reserve_top, output->layer_reserve_top);
+    double right = fmax(output->reserve_right, output->layer_reserve_right);
+    double bottom = fmax(output->reserve_bottom, output->layer_reserve_bottom);
+    return (struct box){left, top, fmax(0, output->width - left - right),
+                        fmax(0, output->height - top - bottom)};
 }
 
 static void write_output_mode(struct json_writer *w, int width, int height, int32_t refresh,
@@ -537,6 +540,13 @@ void outputs_update_reservations(struct server *server) {
         wl_list_for_each(output, &server->outputs, link) display_damage_whole(output);
         scene_changed(server);
     }
+}
+
+void outputs_layer_reservations_changed(struct server *server) {
+    outputs_report(server);
+    struct output *output;
+    wl_list_for_each(output, &server->outputs, link) display_damage_whole(output);
+    scene_changed(server);
 }
 
 /*

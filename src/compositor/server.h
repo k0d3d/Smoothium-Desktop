@@ -194,6 +194,8 @@ struct output {
     struct display *display;
     /* Reserved by the director's reserve nodes, in logical pixels. */
     double reserve_top, reserve_right, reserve_bottom, reserve_left;
+    /* Reserved by layer-shell exclusive zones, in logical pixels. */
+    double layer_reserve_top, layer_reserve_right, layer_reserve_bottom, layer_reserve_left;
     /* A frame is wanted; one is being built; another was asked for meanwhile; a failed
      * frame waits for the pace timer to try again. */
     bool frame_requested, building, next_frame, retrying;
@@ -489,6 +491,8 @@ void request_frames(struct server *server);
 void output_describe(struct output *output, struct json_writer *writer);
 const char *output_name(struct output *output);
 void outputs_update_reservations(struct server *server);
+/* Layer exclusive zones changed: report the new work areas and redraw the scene. */
+void outputs_layer_reservations_changed(struct server *server);
 bool output_configure(struct server *server, const struct json_value *message,
                       struct protocol_error *error);
 /* Power OUTPUT, or every output when NULL, on or off (DPMS); off, WAKE_ON_INPUT says
