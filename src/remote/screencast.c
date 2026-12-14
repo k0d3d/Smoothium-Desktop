@@ -160,12 +160,14 @@ static const char introspection[] =
     "<arg type='u' direction='out'/><arg type='a{sv}' direction='out'/>"
     "</method>"
     "<method name='BindShortcuts'>"
-    "<arg type='o' direction='in'/><arg type='a(sa{sv})' direction='in'/>"
+    "<arg type='o' direction='in'/><arg type='o' direction='in'/>"
+    "<arg type='a(sa{sv})' direction='in'/>"
     "<arg type='s' direction='in'/><arg type='a{sv}' direction='in'/>"
     "<arg type='u' direction='out'/><arg type='a{sv}' direction='out'/>"
     "</method>"
     "<method name='ListShortcuts'>"
-    "<arg type='o' direction='in'/><arg type='a{sv}' direction='in'/>"
+    "<arg type='o' direction='in'/><arg type='o' direction='in'/>"
+    "<arg type='a{sv}' direction='in'/>"
     "<arg type='u' direction='out'/><arg type='a{sv}' direction='out'/>"
     "</method>"
     "<signal name='Activated'>"
@@ -936,11 +938,12 @@ static void global_shortcuts_method(GDBusConnection *bus, const char *sender, co
         g_variant_unref(options);
         return;
     }
-    const char *handle;
+    const char *request, *handle;
     if (!strcmp(name, "BindShortcuts")) {
         const char *parent;
         GVariant *shortcuts, *options;
-        g_variant_get(parameters, "(&o@a(sa{sv})&s@a{sv})", &handle, &shortcuts, &parent, &options);
+        g_variant_get(parameters, "(&oo@a(sa{sv})&s@a{sv})", &request, &handle, &shortcuts,
+                      &parent, &options);
         struct shortcut_session *session = find_shortcut_session(screencast, handle);
         if (!session || strcmp(session->sender, sender)) {
             respond(invocation, RESPONSE_OTHER);
@@ -953,7 +956,7 @@ static void global_shortcuts_method(GDBusConnection *bus, const char *sender, co
     }
     if (!strcmp(name, "ListShortcuts")) {
         GVariant *options;
-        g_variant_get(parameters, "(&o@a{sv})", &handle, &options);
+        g_variant_get(parameters, "(&oo@a{sv})", &request, &handle, &options);
         struct shortcut_session *session = find_shortcut_session(screencast, handle);
         if (!session || strcmp(session->sender, sender)) {
             respond(invocation, RESPONSE_OTHER);

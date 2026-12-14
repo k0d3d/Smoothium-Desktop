@@ -98,9 +98,11 @@ set changes in `desktop/desktop.tsx`. It is unit-tested but not yet accepted.
   `org.freedesktop.portal.GlobalShortcuts` and check it fires from a focused
   client, repeats once, emits `Deactivated`, does not fire while the session is
   locked, and disappears when the application exits. `tests/test-screencast.c`
-  covers the backend against a stand-in frontend; the real portal frontend and
-  a client that adopts the portal are the gap. Enquadre's capture keys are
-  desktop command bindings, not portal sessions.
+  covers the backend against a stand-in frontend. The real portal frontend and
+  Enquadre's `--portal-shortcuts` client now bind and launch both capture keys
+  against a headless Smoothium backend on a private bus; check the same on the
+  physical seat after logging into the updated compositor. Enquadre's capture
+  keys are portal bindings, not desktop command bindings.
 - [ ] **Layer surfaces.** Run Enquadre, slurp and Flameshot on the seat: the
   selector should cover the requested output, sit above the panel, take pointer
   and keyboard input, and disappear while locked. `tests/layer-shell-smoke.sh`

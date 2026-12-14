@@ -892,7 +892,9 @@ installs [`data/smoothium.portal`](../data/smoothium.portal) and
 [`smoothium-portals.conf`](../data/smoothium-portals.conf) for the portal
 frontend and restarts the frontend, so ScreenCast and GlobalShortcuts requests
 reach the compositor; [`data/README.md`](../data/README.md) explains the files
-for other setups.
+for other setups. The backend's `BindShortcuts` and `ListShortcuts` methods take
+the request-handle path before the session-handle path; the frontend rejects
+the call with `InvalidArgs` without it.
 
 GlobalShortcuts lets an application ask for a trigger such as
 `CTRL+SHIFT+F9`; the compositor matches it in the seat's input path, before the

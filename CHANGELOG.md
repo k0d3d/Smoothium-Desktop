@@ -28,6 +28,8 @@
   with their session or application. `data/smoothium.portal` and
   `smoothium-portals.conf` route the interface, and
   `scripts/setup-desktop-session` adds the routing to an existing config.
+  `BindShortcuts` and `ListShortcuts` take the portal request handle before the
+  session handle, as the frontend requires.
 
 ### Changed
 
@@ -97,11 +99,15 @@
   sharing and mixed refresh remain open.
 - `tests/baseline-smoke.sh` puts a stand-in `enquadre` on `PATH` and checks that
   Super+Shift+S and Super+Shift+R launch `--screen` and `--capture`.
-- `tests/test-screencast.c` binds a global shortcut, matches a simulated key
-  press, checks `Activated` and `Deactivated`, and checks that typing keys,
-  Num Lock triggers, unknown keys and a trigger held by another session are
-  refused, that `ListShortcuts` returns the binding and that closing the
-  session removes it.
+- `tests/test-screencast.c` binds a global shortcut with the portal's request
+  and session handles, matches a simulated key press, checks `Activated` and
+  `Deactivated`, and checks that typing keys, Num Lock triggers, unknown keys
+  and a trigger held by another session are refused, that `ListShortcuts`
+  returns the binding and that closing the session removes it. On 2026-12-14,
+  on a private session bus with the real `xdg-desktop-portal` frontend, a
+  headless Smoothium backend and Enquadre's `--portal-shortcuts` client bound
+  `Super+Shift+S`/`R`; a simulated `Super+Shift+R` launched Enquadre's region
+  capture from the `Activated` signal.
 - `tests/pam-helper-smoke.sh` checks usage, missing-service, wrong-password and
   permitting-stack paths without touching a real account.
 - `tests/logind-smoke.sh` drives the sleep/lock bridge against a stand-in

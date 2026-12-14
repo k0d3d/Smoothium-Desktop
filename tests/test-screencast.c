@@ -182,6 +182,9 @@ static void reply_finish(struct reply *reply) {
 
 /* The response code of a portal method's reply, or -1 for an error; *RESULTS is the caller's. */
 static int response_code(struct reply *reply, GVariant **results) {
+    if (results) {
+        *results = NULL;
+    }
     if (!reply->done || !reply->value) {
         return -1;
     }
@@ -308,9 +311,11 @@ static int bind_shortcut(const char *session, const char *id, const char *trigge
     GVariantBuilder list;
     g_variant_builder_init(&list, G_VARIANT_TYPE("a(sa{sv})"));
     g_variant_builder_add(&list, "(sa{sv})", id, &properties);
+    char request[128];
+    make_path(request, sizeof(request), "request");
     return call_shortcuts(
         "BindShortcuts",
-        g_variant_new("(o@a(sa{sv})s@a{sv})", session, g_variant_builder_end(&list), "",
+        g_variant_new("(oo@a(sa{sv})s@a{sv})", request, session, g_variant_builder_end(&list), "",
                       empty_options()),
         reply);
 }
@@ -849,8 +854,10 @@ static void test_shortcuts(void) {
     reply_finish(&reply);
 
     struct reply list;
+    char request[128];
+    make_path(request, sizeof(request), "request");
     code = call_shortcuts("ListShortcuts",
-                          g_variant_new("(o@a{sv})", session, empty_options()), &list);
+                          g_variant_new("(oo@a{sv})", request, session, empty_options()), &list);
     CHECK(code == 0 && shortcut_bound(&list, "capture", "Ctrl+Shift+F9"),
           "ListShortcuts returns the bound trigger");
     reply_finish(&list);
