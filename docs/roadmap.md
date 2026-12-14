@@ -8,11 +8,16 @@
 
 1. **Window ownership:** verify GTK title-bar and Super drags in both directions, including maximized windows and dialogs. Keep positions local to the owning monitor; convert through layout coordinates only during transfer. No stale previews on release, workspace changes, cancellation or unplug.
 2. **Activities:** each monitor shows its own windows. Test local and remote thumbnail drops, monitor-only drops, keyboard navigation, focus, empty workspace pruning and repeated back-and-forth moves.
-3. **Capture:** Super+Shift+R hands a native PNG to Enquadre. Verify editing and saving on both physical displays. The session exports ScreenCast, not a general Screenshot portal; native region capture remains open.
+3. **Capture:** Super+Shift+S runs `enquadre --screen` (the monitor under the
+   pointer to the clipboard at once); Super+Shift+R runs `enquadre --capture`
+   (its frozen selector, then the editor). Print keeps Smoothium's native
+   capture. Verify both on the two physical displays. The session exports
+   ScreenCast, not a general Screenshot portal; Enquadre captures through
+   wlr-screencopy.
 4. **Motion and theme:** check interrupted transitions, reduced motion, text clarity, preview sizing and glass contrast with light and dark content. Measure frame pacing on both monitors.
 5. **Exit:** repeat the above in daily use. Restore optional features individually only after owner confirmation.
 
-`sh tests/baseline-smoke.sh` in the Smoothium checkout exercises a real GTK header bar, Super drag, a reverse Activities transfer and a remote workspace drop on two virtual outputs. With Enquadre installed it also checks that an additional window opens. Physical validation is still required.
+`sh tests/baseline-smoke.sh` in the Smoothium checkout exercises a real GTK header bar, Super drag, a reverse Activities transfer and a remote workspace drop on two virtual outputs. A stand-in `enquadre` records the commands the two capture shortcuts run. Physical validation is still required.
 
 ## Physical-seat backlog
 
@@ -79,8 +84,8 @@ set changes in `desktop/desktop.tsx`. It is unit-tested but not yet accepted.
   client, repeats once, emits `Deactivated`, does not fire while the session is
   locked, and disappears when the application exits. `tests/test-screencast.c`
   covers the backend against a stand-in frontend; the real portal frontend and
-  a client that adopts the portal are the gap. Enquadre still needs to bind its
-  capture shortcut through the portal on Wayland.
+  a client that adopts the portal are the gap. Enquadre's capture keys are
+  desktop command bindings, not portal sessions.
 
 ### P2 — necessary, after P1
 
@@ -388,7 +393,7 @@ The owner asked for a real design language other agents can implement, then a fe
 - Top bar and popovers on every output; the clipboard/bell tray and the open popover follow the output you clicked. Overview opens on the pointer output.
 - Glass Quick Settings, calendar, notifications, clipboard, Displays, Share picker, dock previews and Switchboard surfaces with radius 20 / padding 12 / inner 8; iconography on every Quick Settings row and media transport; accent rationed to active rims, focus, the workspace thumb and the running dot.
 - Inter for UI and JetBrains Mono for telemetry, with Cantarell/FiraCode fallbacks; window controls use symbolic close/restore; the bar shows the installed app name, not the raw app id.
-- Design board at `desktop/design.tsx` (`sh tests/design-smoke.sh`), headless capture via `DESKTOP_SHOT`, and screenshots via Print, Super+Shift+S or Quick Settings → Screenshot (saved to `~/Pictures/Screenshots`, copied to the clipboard).
+- Design board at `desktop/design.tsx` (`sh tests/design-smoke.sh`), headless capture via `DESKTOP_SHOT`, and screenshots via Print or Quick Settings → Screenshot (saved to `~/Pictures/Screenshots`, copied to the clipboard). Super+Shift+S and Super+Shift+R run Enquadre's screen and selector captures instead.
 - 54 unit tests, TypeScript and the full headless suite pass, including the two-monitor overview, edge workspace, lock, recovery and design-board smokes.
 
 **Review findings**

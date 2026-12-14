@@ -9,6 +9,9 @@ import { fileURLToPath } from "node:url";
 import { build } from "../../sdk/node_modules/esbuild/lib/main.js";
 
 delete process.env.DESKTOP_OPTIONS;
+// The suite may run inside a login session whose profile marker is set; these
+// tokens are the defaults, so take the personal policy explicitly.
+process.env.DESKTOP_BASELINE = "0";
 
 const sdk = new URL("../../sdk/src/motion.ts", import.meta.url).pathname;
 const result = await build({

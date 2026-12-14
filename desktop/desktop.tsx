@@ -178,7 +178,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   }, [outputs.length]);
 
 
-  async function captureScreen(edit = false) {
+  async function captureScreen() {
     const target = outputs.find(o => o.name === pointerOutput) ?? primary;
     if (!target) return;
     try {
@@ -188,10 +188,6 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       const stamp = new Date().toISOString().replace(/[:.]/g, "-");
       const file = join(directory, `Smoothium-${stamp}.png`);
       await writeFile(file, png, {mode:0o600});
-      if (edit) {
-        launch(["enquadre",file]);
-        return;
-      }
       await copyData("image/png", png);
       notify({title: "Screenshot saved", body: file}, {always: true});
       console.info(`[screenshot] ${file}`);
@@ -441,9 +437,11 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
         onPress={()=>openOn(activeOutput.name, popup === "quick" ? null : "quick")} />}
       {popup && <Shortcut keys="Escape" onPress={()=>open(null)} />}
       <Shortcut keys="Print" onPress={() => void captureScreen()} />
-      <Shortcut keys="Super+Shift+s" onPress={() => void captureScreen()} />
-      {/* Smoothium provides ScreenCast but not the Screenshot portal. */}
-      {!sharingPrompt && <Shortcut keys="Super+Shift+r" onPress={() => void captureScreen(true)} />}
+      {/* Enquadre owns the capture UI: S takes the monitor under the pointer to the
+          clipboard at once, R opens its frozen selector and hands it to the editor. */}
+      <Shortcut keys="Super+Shift+s" onPress={() => void launch(["enquadre", "--screen"])} />
+      {!sharingPrompt &&
+        <Shortcut keys="Super+Shift+r" onPress={() => void launch(["enquadre", "--capture"])} />}
       <Services output={servicesOutput} active={view==="desktop" && !trigger && !sharingPrompt}
         fullscreen={!!servicesFullscreen} popup={popup} open={(name)=>openOn(servicesOutput.name,name)} />
       {!busy && <SharePicker shares={shares} output={primary} />}

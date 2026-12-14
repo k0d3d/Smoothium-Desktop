@@ -3,7 +3,15 @@ set -eu
 cd "$(dirname "$0")/.."
 export DESKTOP_BASELINE=1 OUTPUTS=2 SIZE=1920x1080 DBUS_SYSTEM_BUS_ADDRESS=unix:path=/dev/null
 export XDG_CURRENT_DESKTOP=smoothium
-if command -v enquadre >/dev/null; then export CHECK_EDITOR=1; fi
+# The capture shortcuts launch Enquadre; a stand-in records the command they run.
+bin=$(mktemp -d "${TMPDIR:-/tmp}/smoothium-enquadre.XXXXXX")
+trap 'rm -rf "$bin"' EXIT
+cat > "$bin/enquadre" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "${SMOOTHIUM_TEST_SCRATCH:?}/enquadre.log"
+SH
+chmod +x "$bin/enquadre"
+export PATH="$bin:$PATH"
 result=$(tests/headless.sh desktop/desktop.tsx tests/baseline.drive 20)
 echo "$result"
 node --input-type=module - "${result##*screenshots: }" <<'JS'
@@ -26,6 +34,7 @@ assert.equal(both.monitor[id], "HEADLESS-2");
 assert.equal(both.owner[id], both.active);
 assert.equal(both.active, 2, "drop on remote thumbnail switches workspace");
 assert.deepEqual(both.order, [2,3]);
-if (process.env.CHECK_EDITOR) assert.equal(state("editor").stack.length,2,"Enquadre editor opened");
+assert.deepEqual(read("enquadre.log").trim().split("\n"), ["--screen", "--capture"],
+  "capture shortcuts launched Enquadre");
 assert.doesNotMatch(read("log"), /TypeError|ReferenceError|Uncaught|failed to load/i);
 JS

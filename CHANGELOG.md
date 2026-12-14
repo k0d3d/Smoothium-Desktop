@@ -14,6 +14,14 @@
   `smoothium-portals.conf` route the interface, and
   `scripts/setup-desktop-session` adds the routing to an existing config.
 
+### Changed
+
+- Super+Shift+S now runs `enquadre --screen`, taking the monitor under the
+  pointer to the clipboard at once, and Super+Shift+R runs
+  `enquadre --capture`, its frozen selector. Print keeps Smoothium's native
+  capture. The earlier handoff saved a Smoothium PNG and opened Enquadre's
+  editor.
+
 ### Fixed
 
 - Reconnecting a monitor no longer leaves the outputs auto-placed at the end of
@@ -41,6 +49,8 @@
 
 ### Tests
 
+- `tests/baseline-smoke.sh` puts a stand-in `enquadre` on `PATH` and checks that
+  Super+Shift+S and Super+Shift+R launch `--screen` and `--capture`.
 - `tests/test-screencast.c` binds a global shortcut, matches a simulated key
   press, checks `Activated` and `Deactivated`, and checks that typing keys,
   Num Lock triggers, unknown keys and a trigger held by another session are
