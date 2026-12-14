@@ -4,6 +4,7 @@ import {
   type OutputInfo, type ShareInfo,
 } from "smoothium";
 import { sources } from "../policy/shareSources.js";
+import { bar } from "../settings.js";
 
 function Request({request,output}: {request:ShareInfo;output:OutputInfo}) {
   const choices = sources(request.types,useOutputs(),useWindows());
@@ -56,7 +57,7 @@ export function SharePicker({shares,output}: {shares:readonly ShareInfo[];output
   const running = shares.filter(s=>s.source!==null);
   if (!shares.length) return null;
   return <Screen output={output.name}>
-    {!!running.length && <Rect x={output.width/2-110} width={220} height={32} radius={12} fill="#b6283f"
+    {!!running.length && <Rect x={output.width/2-110} y={bar+8} width={220} height={32} radius={12} fill="#b6283f"
       onPointerDown={()=>running.forEach(s=>cancelShare(s.id))}>
       <Text width={220} y={7} size={14} weight={600} color="white" align="center" interactive={false}>
         {running.length===1?"Stop sharing":`Stop all sharing (${running.length})`}
