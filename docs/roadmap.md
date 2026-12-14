@@ -30,6 +30,15 @@ Priority from the 14 December review: fix the hotplug regression, then PAM,
 suspend/resume/lid and XWayland; PolicyKit and PipeWire sharing follow. Gestures
 and the remaining accessibility work are deferred.
 
+**Seat progress (2026-12-14):** fractional scaling at 125%, 150% and 200% with
+the other output at 100% was verified, including pointer movement across the
+seam, cross-output window drags, bar/rail/dock geometry, cursor size, text and
+frame pacing. A hotplug while windows were running restored the layout and the
+windows. PAM unlock was verified with repeated wrong passwords and then the
+correct one. Still open: `LockedHint=yes` captured with the session left
+locked, mixed refresh (both outputs are 60 Hz), the rest of the hotplug matrix,
+suspend/resume, XWayland and a real GlobalShortcuts client.
+
 ### P0 — monitor hotplug regression
 
 Observed on the seat: after DP-3 was unplugged and replugged, the outputs were
@@ -44,8 +53,9 @@ set changes in `desktop/desktop.tsx`. It is unit-tested but not yet accepted.
   the focused or a maximized window. Expect windows rescued to a remaining
   output, their home monitor and local box restored on reconnect, the saved
   arrangement restored on reconnect, no stale overview card or drag preview,
-  and workspace/pointer state following the new layout. Do not accept this
-  until the DP-3/HDMI-A-1 scatter is reproduced and then observed fixed.
+  and workspace/pointer state following the new layout. A replug while windows
+  were running was verified on 2026-12-14; mirror/extend, primary changes and a
+  removed output owning the focused or maximized window remain to check.
   Headless stand-ins: `tests/displays.drive`, `tests/desktop.drive`; the real
   connector event and physical layout are the gap.
 - [ ] **Fractional scaling and mixed refresh.** Exercise 1.25, 1.5 and 2.0
@@ -55,8 +65,9 @@ set changes in `desktop/desktop.tsx`. It is unit-tested but not yet accepted.
   text crispness and frame pacing. The Displays panel offers 100, 125, 150,
   175 and 200%, and `tests/displays-smoke.sh` applies 125, 150 and 200% in turn
   on one virtual output, checking the saved scale and a clean damage check. The
-  physical pointer mapping, cross-output drag and mixed refresh rates remain
-  the gap.
+  seat verified 125%, 150% and 200% with the other output at 100%, cross-output
+  pointer and drags, chrome geometry, cursor, text and pacing; mixed refresh
+  remains the gap because both outputs are 60 Hz.
 
 ### P1 — next
 
@@ -67,6 +78,9 @@ set changes in `desktop/desktop.tsx`. It is unit-tested but not yet accepted.
   notifications are delivered again after unlock. The helper's usage,
   missing-service, rejection and permitting-stack success paths run in
   `tests/pam-helper-smoke.sh`; the real account password still needs the seat.
+  Repeated wrong passwords then the correct one were verified on 2026-12-14.
+  Lock the session again and leave it locked to capture `LockedHint=yes`; send a
+  notification after unlocking to confirm notifications return.
 - [ ] **Suspend and resume.** Suspend from Quick Settings and from
   `systemctl suspend`; resume by keyboard and power button. Check lock state,
   output modes, pointer position, focused window, frame pacing and any stale
