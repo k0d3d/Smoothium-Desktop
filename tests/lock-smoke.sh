@@ -8,7 +8,7 @@ case "${1:-manual}" in
     restart) drive=lock-recovery; timeout=0 ;;
     *) exit 2 ;;
 esac
-result=$(DESKTOP_IDLE_SECONDS=$timeout OUTPUTS=2 SIZE=1024x768 tests/headless.sh examples/desktop.tsx "tests/$drive.drive" 9)
+result=$(DESKTOP_IDLE_SECONDS=$timeout OUTPUTS=2 SIZE=1024x768 tests/headless.sh desktop/desktop.tsx "tests/$drive.drive" 9)
 echo "$result"
 node --input-type=module - "${result##* }" "$drive" <<'JS'
 import assert from "node:assert/strict";

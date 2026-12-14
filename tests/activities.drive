@@ -12,20 +12,15 @@ spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/dro
 sleep 200
 key Escape
 sleep 300
+chord alt+F4
+sleep 500
 chord super+a
 sleep 500
-type settings
+type foot
 sleep 350
 key Return
-sleep 2300
-spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/settings.json"
+sleep 1500
+spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/search.json"
 sleep 200
 chord alt+F4
 sleep 500
-key Super_L
-sleep 350
-type foot
-sleep 250
-key Return
-sleep 600
-chord alt+F4

@@ -1,0 +1,31 @@
+#!/bin/sh
+# Frame costs during a workspace slide and the overview opening, headless 1080p.
+set -eu
+root="${PROSCENIUM_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+cd "$root"
+drive=$(mktemp /tmp/opencode/desktop-frames-XXXXXX.drive)
+trap 'rm -f "$drive"' EXIT
+cat > "$drive" <<'EOF'
+extent 1920 1080
+spawn foot
+sleep 700
+spawn foot
+sleep 1400
+chord super+Page_Down
+sleep 1200
+key Super_L
+sleep 1600
+EOF
+result=$(DESKTOP_OPTIONS=$("$root/scripts/desktop-config" show) \
+DBUS_SYSTEM_BUS_ADDRESS=unix:path=/dev/null CHECK=0 PROSCENIUM_FRAME_LOG=1 SIZE=1920x1080 \
+    tests/headless.sh desktop/desktop.tsx "$drive" 7)
+echo "$result"
+scratch=${result##* }
+echo "frames, total ms p50 p95 max; build p95; draw p95"
+grep -o 'total=[0-9.]*' "$scratch/log" | cut -d= -f2 | sort -n | awk '
+{ v[NR]=$1 }
+END { if (!NR) { print "no frames"; exit }
+  printf "%d %.2f %.2f %.2f\n", NR, v[int(NR*.5)], v[int(NR*.95)], v[NR] }'
+grep -o 'build=[0-9.]*' "$scratch/log" | cut -d= -f2 | sort -n | awk '{v[NR]=$1} END {printf "build p50 %.2f p95 %.2f\n", v[int(NR*.5)], v[int(NR*.95)]}'
+grep -o 'draw=[0-9.]*' "$scratch/log" | cut -d= -f2 | sort -n | awk '{v[NR]=$1} END {printf "draw p50 %.2f p95 %.2f\n", v[int(NR*.5)], v[int(NR*.95)]}'
+echo "slow frames over 50 ms: $(grep -c 'a frame took' "$scratch/log" || true)"

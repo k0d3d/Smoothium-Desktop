@@ -10,7 +10,7 @@ cp "$port/baseline/phase8/defaults.json" "$DESKTOP_CONFIG"
 export DESKTOP_EDITOR="$port/desktop-config"
 DESKTOP_OPTIONS=$("$DESKTOP_EDITOR" show)
 export DESKTOP_OPTIONS
-result=$(SIZE=1024x768 tests/headless.sh examples/desktop.tsx tests/preferences.drive 10)
+result=$(SIZE=1024x768 tests/headless.sh desktop/desktop.tsx tests/preferences.drive 10)
 echo "$result"
 node --input-type=module - "${result##* }" <<'JS'
 import assert from "node:assert/strict";

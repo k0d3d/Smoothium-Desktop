@@ -1,0 +1,14 @@
+{
+  "extends": "../examples/tsconfig.json",
+  "include": [
+    "main.tsx",
+    "design.tsx",
+    "*.ts",
+    "shell/*.tsx",
+    "policy/*.ts",
+    "system/*.ts",
+    "ui/*.ts",
+    "ui/*.tsx",
+    "../examples/assets.d.ts"
+  ]
+}

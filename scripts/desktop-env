@@ -1,0 +1,16 @@
+# Shared by run-nested and desktop-session. Only the wallpaper follows live GNOME changes.
+root=$(cd "$(dirname "$0")/.." && pwd)
+DESKTOP_EDITOR="$root/scripts/desktop-config"
+DESKTOP_OPTIONS=$("$DESKTOP_EDITOR" show)
+export DESKTOP_EDITOR DESKTOP_OPTIONS
+if [ -z "${DESKTOP_WALLPAPER:-}" ]; then
+    uri=$(gsettings get org.gnome.desktop.background picture-uri-dark 2>/dev/null || true)
+    case "$uri" in
+        "'file://"*) uri=${uri#*file://}; export DESKTOP_WALLPAPER="${uri%\'}" ;;
+    esac
+fi
+export PROSCENIUM_REMOTE=off
+unset PROSCENIUM_REMOTE_TOKEN
+export PROSCENIUM_ROOT="$root"
+export PATH="$HOME/.nvm/versions/node/v24.10.0/bin:$PATH"
+cd "$root"

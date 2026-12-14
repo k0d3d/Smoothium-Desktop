@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-result=$(DESKTOP_FAVORITES="['foot.desktop']" SIZE=1024x768 tests/headless.sh examples/desktop.tsx tests/chrome.drive 10)
+result=$(DESKTOP_FAVORITES="['foot.desktop']" SIZE=1024x768 tests/headless.sh desktop/desktop.tsx tests/chrome.drive 10)
 echo "$result"
 node --input-type=module - "${result##* }" <<'JS'
 import assert from "node:assert/strict";

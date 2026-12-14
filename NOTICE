@@ -1,0 +1,17 @@
+Proscenium Desktop
+Copyright 2026 Seungheon Oh and the desktop fork contributors
+
+This repository is a private fork of Proscenium, the Wayland compositor whose
+scene is a React program, originally by Seungheon Oh:
+https://github.com/SeungheonOh/proscenium
+
+The desktop shell under desktop/ is derived from the upstream examples and
+from modules under examples/lib/system and examples/omarchy/system. Those
+modules are vendored into desktop/system/ so the desktop can be built and
+packaged independently of the examples tree.
+
+Licensed under the BSD 3-Clause License. The full text is in LICENSE and must
+be retained with the source. Binary distributions must reproduce it in their
+documentation. Neither the copyright holder's name nor the names of the
+contributors may be used to endorse or promote products derived from this
+software without specific prior written permission.

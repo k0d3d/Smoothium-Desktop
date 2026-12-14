@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 dir=$(mktemp -d /tmp/prosc-design-XXXXXX)
 trap 'rm -rf "$dir"' EXIT
 result=$(DESIGN_SHOT="$dir" DBUS_SYSTEM_BUS_ADDRESS=unix:path=/dev/null SIZE=1200x900 \
-    tests/headless.sh examples/design.tsx tests/design.drive 3)
+    tests/headless.sh desktop/design.tsx tests/design.drive 3)
 echo "$result"
 node --input-type=module - "$dir/design.png" <<'JS'
 import assert from "node:assert/strict";

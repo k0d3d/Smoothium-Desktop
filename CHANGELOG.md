@@ -1,0 +1,64 @@
+# Changelog
+
+## v0.1-floating-baseline — 2026-12-14
+
+The first standalone import of the desktop shell, moved out of `examples/`
+and frozen at the tested GNOME-like floating baseline.
+
+### Desktop
+
+- Floating workspaces shared across outputs, one trailing empty workspace,
+  stable window identities and monitor-local persisted boxes.
+- Cross-monitor and cross-workspace drag and drop, including drags from the
+  overview to another output's workspace thumbnails, without preferring the
+  source output.
+- Per-output overview, window previews, search across windows, applications
+  and GNOME settings panels.
+- Top bar, notification and quick-settings popovers, lock, session controls,
+  capture and the Enquadre handoff.
+- Glass theme with a profile imported from GNOME; design tokens, primitives,
+  motion and the design board under `desktop/ui/` and `desktop/design.tsx`.
+
+### Baseline mode
+
+- New policy gate selected by `~/.config/proscenium/baseline` or
+  `DESKTOP_BASELINE=1`.
+- Baseline disables tiling, snapping, edge-hold transfer, the dock, Vitals,
+  clipboard history, indicators, window buttons, custom switchboard ranking
+  and Stay Awake.
+- Baseline keeps Activities, Alt+Tab/Super+Tab, search, previews, workspace
+  navigation, notifications, session controls, capture and the glass theme.
+- The personal profile remains in `~/.config/proscenium/desktop.json`;
+  removing the marker restores it on the next reload.
+
+### Layout and tooling
+
+- The application moved from `examples/desktop*` to `desktop/`; the vendor
+  closure for its platform modules lives in `desktop/system/`.
+- The entry keeps the basename `desktop.tsx`, so persistent state remains
+  `$XDG_STATE_HOME/proscenium/desktop.json` with no migration.
+- `scripts/desktop-session` launches the seat, `scripts/run-nested` previews
+  inside a Wayland session, `scripts/desktop-config` edits the profile, and
+  the measurement scripts now resolve the repository from their own path.
+- The captured GNOME snapshot moved to
+  `$XDG_DATA_HOME/proscenium/baseline/` (default
+  `~/.local/share/proscenium/baseline/`), outside version control.
+
+### Tests
+
+- 52 unit tests over the pure policy modules and the token contract.
+- Headless smoke suites: baseline, desktop, activities, activities-two,
+  edge-workspace, design, chrome, preferences, services, displays, recovery,
+  xwayland and lock.
+- `tsc -p desktop` is clean.
+
+### Known limits
+
+- Real monitor hotplug, mixed refresh and fractional scaling, physical
+  gestures, PolicyKit authorization and live PipeWire sharing still need the
+  physical seat.
+- GNOME Control Center crashes in the headless test bus in this environment;
+  the activities suite launches a terminal to exercise search-to-launch, and
+  the settings-panel command is covered by unit tests.
+- The baseline still uses client-side title bars; shell-side window chrome is
+  a later design decision.

@@ -1,0 +1,224 @@
+#!/usr/bin/python3
+"""Import GNOME preferences once; edit a separate, validated Proscenium profile."""
+import json
+import os
+from pathlib import Path
+import re
+import sys
+from tempfile import NamedTemporaryFile
+
+os.umask(0o077)
+# The captured GNOME snapshot is private user data, not part of the checkout.
+data = Path(os.getenv("XDG_DATA_HOME", Path.home()/".local"/"share"))/"proscenium"/"baseline"
+snapshot = Path(os.getenv("DESKTOP_CAPTURE", data/"phase8"))
+enabled = Path(os.getenv("DESKTOP_CAPTURE_ENABLED", snapshot.parent/"enabled.txt"))
+config = Path(os.getenv("DESKTOP_CONFIG", Path(os.getenv("XDG_CONFIG_HOME", Path.home()/".config"))/"proscenium"/"desktop.json"))
+defaults = snapshot/"defaults.json"
+limits = {
+    "tiling.innerGap": (0,96), "tiling.outerGap": (0,96), "tiling.edge": (1,100),
+    "dock.iconSize": (16,48), "dock.opacity": (0,100), "panel.opacity": (0,100),
+    "panel.indicatorOpacity": (0,255), "panel.refreshSeconds": (1,60),
+    "theme.radius": (0,32), "theme.slideMs": (0,1000), "switcher.previewMs": (0,3000),
+    "switcher.visitMs": (0,10000), "session.idleSeconds": (0,86400),
+}
+
+def write(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with NamedTemporaryFile("w", dir=path.parent, delete=False) as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    os.replace(f.name, path)
+
+def capture():
+    from gi.repository import Gio
+    source = Gio.SettingsSchemaSource.get_default()
+    schemas = {}
+    def collect(schema):
+        if not schema or not schema.get_path():
+            return
+        settings = Gio.Settings.new_full(schema, None, None)
+        schemas[schema.get_id()] = {k: settings.get_value(k).unpack() for k in sorted(schema.list_keys())
+                                    if k not in ("device-list","devices","id","window-app-states","known-wm-classes")}
+    for name in ("org.gnome.desktop.interface","org.gnome.desktop.session","org.gnome.desktop.screensaver",
+                 "org.gnome.shell.keybindings","org.gnome.desktop.wm.keybindings","org.gnome.shell.extensions.ding",
+                 "org.gnome.shell.extensions.dash-to-dock","org.gnome.shell.extensions.appindicator"):
+        collect(source.lookup(name, True))
+    original = enabled.read_text().splitlines() if enabled.is_file() else []
+    shell = Gio.Settings.new("org.gnome.shell")
+    current = shell.get_strv("enabled-extensions")
+    for uuid in sorted(set(original + current)):
+        directory = Path.home()/".local/share/gnome-shell/extensions"/uuid/"schemas"
+        if not (directory/"gschemas.compiled").exists():
+            continue
+        local = Gio.SettingsSchemaSource.new_from_directory(str(directory),source,False)
+        for name in local.list_schemas(False)[0]:
+            collect(local.lookup(name, False))
+    write(snapshot/"gnome.json",dict(original=original,current=current,favorites=shell.get_strv("favorite-apps"),schemas=schemas))
+    ext = lambda name: schemas.get("org.gnome.shell.extensions."+name,{})
+    tile, dock, vitals = ext("tilingshell"), ext("dash-to-dock"), ext("vitals")
+    bar = schemas.get("com.ftpix.transparentbar",{})
+    ui = schemas["org.gnome.desktop.interface"]
+    accent = {"yellow":"#e5a50a","orange":"#ff7800","red":"#e01b24","green":"#2ec27e","teal":"#2190a4",
+              "purple":"#9141ac","pink":"#d56199","slate":"#6f8396","blue":"#3584e4"}
+    layouts = json.loads(tile.get("layouts-json","[]"))
+    ratios = [l["tiles"][0]["width"] for l in layouts if len(l["tiles"])==2 and l["tiles"][0]["height"]==1]
+    sensors = vitals.get("hot-sensors",[])
+    screen = schemas["org.gnome.desktop.screensaver"]
+    idle = schemas["org.gnome.desktop.session"]["idle-delay"]
+    data = {
+        "tiling":dict(auto=tile.get("enable-autotiling",True),innerGap=tile.get("inner-gaps",16),
+                      outerGap=tile.get("outer-gaps",16),edge=tile.get("edge-tiling-offset",12),ratios=ratios or [.33,.67,.205]),
+        "dock":dict(visible=True,iconSize=dock.get("dash-max-icon-size",24),opacity=round(100*dock.get("background-opacity",.8)),
+                    appsAtTop=dock.get("show-apps-at-top",False),trash=dock.get("show-trash",True)),
+        "theme":dict(compact=ext("theme-studio").get("compact-layout",False),
+                     accent=accent.get(ui["accent-color"],"#3584e4"),background="#101014",radius=9,
+                     slideMs=220 if ui["enable-animations"] else 0,
+                     glass=True,uiFont="Inter",monoFont="JetBrains Mono",reduceMotion=False),
+        "panel":dict(activities=ext("just-perfection").get("activities-button",True),
+                     windowButtons=ext("unite").get("show-window-buttons")=="maximized",
+                     workspaceDots=ext("just-perfection").get("workspace",True),
+                     opacity=bar.get("transparency",100),opaqueMaximized=bar.get("dark-full-screen",True),
+                     indicatorOpacity=ext("appindicator").get("icon-opacity",255),
+                     batteryPercent=ui["show-battery-percentage"],weekday=ui["clock-show-weekday"],date=ui["clock-show-date"],
+                     cpu="_processor_usage_" in sensors,memory="_memory_usage_" in sensors,
+                     refreshSeconds=vitals.get("update-time",5),
+                     bluetoothBattery=ext("Bluetooth-Battery-Meter").get("enable-battery-level-text",True)),
+        "switcher":dict(trackUsage=ext("switchboard").get("track-usage",True),previewMs=400,visitMs=2000),
+        "session":dict(stayAwake=ext("caffeine").get("user-enabled",False),
+                       idleSeconds=idle+screen["lock-delay"] if idle and screen["lock-enabled"] else 0,
+                       lockOnSleep=screen.get("ubuntu-lock-on-suspend",True),
+                       notificationsRight=ext("unite").get("notifications-position")=="right"),
+    }
+    validate(data,data)
+    write(defaults,data)
+    if not config.exists():
+        write(config,data)
+    else:
+        existing = json.loads(config.read_text())
+        updated = {group:{**fields,**existing.get(group,{})} for group,fields in data.items()}
+        if updated!=existing and existing.keys()<=data.keys():
+            validate(updated,data)
+            write(config,updated)
+    print(f"Saved {len(schemas)} schemas in {snapshot}; editable profile: {config}")
+
+def validate(data, template):
+    if not isinstance(data,dict) or data.keys()!=template.keys():
+        raise ValueError("Expected groups: "+", ".join(template))
+    colors = {("theme","accent"),("theme","background")}
+    for group, fields in template.items():
+        if not isinstance(data[group],dict) or data[group].keys()!=fields.keys():
+            raise ValueError(f"Expected {group} fields: "+", ".join(fields))
+        for name, default in fields.items():
+            key = group+"."+name
+            value = data[group][name]
+            if type(value) is not type(default):
+                raise ValueError(f"{key}: expected {type(default).__name__}")
+            if key in limits:
+                low,high = limits[key]
+                if not low<=value<=high:
+                    raise ValueError(f"{key}: expected {low}–{high}")
+            if (group,name) in colors and (not isinstance(value,str) or not re.fullmatch("#[0-9a-fA-F]{6}",value)):
+                raise ValueError(f"{key}: expected #RRGGBB")
+            if isinstance(value,list) and not (1<=len(value)<=32 and all(type(x) in (int,float) and .05<=x<=.95 for x in value)):
+                raise ValueError(f"{key}: enter a JSON list of fractions from 0.05 to 0.95")
+
+def edit(data, template):
+    import gi
+    gi.require_version("Gtk","4.0")
+    gi.require_version("Adw","1")
+    from gi.repository import Gtk, Adw
+    app = Adw.Application(application_id="dev.proscenium.DesktopPreferences")
+    def activate(app):
+        win = Adw.ApplicationWindow(application=app,title="Desktop Preferences",default_width=580,default_height=720)
+        layout = Adw.ToolbarView()
+        header = Adw.HeaderBar()
+        save = Gtk.Button(label="Save",css_classes=["suggested-action"])
+        reset = Gtk.Button(label="Reset")
+        header.pack_start(reset)
+        header.pack_end(save)
+        layout.add_top_bar(header)
+        page = Adw.PreferencesPage()
+        layout.set_content(page)
+        win.set_content(layout)
+        status = Gtk.Label(label="Restart Proscenium after saving. Reset restores the captured values.",wrap=True)
+        layout.add_bottom_bar(status)
+        controls = {}
+        labels = {
+            "auto":"Automatically tile new windows","edge":"Snap distance (px)",
+            "ratios":"Left column fractions (JSON list)","slideMs":"Workspace slide (ms)",
+            "background":"Panel and dock color (#RRGGBB)","accent":"Accent color (#RRGGBB)",
+            "glass":"Frosted glass surfaces","uiFont":"Interface font family",
+            "monoFont":"Monospaced font family","reduceMotion":"Reduce motion",
+            "windowButtons":"Close and restore maximized windows","appsAtTop":"Show Apps at top",
+            "opacity":"Opacity (%)","indicatorOpacity":"Tray opacity (0–255)",
+            "cpu":"CPU usage","memory":"Memory usage","refreshSeconds":"Usage refresh (seconds)",
+            "visitMs":"Minimum focus time (ms)","previewMs":"Preview delay (ms)",
+            "idleSeconds":"Idle lock (seconds, 0 disables)","stayAwake":"Stay awake (pauses idle lock)",
+            "notificationsRight":"Align banners to the right","lockOnSleep":"Lock on suspend",
+        }
+        for group,fields in data.items():
+            section = Adw.PreferencesGroup(title=group.title())
+            page.add(section)
+            for name,value in fields.items():
+                title = labels.get(name,re.sub(r"([A-Z])",r" \1",name).capitalize())
+                if type(value) is bool:
+                    row = Adw.SwitchRow(title=title)
+                    get,setter = row.get_active,row.set_active
+                elif type(value) is int:
+                    row = Adw.SpinRow.new_with_range(*limits[group+"."+name],1)
+                    row.set_title(title)
+                    get,setter = lambda r=row: round(r.get_value()),row.set_value
+                else:
+                    row = Adw.EntryRow(title=title)
+                    get,setter = row.get_text,row.set_text
+                    if isinstance(value,list):
+                        get,setter = lambda r=row: json.loads(r.get_text()),lambda v,r=row: r.set_text(json.dumps(v))
+                section.add(row)
+                setter(value)
+                controls[group,name] = get,setter
+        def restore(_):
+            for (group,name),(_,setter) in controls.items():
+                setter(template[group][name])
+            status.set_label("Captured values restored in the form. Save to apply.")
+        def commit(_):
+            try:
+                result = {g:{k:controls[g,k][0]() for k in fields} for g,fields in template.items()}
+                validate(result,template)
+                write(config,result)
+                status.set_label("Saved. Restart Proscenium to apply.")
+            except (ValueError,OSError) as error:
+                status.set_label(str(error))
+        reset.connect("clicked",restore)
+        save.connect("clicked",commit)
+        win.present()
+    app.connect("activate",activate)
+    return app.run([])
+
+def main():
+    action = sys.argv[1] if len(sys.argv)>1 else "edit"
+    if action=="capture":
+        return capture()
+    template = json.loads(defaults.read_text())
+    if action=="reset":
+        return write(config,template)
+    # A profile written before a setting existed gains that setting's default, so
+    # a new key never invalidates a profile the user has already tuned.
+    stored = json.loads(config.read_text())
+    data = dict(stored)
+    for group, fields in template.items():
+        current = stored.get(group)
+        data[group] = fields if current is None else ({**fields,**current} if isinstance(current,dict) else current)
+    validate(data,template)
+    if action=="show":
+        print(json.dumps(data,separators=(",",":")))
+    elif action=="check":
+        print("Profile valid:",config)
+    elif action=="edit":
+        return edit(data,template)
+    else:
+        raise ValueError("Use edit, check, show, capture or reset")
+
+try:
+    sys.exit(main())
+except (ValueError,OSError) as error:
+    sys.exit(f"Desktop preferences: {error}")

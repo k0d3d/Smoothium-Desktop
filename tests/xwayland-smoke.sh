@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-result=$(DBUS_SYSTEM_BUS_ADDRESS=unix:path=/dev/null XWAYLAND=1 SIZE=1024x768 tests/headless.sh examples/desktop.tsx tests/xwayland.drive 8)
+result=$(DBUS_SYSTEM_BUS_ADDRESS=unix:path=/dev/null XWAYLAND=1 SIZE=1024x768 tests/headless.sh desktop/desktop.tsx tests/xwayland.drive 8)
 echo "$result"
 node --input-type=module - "${result##* }" <<'JS'
 import assert from "node:assert/strict";

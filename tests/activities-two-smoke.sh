@@ -32,7 +32,7 @@ export XDG_CONFIG_HOME="$scratch/config" XDG_PICTURES_DIR="$scratch/pictures"
 export XDG_CURRENT_DESKTOP=proscenium WAYLAND_DISPLAY=wayland-0
 # Never let a drive reach the desktop this one runs in.
 unset DISPLAY PROSCENIUM_SOCKET PROSCENIUM_PARENT PROSCENIUM_WORLD
-result=$(OUTPUTS=2 SIZE=1920x1080 tests/headless.sh examples/desktop.tsx tests/activities-two.drive 14)
+result=$(OUTPUTS=2 SIZE=1920x1080 tests/headless.sh desktop/desktop.tsx tests/activities-two.drive 14)
 echo "$result"
 node --input-type=module - "$scratch" <<'JS'
 import assert from "node:assert/strict";

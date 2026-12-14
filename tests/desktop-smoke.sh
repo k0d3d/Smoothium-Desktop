@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-result=$(OUTPUTS=2 SIZE=1024x768 tests/headless.sh examples/desktop.tsx tests/desktop.drive 22)
+result=$(OUTPUTS=2 SIZE=1024x768 tests/headless.sh desktop/desktop.tsx tests/desktop.drive 22)
 echo "$result"
 scratch=${result##* }
 node --input-type=module - "$scratch" <<'JS'

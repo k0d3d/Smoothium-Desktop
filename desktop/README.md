@@ -1,0 +1,91 @@
+# Proscenium Desktop
+
+The desktop shell that runs at login: a GNOME-like floating window manager,
+overview, top bar, dock, notifications, lock and session controls, written as a
+Proscenium world in React/TSX.
+
+The world entry is `desktop.tsx`. Because the SDK names persistent state after
+the entry file, the session state lands in
+`$XDG_STATE_HOME/proscenium/desktop.json` — the same file the shell has always
+used, so the migration into this directory did not reset any windows or
+preferences.
+
+## Layout
+
+| Path | What lives there |
+| --- | --- |
+| `desktop.tsx` | World entry: input, window policy wiring, screen chrome, capture, shims |
+| `settings.ts` | Profile merge, baseline gate, built-in defaults and dock reserve |
+| `policy/` | Pure reducers and their tests: workspaces, overview/search, displays, dock order, idle, sharing, switching |
+| `shell/` | Surfaces: Panel, Dock, Overview, Switchboard, Session, Services, Displays, SharePicker, Authorization, Vitals |
+| `system/` | Vendored platform modules (applications, notifications, polkit, network, sound, power, media) and Python helpers |
+| `ui/` | Design tokens, primitives, motion and the token contract test |
+| `design.tsx` | Design board: every token, type role and primitive on one page |
+
+`policy/` modules are plain TypeScript with no Proscenium imports, so they run
+under `node --test` and can be reasoned about without a compositor.
+
+## Baseline mode
+
+The GNOME-like baseline is a policy layer, not a second shell. It is selected
+when `~/.config/proscenium/baseline` exists or `DESKTOP_BASELINE=1` is set.
+It turns off tiling, snapping, edge-hold transfer, the dock, Vitals, clipboard
+history, indicators, window buttons, the custom switchboard ranking and Stay
+Awake; it keeps Activities, Alt+Tab/Super+Tab, search, previews, workspaces,
+notifications, session controls, capture and the glass theme.
+
+The personal profile is `~/.config/proscenium/desktop.json`, managed by
+`scripts/desktop-config`. Removing the baseline marker restores it on the next
+reload.
+
+## Run
+
+From a running Wayland session:
+
+```sh
+scripts/run-nested
+```
+
+As the seat's session (the GDM entry calls this through
+`~/.local/bin/proscenium-session`):
+
+```sh
+scripts/desktop-session
+scripts/desktop-session --check    # validate Node, PAM, dbus and the profile
+```
+
+`PROSCENIUM_WORLD` selects another world. `DESKTOP_OPTIONS` overrides the
+profile JSON for a single run.
+
+## Test
+
+```sh
+node --experimental-strip-types --test "desktop/**/*.test.mjs"
+sdk/node_modules/.bin/tsc -p desktop
+tests/baseline-smoke.sh
+```
+
+The headless suite drives real GTK clients through `tests/headless.sh`; see
+`tests/baseline.drive` for the baseline acceptance scenario. The other desktop
+suites (`desktop`, `activities`, `activities-two`, `edge-workspace`, `chrome`,
+`preferences`, `services`, `displays`, `recovery`, `xwayland`, `lock`,
+`design`) cover the personal profile and still apply when features are
+re-enabled.
+
+## Vendored modules
+
+`system/` contains copies of modules that upstream keeps under
+`examples/lib/system/` and `examples/omarchy/system/`, including their Python
+daemons. They are vendored rather than imported so the desktop has no
+dependency on the examples tree and can be moved or packaged as one unit.
+Upstream copies remain in place for the example worlds.
+
+`system/notifications.ts` deliberately does not import the Omarchy icon type;
+notifications accept any icon name string. This keeps the dependency closure
+free of the whole `omarchy/ui.tsx` theme stack.
+
+## Migration
+
+`examples/desktop.tsx` is a temporary re-export shim for the compositor that
+was running when the app moved. A new login starts `desktop/desktop.tsx`; after
+that the shim can be deleted.

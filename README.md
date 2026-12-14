@@ -1,5 +1,11 @@
 # Proscenium
 
+> **Personal fork.** This checkout carries a complete desktop shell in
+> [`desktop/`](desktop/README.md), built on the Proscenium compositor and SDK.
+> The upstream example worlds are untouched and still build. The fork is
+> independent of upstream `SeungheonOh/proscenium`; see
+> [`NOTICE`](NOTICE) and [`docs/roadmap.md`](docs/roadmap.md).
+
 A Wayland compositor whose scene is a React program. A TSX "world" declares
 windows, text, images, web pages, shaders, cameras and input bindings; the
 compositor animates and renders them itself and routes input to them, so
@@ -25,6 +31,25 @@ export default function World() {
   );
 }
 ```
+
+## Desktop shell
+
+[`desktop/`](desktop/README.md) is a GNOME-like floating desktop: per-output
+overview, horizontal workspaces shared across monitors, drag and drop between
+monitors and workspaces, live window previews, a glass top bar and dock,
+notifications, lock, session controls, capture and a preferences profile
+imported from GNOME.
+
+```sh
+scripts/run-nested                # preview inside a Wayland session
+scripts/desktop-session           # the seat's session (GDM entry target)
+scripts/desktop-session --check   # validate local pieces without starting
+scripts/desktop-config            # edit the imported profile
+```
+
+The default state is the tested **baseline**: tiling, snapping, the dock and
+the personal extras are off. Remove `~/.config/proscenium/baseline`, or unset
+`DESKTOP_BASELINE`, to run the personal profile.
 
 ## Build
 
@@ -85,6 +110,12 @@ fetches its art first).
 
 ## Documentation
 
+- [desktop/README.md](desktop/README.md): the desktop shell, baseline mode,
+  test suites and the vendored platform modules.
+- [docs/design-language.md](docs/design-language.md): the shell's visual and
+  interaction contract.
+- [docs/roadmap.md](docs/roadmap.md): GNOME-to-desktop migration status and
+  baseline acceptance criteria.
 - [docs/GUIDE.md](docs/GUIDE.md): writing worlds, the SDK, animation, shaders,
   input, web pages, rendering and energy.
 - [docs/PROTOCOL.md](docs/PROTOCOL.md): the director protocol.
@@ -97,7 +128,10 @@ fetches its art first).
 ## Testing
 
 `(cd sdk && npm test)` runs the SDK's tests; `meson test -C build/meson` the
-renderer's and media worker's. Whole sessions run headless: with `--headless`
+renderer's and media worker's. The desktop adds `node --experimental-strip-types
+--test "desktop/**/*.test.mjs"` for its pure policy modules and
+`tests/baseline-smoke.sh` for the end-to-end baseline. Whole sessions run
+headless: with `--headless`
 the compositor offers virtual pointers and keyboards, and
 `build/meson/proscenium-drive` plays scripted input through them (see
 `tests/drive.c`), so a session can be driven like a desktop. With

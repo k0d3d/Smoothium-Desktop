@@ -1,0 +1,9 @@
+#!/bin/sh
+# Preview the desktop in a window inside a running Wayland session.
+set -eu
+: "${WAYLAND_DISPLAY:?Start this preview from a Wayland session}"
+root=$(cd "$(dirname "$0")/.." && pwd)
+. "$root/scripts/desktop-env"
+export WLR_BACKENDS=wayland
+unset DESKTOP_LOGIN_SESSION
+exec "$root/build/meson/proscenium" --script "${PROSCENIUM_WORLD:-$root/desktop/desktop.tsx}"

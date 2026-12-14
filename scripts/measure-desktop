@@ -1,0 +1,45 @@
+#!/bin/sh
+# Measure the desktop settled, with windows, with them on a hidden workspace and in
+# the overview. Headless: no applications' own cost beyond the terminals is counted.
+set -eu
+root="${PROSCENIUM_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+cd "$root"
+command -v pidstat > /dev/null || { echo "pidstat (sysstat) is needed" >&2; exit 1; }
+size="${SIZE:-1920x1080}"
+drive=$(mktemp /tmp/opencode/desktop-perf-XXXXXX.drive)
+trap 'rm -f "$drive"' EXIT
+sample() {
+    cat >> "$drive" <<EOF
+spawn sh "$root/tests/perf-sample.sh" "$1"
+EOF
+}
+cat > "$drive" <<EOF
+sleep 2200
+EOF
+sample idle
+cat >> "$drive" <<EOF
+sleep 5600
+spawn foot
+sleep 700
+spawn foot
+sleep 1200
+EOF
+sample windows
+cat >> "$drive" <<EOF
+sleep 5600
+chord super+Page_Down
+sleep 900
+EOF
+sample hidden
+cat >> "$drive" <<EOF
+sleep 5600
+key Super_L
+sleep 700
+EOF
+sample overview
+cat >> "$drive" <<EOF
+sleep 5200
+EOF
+DESKTOP_OPTIONS=$("$root/scripts/desktop-config" show) \
+DBUS_SYSTEM_BUS_ADDRESS=unix:path=/dev/null CHECK=0 SIZE="$size" \
+    tests/headless.sh desktop/desktop.tsx "$drive" 30
