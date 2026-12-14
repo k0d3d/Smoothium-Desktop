@@ -56,7 +56,8 @@ and frozen at the tested GNOME-like floating baseline.
 
 - Real monitor hotplug, mixed refresh and fractional scaling, physical
   gestures, PolicyKit authorization and live PipeWire sharing still need the
-  physical seat.
+  physical seat. They are tracked as checkboxes in
+  [the physical-seat backlog](docs/roadmap.md#physical-seat-backlog).
 - GNOME Control Center crashes in the headless test bus in this environment;
   the activities suite launches a terminal to exercise search-to-launch, and
   the settings-panel command is covered by unit tests.

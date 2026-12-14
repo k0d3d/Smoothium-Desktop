@@ -14,6 +14,48 @@
 
 `sh tests/baseline-smoke.sh` in the Proscenium checkout exercises a real GTK header bar, Super drag, a reverse Activities transfer and a remote workspace drop on two virtual outputs. With Enquadre installed it also checks that an additional window opens. Physical validation is still required.
 
+## Physical-seat backlog
+
+The headless suites cannot cover these. Each item needs the real seat; close it
+by recording the result here and in the changelog, not by a successful look.
+Test in baseline mode first, then repeat where the personal profile changes the
+behavior.
+
+- [ ] **Monitor hotplug.** Unplug and replug each display; switch between
+  mirror and extend; make another output primary; remove the output that owns
+  the focused or a maximized window. Expect windows rescued to a remaining
+  output, the saved arrangement restored on reconnect, no stale overview card
+  or drag preview, and workspace/pointer state following the new layout.
+  Headless stand-ins: `tests/displays.drive`, `tests/desktop.drive`; the real
+  connector event and physical layout are the gap.
+- [ ] **Fractional scaling and mixed refresh.** Exercise 1.25, 1.5 and 2.0
+  scale on one output while the other stays at 1.0 and at a different refresh
+  (60/120/144 Hz). Check pointer mapping, drag and drop across differently
+  scaled outputs, window restore boxes, bar/rail/dock geometry, cursor size,
+  text crispness and frame pacing. Headless tests use whole logical pixels, so
+  rounding and compositor scale changes are untested.
+- [ ] **Physical gestures.** Three-finger swipe up/down for the overview,
+  horizontal swipes between workspaces, interruption mid-swipe, cancellation
+  and a gesture that starts over a client. Re-decide the edge-hold workspace
+  transfer: it works headlessly but has been unreliable on the live seat —
+  either fix it or retire it in favor of thumbnail drops.
+- [ ] **PolicyKit.** Trigger a privileged action and authenticate through the
+  native prompt (`desktop/system/polkit.ts`, `desktop/system/helpers/polkitd.py`).
+  Cover a wrong password, cancel, timeout, two concurrent requests and the
+  interaction with the lock screen. Confirm no credential is logged or left in
+  the scene tree.
+- [ ] **Live PipeWire sharing.** Share a window and a whole output through the
+  SharePicker, verify the restore token after a client restart, stop a share
+  from the client, open a second share, and confirm portal routing installed by
+  `scripts/setup-desktop-session`. The headless suite only tests the source
+  list (`desktop/policy/shareSources.ts`).
+- [ ] **Also open from Phase 9:** input methods, accessibility (Orca, keyboard
+  navigation, focus rings), PAM unlock against a real locked session,
+  suspend/resume and lid events, and XWayland clients on the physical seat.
+
+Done items keep their evidence (date, outputs, result) and move to the
+changelog's verification notes.
+
 ## 1. Captured GNOME profile (reference)
 
 The original GNOME environment included the following extensions and personal preferences.
@@ -283,7 +325,7 @@ The priority list spans the entire roadmap. P0 features belong in earlier phases
 
 ### Design system pass (personal profile, historical)
 
-The owner asked for a real design language other agents can implement, then a feature-complete pass before a full review. The contract is [design-lang.md](../design-lang.md); the audit that drove it is [ui-audit.md](ui-audit.md).
+The owner asked for a real design language other agents can implement, then a feature-complete pass before a full review. The contract is [design-language.md](design-language.md); the audit that drove it is [ui-audit-phase8.md](ui-audit-phase8.md).
 
 **Implemented**
 
@@ -294,7 +336,7 @@ The owner asked for a real design language other agents can implement, then a fe
 - Glass Quick Settings, calendar, notifications, clipboard, Displays, Share picker, dock previews and Switchboard surfaces with radius 20 / padding 12 / inner 8; iconography on every Quick Settings row and media transport; accent rationed to active rims, focus, the workspace thumb and the running dot.
 - Inter for UI and JetBrains Mono for telemetry, with Cantarell/FiraCode fallbacks; window controls use symbolic close/restore; the bar shows the installed app name, not the raw app id.
 - Design board at `desktop/design.tsx` (`sh tests/design-smoke.sh`), headless capture via `DESKTOP_SHOT`, and screenshots via Print, Super+Shift+S or Quick Settings → Screenshot (saved to `~/Pictures/Screenshots`, copied to the clipboard).
-- 50 unit tests, TypeScript and the full headless suite pass, including the two-monitor overview, edge workspace, lock, recovery and design-board smokes.
+- 52 unit tests, TypeScript and the full headless suite pass, including the two-monitor overview, edge workspace, lock, recovery and design-board smokes.
 
 **Review findings**
 
@@ -306,7 +348,7 @@ The owner asked for a real design language other agents can implement, then a fe
 **Verification**
 
 ```sh
-node --test "desktop/**/*.test.mjs"
+node --experimental-strip-types --test "desktop/**/*.test.mjs"
 sdk/node_modules/.bin/tsc -p desktop
 sh tests/desktop-smoke.sh && sh tests/activities-smoke.sh && sh tests/activities-two-smoke.sh
 sh tests/edge-workspace-smoke.sh && sh tests/chrome-smoke.sh && sh tests/preferences-smoke.sh
@@ -324,7 +366,7 @@ Run checks continuously, with a final daily-driver review:
 - Exercise session recovery, director restart and lock-screen reliability.
 - Use pure reducer tests for workspace, focus and tiling invariants. Add headless drive scenarios for interactions and compare behavior with Phase 0 recordings.
 
-From the Proscenium checkout, once the desktop scenario exists:
+From the Smoothium Desktop checkout:
 
 ```sh
 PROSCENIUM_CHECK=1 tests/headless.sh desktop/desktop.tsx tests/desktop.drive
@@ -332,7 +374,7 @@ PROSCENIUM_CHECK=1 tests/headless.sh desktop/desktop.tsx tests/desktop.drive
 
 Damage checks validate rendering consistency. Verify behavioral outcomes separately, including focus, workspace membership and geometry.
 
-**Status at review:** Director restart, XWayland management, settled CPU and memory, frame cost during a slide and the overview, and the damage-checked suites are in place; see [performance and stability](performance.md). Hotplug, fractional scaling, mixed refresh, input methods, accessibility, PAM unlock, PolicyKit, suspend/resume and live sharing still need a real seat. The exit criterion is not yet claimed. The design pass added full-height glass/blur surfaces and a wider rail after the performance numbers were taken, so those samples predate the current chrome; remeasure after the owner review.
+**Status at review:** Director restart, XWayland management, settled CPU and memory, frame cost during a slide and the overview, and the damage-checked suites are in place; see [performance and stability](performance.md). The physical-seat backlog above is the remaining gate: hotplug, fractional scaling, mixed refresh, gestures, PolicyKit, live sharing, input methods, accessibility, PAM unlock and suspend/resume. The exit criterion is not yet claimed. The design pass added full-height glass/blur surfaces and a wider rail after the performance numbers were taken, so those samples predate the current chrome; remeasure after the owner review.
 
 **Exit:** Normal work no longer requires regularly switching back to GNOME.
 
