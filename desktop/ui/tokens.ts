@@ -186,10 +186,9 @@ export const hairline = {width: 1, color: color.borderSubtle} as const;
 export const blur: number = theme.glass ? 32 : 0;
 export const glassFill: Color = theme.glass ? color.glass : color.matte;
 
-/* The floating dock's metrics. `width` keeps settings.ts's dockWidth for the
-   strip the current components still draw; `railWidth` is the glass rail the
-   migration moves to, `inset` its inset from the screen edge and `reserve` the
-   space a work area leaves for it. */
+/* The floating panel metrics from settings.ts: `width` is the 40px target,
+   `railWidth` the slim island, `inset` its window-edge clearance and `reserve`
+   the work area it keeps free. */
 
 export const dock = {
   iconSize: 32,

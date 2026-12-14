@@ -49,7 +49,8 @@ for notifications. `Super+S` opens Quick controls.
 In `scripts/desktop-config edit`, choose Lens or Form under Theme and set the
 panel edge, alignment and offset. Free placement uses X, Y and Horizontal.
 Glass and Reduce motion are independent. Restart Smoothium to load the saved
-profile. Edge panels reserve 80 logical pixels; free placement reserves none.
+profile. Edge panels reserve 60 logical pixels: a 52px island with equal 6px
+inner margins, 8px from the output edge. Free placement reserves none.
 
 ## Run
 

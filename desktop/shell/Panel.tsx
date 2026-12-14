@@ -3,7 +3,7 @@ import { Group, Image, launch, Mirror, Rect, Shortcut, Text, usePersistentState,
 import { settingsCommand } from "../policy/activities.js";
 import { FocusScope } from "smoothium/ui";
 import { cycle, entries, favorites, monthDays, type Entry } from "../policy/dockModel.js";
-import { panelLayout, sheet } from "../policy/panelLayout.js";
+import { panelLayout, RAIL, sheet } from "../policy/panelLayout.js";
 import { dock, form, placement } from "../settings.js";
 import { iconFile, launchApplication, useApplications } from "../system/applications.js";
 import { useTime } from "../system/clock.js";
@@ -116,22 +116,23 @@ export function Panel(props:Props) {
     {primary && interactive && <Shortcut keys="Super+F10" onPress={()=>{close();setKeyboard(!keyboard);}}/>}
     <FocusScope trap={keyboard && interactive} autoFocus={keyboard && interactive} onEscape={()=>setKeyboard(false)}>
       {rail.groups.map(group=><Rect key={group.keys[0]} x={group.x} y={group.y} width={group.width} height={group.height}
-        radius={form ? 24 : 32} fill={glassFill} blur={blur || undefined} border={border} shadow={elevation.rail}
+        radius={form ? 24 : Math.round(rail.thickness/2)} fill={glassFill} blur={blur || undefined} border={border} shadow={elevation.rail}
         onPointerEnter={props.enter}>
         {group.keys.map((key,i)=>{
           const item=appFor(key);
           const active=item?.ids.includes(focused ?? -1);
           const divider=item && pinned.length && item===items[pinned.length];
           const mark=active ? 12 : 4;
-          const lane=far ? 44 : -8;
+          const lane=far ? RAIL.item+(rail.padding-4)/2 : -(rail.padding+4)/2;
           const step=horizontal && placement.rtl ? 44 : -4;
-          return <Group key={item ? `id:${item.key}` : key} x={12+(horizontal ? i*48 : 0)} y={12+(horizontal ? 0 : i*48)}>
+          return <Group key={item ? `id:${item.key}` : key} x={rail.padding+(horizontal ? i*RAIL.cell : 0)}
+            y={rail.padding+(horizontal ? 0 : i*RAIL.cell)}>
             {!!divider && <Rect x={horizontal ? step : 8} y={horizontal ? 8 : step} width={horizontal ? 1 : 24}
               height={horizontal ? 24 : 1} fill={color.borderSubtle} interactive={false}/>}
             {!!item?.ids.length && <Rect x={horizontal ? 20-mark/2 : lane} y={horizontal ? lane : 20-mark/2}
               width={horizontal ? mark : 4} height={horizontal ? 4 : mark} radius={2}
               fill={active ? color.accent : color.textSecondary} interactive={false}/>}
-            <Rect width={40} height={40} onWheel={key==="spaces" ? e=>props.switchBy(Math.sign(e.delta)) : undefined}>
+            <Rect width={RAIL.item} height={RAIL.item} onWheel={key==="spaces" ? e=>props.switchBy(Math.sign(e.delta)) : undefined}>
               <Action plain active={!!popup && anchor===key && !item} enter={()=>setHover(key)} leave={()=>setHover("")}
                 press={e=>{
                   setKeyboard(false);

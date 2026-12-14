@@ -31,6 +31,9 @@
 
 ### Changed
 
+- The floating panel is slimmer: 52px islands with equal 6px margins around
+  their 40px targets, placed 8px from the output edge. Its reserved edge area is
+  now 60px, and anchored sheets follow the closer rail.
 - The desktop no longer binds `Super+Shift+S`/`R` to Enquadre commands:
   applications use the `GlobalShortcuts` portal for their own triggers. Print
   keeps Smoothium's native capture.

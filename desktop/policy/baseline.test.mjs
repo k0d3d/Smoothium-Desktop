@@ -7,7 +7,7 @@ test("baseline overrides captured extras but preserves theme and lock policy", a
   process.env.DESKTOP_OPTIONS = JSON.stringify({dock:{visible:true}, panel:{cpu:true,windowButtons:true},
     session:{stayAwake:true,lockOnSleep:true},theme:{glass:true,accent:"#abcdef"}});
   const s = await import("../settings.ts");
-  assert.equal(s.dockReserve, 80);
+  assert.equal(s.dockReserve, 60);
   assert.equal(s.panel.cpu || s.panel.windowButtons || s.session.stayAwake || s.switcher.trackUsage, false);
   assert.equal(s.session.lockOnSleep,true);
   assert.equal(s.theme.accent,"#abcdef");

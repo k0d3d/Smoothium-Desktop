@@ -51,6 +51,6 @@ export const {dock,theme,panel,switcher,session} = baseline ? merge(profile, {
 export const placement: import("./policy/panelLayout.js").Placement = profile.panel;
 export const form = profile.theme.language === "form";
 export const dockWidth = 40;
-export const dockInset = 16;
-export const dockRailWidth = 64;
+export const dockInset = 8;
+export const dockRailWidth = 52;
 export const dockReserve = dockRailWidth+dockInset;
