@@ -33,8 +33,6 @@ const wallpaper = process.env.DESKTOP_WALLPAPER;
 const hasWallpaper = wallpaper && existsSync(wallpaper);
 // GDM's PATH omits ~/.local/bin, where a user install puts Enquadre. Prefer a
 // PATH entry (so tests and custom installs win), then the usual user location.
-const enquadre = (process.env.PATH || "").split(":").map(directory => join(directory, "enquadre"))
-  .find(existsSync) ?? join(homedir(), ".local/bin/enquadre");
 
 function prettyApp(id: string) {
   const parts = id.replace(/\.desktop$/i, "").split(/[.\-_]/).filter(Boolean)
@@ -441,11 +439,6 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
         onPress={()=>openOn(activeOutput.name, popup === "quick" ? null : "quick")} />}
       {popup && <Shortcut keys="Escape" onPress={()=>open(null)} />}
       <Shortcut keys="Print" onPress={() => void captureScreen()} />
-      {/* Enquadre owns the capture UI: S takes the monitor under the pointer to the
-          clipboard at once, R opens its frozen selector and hands it to the editor. */}
-      <Shortcut keys="Super+Shift+s" onPress={() => void launch([enquadre, "--screen"])} />
-      {!sharingPrompt &&
-        <Shortcut keys="Super+Shift+r" onPress={() => void launch([enquadre, "--capture"])} />}
       <Services output={servicesOutput} active={view==="desktop" && !trigger && !sharingPrompt}
         fullscreen={!!servicesFullscreen} popup={popup} open={(name)=>openOn(servicesOutput.name,name)} />
       {!busy && <SharePicker shares={shares} output={primary} />}
