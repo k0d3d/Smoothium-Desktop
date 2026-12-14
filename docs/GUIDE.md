@@ -832,6 +832,29 @@ Its text is rasterized only when it changes, and its sources are event-driven
 players; see [`lib/system`](../examples/lib/system)), so an idle bar costs
 one director wakeup and one small repaint a minute.
 
+## Calls, microphones and screen sharing
+
+Quick Settings shows the default microphone. **Microphone** opens a list of the
+audio sources from `wpctl status`; choosing one makes it the default source that
+Chromium, Firefox and call apps record from, and the same popover mutes or
+unmutes it. **Sound settings** opens GNOME Control Center's Sound panel for
+levels and profiles.
+
+Screen sharing for a call goes through the ScreenCast portal described below: a
+browser or meeting app asks for a source, the SharePicker appears on the output,
+and the chosen window or output streams through PipeWire. A red **Stop sharing**
+button ends every running share; the app also sees its own stop control. With no
+stream running the compositor captures nothing.
+
+## PolicyKit
+
+Privileged actions use the native PolicyKit prompt (`desktop/system/polkit.ts`
+and `desktop/system/helpers/polkitd.py`). The helper registers as an
+authentication agent for the logind session, shows the request in the glass
+overlay, passes the response to `polkitd` and clears it; no credential is
+written to the session log. `pkexec`, GNOME Settings' admin panels and package
+tools use it. The helper exits when the director does.
+
 ## Layer surfaces
 
 The compositor implements `zwlr_layer_shell_v1` version 4. A layer surface is
@@ -951,6 +974,21 @@ export const remoteIdentity: RemoteIdentity = {
 
 One icon serves as both sizes. Browsers crop app icons to a circle on some
 platforms, so keep the mark within the middle of the picture.
+
+### VNC
+
+`wayvnc` is a VNC server for wlroots compositors. Smoothium lets it (and
+`smoothium-drive`) see the virtual pointer and keyboard, so a viewer can drive
+the seat as well as watch it:
+
+```sh
+wayvnc -o HDMI-A-1 127.0.0.1 5900     # screen sharing must be enabled
+```
+
+Use an SSH tunnel for anything but localhost. `tests/wayvnc-smoke.sh` starts it
+against a headless output and checks that it listens. A native RDP server is not
+part of the compositor; use VNC, the browser viewer above, or an RDP client to
+reach another machine.
 
 ## Computer use
 

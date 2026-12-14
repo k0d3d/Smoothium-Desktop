@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { debounced, follow, latestOnly, run, Source } from "./source.js";
+import { parseMicrophones, type MicrophoneInfo } from "../policy/microphones.js";
 
 export interface VolumeInfo {
   /** Default output volume, 0..1 (may exceed 1 when amplified). */
@@ -71,4 +72,38 @@ export function changeVolume(delta: number): void {
   const step = `${Math.round(Math.abs(delta) * 100)}%${delta >= 0 ? "+" : "-"}`;
   void run("wpctl", ["set-volume", "-l", "1.0", sink, step]);
   if (delta > 0) void run("wpctl", ["set-mute", sink, "0"]);
+}
+
+export type { MicrophoneInfo };
+
+export async function readMicrophones(): Promise<MicrophoneInfo[]> {
+  const status = await run("wpctl", ["status"]);
+  return status ? parseMicrophones(status) : [];
+}
+
+const microphones = new Source<MicrophoneInfo[] | null>(null, (source) => {
+  const refresh = debounced(() => void readMicrophones().then(list => source.set(list)), 120);
+  refresh();
+  const stop = follow("pw-mon", ["-N"], (line) => {
+    if (line.startsWith("changed:")) refresh();
+  });
+  return () => {
+    refresh.cancel();
+    stop();
+  };
+});
+
+/** The Audio sources; null until known or without PipeWire. The default comes first. */
+export function useMicrophones(): MicrophoneInfo[] | null {
+  return useSyncExternalStore(microphones.subscribe, microphones.read);
+}
+
+/** Make SOURCE the default microphone, as Sound settings and calls use it. */
+export function setMicrophone(source: string): void {
+  void run("wpctl", ["set-default", source]);
+}
+
+/** Mute or unmute the default microphone. */
+export function setMicrophoneMute(muted: boolean): void {
+  void run("wpctl", ["set-mute", "@DEFAULT_AUDIO_SOURCE@", muted ? "1" : "0"]);
 }

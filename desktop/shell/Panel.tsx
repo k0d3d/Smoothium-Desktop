@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Group, instant, launch, Rect, Text, tween, useIdleInhibit, usePersistentState } from "smoothium";
 import { Icon, Slider } from "smoothium/ui";
 import { useTime } from "../system/clock.js";
-import { setVolume, toggleMute, useVolume } from "../system/sound.js";
+import { setVolume, toggleMute, useVolume, useMicrophones, setMicrophone, setMicrophoneMute } from "../system/sound.js";
 import { setBrightness, useBrightness } from "../system/brightness.js";
 import { useBattery } from "../system/battery.js";
 import { usePowerProfile, setPowerProfile } from "../system/power.js";
@@ -72,6 +72,8 @@ export function Panel({width,popup,open,lock,showPopups = true,onScreenshot}: {w
   const now = useTime();
   const [clock24,setClock24] = usePersistentState("desktop.clock24",true);
   const volume = useVolume();
+  const microphones = useMicrophones();
+  const microphone = microphones?.find(m=>m.default);
   const battery = useBattery();
   const network = useNetwork();
   const bluetooth = useBluetoothStatus();
@@ -137,6 +139,20 @@ export function Panel({width,popup,open,lock,showPopups = true,onScreenshot}: {w
       <Rect x={12} y={0} width={288} height={1} fill="#FFFFFF2E" interactive={false} />
       <Calendar now={now} clock24={clock24} toggle={()=>setClock24(!clock24)} />
     </Rect>}
+    {showPopups && popup==="microphones" && <Rect {...popupReveal(0.5, 0)} x={width/2-182} y={bar+16} width={364}
+      height={90+Math.min(6,microphones?.length ?? 0)*38+(microphone ? 38 : 0)} radius={tokens.radius.panel} fill={tokens.glassFill}
+      blur={tokens.blur || undefined} border={tokens.border} shadow={tokens.elevation.popup}>
+      <Rect x={12} y={0} width={340} height={1} fill="#FFFFFF2E" interactive={false} />
+      <Text x={12} y={14} width={340} {...tokens.type.title} color={tokens.color.text}>Microphone</Text>
+      {(microphones ?? []).slice(0,6).map((mic,i)=>
+        <Button key={mic.id} x={12} y={46+i*38} width={340} label={`${mic.default ? "✓ " : ""}${mic.name}${mic.muted ? " (muted)" : ""}`}
+          active={mic.default} press={()=>{setMicrophone(mic.id); open(null);}} />)}
+      {microphone && <Button x={12} y={46+Math.min(6,microphones?.length ?? 0)*38} width={340}
+        label={microphone.muted ? "Unmute microphone" : "Mute microphone"} icon={microphone.muted ? "status/audio-volume-muted" : "status/audio-input-microphone"}
+        press={()=>setMicrophoneMute(!microphone.muted)} />}
+      <Button x={12} y={46+Math.min(6,microphones?.length ?? 0)*38+(microphone ? 38 : 0)} width={340} label="Sound settings" icon="status/audio-volume-high"
+        press={()=>settings("sound")} />
+    </Rect>}
     {showPopups && popup==="logout" && standalone && <Rect {...popupReveal(0.5, 0)} x={width/2-182} y={bar+16} width={364} height={136}
       radius={tokens.radius.panel} fill={tokens.glassFill} blur={tokens.blur || undefined}
       border={tokens.border} shadow={tokens.elevation.popup}>
@@ -187,7 +203,7 @@ export function Panel({width,popup,open,lock,showPopups = true,onScreenshot}: {w
         press={()=>bluetooth==="on" || bluetooth==="off" ? void setBluetoothPower(bluetooth==="off") : settings("bluetooth")} />
       <Button x={308} y={156} width={36} label="›" press={()=>settings("bluetooth")} />
       <Button x={12} y={156+row} width={160} icon="status/network-wireless-signal-excellent" label={network.links[0]?.name || "Network"} press={()=>settings("network")} />
-      <Button x={184} y={156+row} width={160} label="Sound settings" icon="status/audio-volume-high" press={()=>settings("sound")} />
+      <Button x={184} y={156+row} width={160} label={microphone ? `Mic: ${microphone.name}` : "Microphone"} icon="status/audio-input-microphone" press={()=>open("microphones")} />
       {!baseline && <Button x={12} y={156+2*row} width={editor ? 160 : 332} icon="status/weather-clear" label={awake ? "Stay Awake · On" : "Stay Awake · Off"}
         active={awake} press={()=>setAwake(!awake)} />}
       {!baseline && editor && <Button x={184} y={156+2*row} width={160} label="Desktop Preferences" icon="categories/preferences-system"

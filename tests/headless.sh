@@ -8,7 +8,8 @@
 # clients and the services they activate never reach the desktop it runs in.
 # Screenshots land in the scratch directory, which the log line at the end names.
 # Env: OUTPUTS=N for more outputs, SIZE=WxH for their size, XWAYLAND=1 to start X11 support,
-# CHECK=0 to leave the frame check out, which slows every frame, when a motion is to be pictured,
+# SHARING=1 to offer screen capture and the portal bridge, CHECK=0 to leave the frame check out,
+# which slows every frame, when a motion is to be pictured,
 # MEMORY=4G for the run's memory limit.
 # The Omarchy world writes the pictures a drive file asks for (examples/omarchy/Dev.tsx) to
 # the scratch directory's shots/, which OMARCHY_SHOTS names for the drive file's `spawn`.
@@ -46,7 +47,9 @@ scratch=$SMOOTHIUM_TEST_SCRATCH
 world=$(realpath "$1") drive=$(realpath "$2") seconds=${3:-30}
 xwayland=--no-xwayland
 [ "${XWAYLAND:-0}" = 1 ] && xwayland=
-SMOOTHIUM_CHECK="${CHECK:-1}" "$root/build/meson/smoothium" --headless ${SIZE:+--size "$SIZE"} --outputs "${OUTPUTS:-1}" $xwayland \
+sharing=
+[ "${SHARING:-0}" = 1 ] && sharing=--screen-sharing
+SMOOTHIUM_CHECK="${CHECK:-1}" "$root/build/meson/smoothium" --headless ${SIZE:+--size "$SIZE"} --outputs "${OUTPUTS:-1}" $xwayland $sharing \
     ${ONCE:+--once} --run-for "$seconds" --script "$world" > "$scratch/log" 2>&1 &
 compositor=$!
 # What the drive file spawns talks to this session only.

@@ -1,0 +1,4 @@
+spawn wayvnc -L info -o HEADLESS-1 127.0.0.1 5900 > "$SMOOTHIUM_TEST_SCRATCH/wayvnc.out" 2> "$SMOOTHIUM_TEST_SCRATCH/wayvnc.err"
+sleep 1800
+spawn ss -ltn > "$SMOOTHIUM_TEST_SCRATCH/listen.txt"
+sleep 300

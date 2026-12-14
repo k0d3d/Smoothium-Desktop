@@ -250,6 +250,8 @@ struct input {
     struct wl_global *virtual_keyboard_global, *virtual_pointer_global;
     /* The one client that sees the virtual devices on a real seat; empty on a headless one. */
     char drive[PATH_MAX];
+    /* A remote desktop server that may also drive the seat, when it is installed. */
+    char remote_input[PATH_MAX];
 
     /* Windows agents sent input, kept drawing until a while after. */
     struct agent_wake {
@@ -2541,7 +2543,9 @@ static bool filter_virtual_devices(const struct wl_client *client, const struct 
                                    void *data) {
     struct input *in = data;
     if (global != in->virtual_keyboard_global && global != in->virtual_pointer_global) return true;
-    return in->drive[0] && client_runs(client, in->drive);
+    if (!in->drive[0] && !in->remote_input[0]) return false;
+    return (in->drive[0] && client_runs(client, in->drive)) ||
+           (in->remote_input[0] && client_runs(client, in->remote_input));
 }
 
 void input_enable_virtual_devices(struct server *server, bool drive_only) {
@@ -2567,6 +2571,9 @@ void input_enable_virtual_devices(struct server *server, bool drive_only) {
         int n = snprintf(in->drive, sizeof(in->drive), "%s/smoothium-drive", dirname(self));
         if (n < 0 || (size_t)n >= sizeof(in->drive)) in->drive[0] = '\0';
     }
+    /* A trusted VNC server may drive the seat; other clients cannot see the devices. */
+    if (access("/usr/bin/wayvnc", X_OK) == 0)
+        snprintf(in->remote_input, sizeof(in->remote_input), "%s", "/usr/bin/wayvnc");
     wl_display_set_global_filter(server->wl_display, filter_virtual_devices, in);
 }
 

@@ -4,6 +4,12 @@
 
 ### Added
 
+- Quick Settings shows the default microphone and opens a native source picker:
+  choosing one makes it the default PipeWire source for calls, and the same
+  popover mutes or unmutes it. Sound settings still opens GNOME Control Center.
+- `wayvnc` may use the virtual pointer and keyboard, so a VNC viewer can drive
+  the seat; `tests/wayvnc-smoke.sh` starts it on a headless output and checks
+  the listener.
 - The compositor implements `zwlr_layer_shell_v1` version 4. Background and
   bottom surfaces draw below the scene, top and overlay above it; a surface is
   arranged on its requested output from anchors, margins and size, takes pointer
@@ -56,6 +62,10 @@
 
 ### Tests
 
+- `tests/wayvnc-smoke.sh` starts wayvnc against a headless output with screen
+  sharing enabled and checks that it listens on 5900.
+- `desktop/policy/microphones.test.mjs` parses `wpctl status` sources, default
+  order and mute.
 - `tests/layer-shell-smoke.sh` runs slurp under a headless session; the layer
   surface takes the pointer and returns the selected rectangle, with no
   layer-shell error and a clean damage check.
@@ -132,7 +142,7 @@ and frozen at the tested GNOME-like floating baseline.
 - 52 unit tests over the pure policy modules and the token contract.
 - Headless smoke suites: baseline, desktop, activities, activities-two,
   edge-workspace, design, chrome, preferences, services, displays, recovery,
-  xwayland, layer-shell and lock.
+  xwayland, layer-shell, wayvnc and lock.
 - `tsc -p desktop` is clean.
 
 ### Known limits

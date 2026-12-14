@@ -115,10 +115,20 @@ set changes in `desktop/desktop.tsx`. It is unit-tested but not yet accepted.
   interaction with the lock screen. Confirm no credential is logged or left in
   the scene tree.
 - [ ] **Live PipeWire sharing.** Share a window and a whole output through the
-  SharePicker, verify the restore token after a client restart, stop a share
-  from the client, open a second share, and confirm portal routing installed by
-  `scripts/setup-desktop-session`. The headless suite only tests the source
-  list (`desktop/policy/shareSources.ts`).
+  SharePicker during a real call (Chromium or Firefox), choose the microphone
+  in Quick Settings, verify the restore token after a client restart, stop a
+  share from the client, open a second share, and confirm portal routing
+  installed by `scripts/setup-desktop-session`. The headless suite tests the
+  source list (`desktop/policy/shareSources.ts`) and the backend, not a call.
+- [ ] **Microphone selection.** Quick Settings lists `wpctl` sources, makes the
+  chosen one the default source and can mute it. Verify a call app follows the
+  change, that a Bluetooth headset appears and disappears with the source
+  list, and that the selection survives a reconnect.
+- [ ] **VNC and RDP.** `wayvnc` starts on a headless output in
+  `tests/wayvnc-smoke.sh`; verify a real viewer can watch and drive the seat
+  with the virtual input allowlist, and decide whether a native RDP server
+  (gnome-remote-desktop and the RemoteDesktop portal) is worth adding. An RDP
+  or VNC client connecting out is ordinary application testing.
 
 ### Deferred
 
