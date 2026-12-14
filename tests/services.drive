@@ -1,0 +1,28 @@
+extent 1024 768
+spawn /usr/bin/python3 tests/notification-fixture.py > "$PROSCENIUM_TEST_SCRATCH/action"
+sleep 900
+move 490 86
+click left
+sleep 300
+chord super+v
+sleep 300
+move 396 100
+click left
+sleep 300
+key Escape
+spawn wl-copy "first sample"
+sleep 500
+spawn wl-copy "second sample"
+sleep 500
+chord super+shift+v
+sleep 350
+type first
+sleep 250
+key Return
+sleep 400
+spawn wl-paste --no-newline > "$PROSCENIUM_TEST_SCRATCH/selection"
+spawn /usr/bin/python3 tests/indicator-fixture.py
+sleep 1000
+move 694 16
+click left
+sleep 450

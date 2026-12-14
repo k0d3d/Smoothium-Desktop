@@ -1,0 +1,11 @@
+extent 1024 768
+chord super+s
+sleep 400
+move 750 355
+click left
+sleep 500
+move 650 125
+click left
+sleep 800
+spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/displays.json"
+sleep 250

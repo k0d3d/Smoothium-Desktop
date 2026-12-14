@@ -1,0 +1,8 @@
+spawn foot sh -c 'cat > "$PROSCENIUM_TEST_SCRATCH/received"'
+sleep 800
+type hidden
+key Escape
+sleep 450
+type after
+key Return
+sleep 400

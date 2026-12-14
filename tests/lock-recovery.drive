@@ -1,0 +1,17 @@
+extent 1024 768
+spawn foot sh -c 'cat > "$PROSCENIUM_TEST_SCRATCH/received"'
+sleep 900
+type before
+key Return
+sleep 350
+chord super+l
+sleep 700
+spawn sh tests/kill-director.sh
+sleep 3000
+type leaked
+key Escape
+key Return
+chord super+Return
+sleep 700
+spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/locked.json"
+sleep 300

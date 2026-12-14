@@ -239,6 +239,17 @@ def start_polkit_session(req):
 
 
 def on_call(_conn, _sender, _path, _iface, method, params, invocation):
+    try:
+        owner = _conn.call_sync(
+            "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+            "GetNameOwner", GLib.Variant("(s)", (AUTHORITY_NAME,)), None,
+            Gio.DBusCallFlags.NONE, 2000, None,
+        ).unpack()[0]
+    except GLib.Error:
+        owner = None
+    if not owner or _sender != owner:
+        invocation.return_dbus_error("org.freedesktop.DBus.Error.AccessDenied", "Expected PolicyKit")
+        return
     if method == "BeginAuthentication":
         action_id, message, _icon_name, _details, cookie, identities = params.unpack()
         uid = pick_uid(identities)

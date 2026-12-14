@@ -592,7 +592,9 @@ function start(replace: boolean): void {
   const previous = daemon.child;
   let child: ChildProcess;
   try {
-    child = spawn("python3", args, { stdio: ["pipe", "pipe", "inherit"] });
+    // PyGObject is a distribution package; a Node session can inherit a pyenv shim.
+    child = spawn(existsSync("/usr/bin/python3") ? "/usr/bin/python3" : "python3", args,
+      { stdio: ["pipe", "pipe", "inherit"] });
   } catch {
     log("python3 could not be started; only the shell's own notifications show");
     return;

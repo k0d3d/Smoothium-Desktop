@@ -1,0 +1,268 @@
+import type { Rectangle } from "proscenium";
+
+type Box = { x: number; y: number; width?: number; height?: number };
+export interface State {
+  instance: string | null;
+  active: number;
+  nextId: number;
+  order: number[];
+  owner: Record<number, number>;
+  stack: number[]; // back to front, filtered by workspace when displayed
+  boxes: Record<number, Box>;
+  monitor: Record<number, string>;
+  root: Record<number, number>;
+  layouts: Record<number, Record<string, number>>;
+  splits: Record<number, Record<string, number>>;
+  modes: Record<number, { maximized?: boolean; fullscreen?: boolean }>;
+  pinned: Record<number, 0 | 1>;
+}
+
+export const initial: State = {
+  instance: null, active: 1, nextId: 2, order: [1], owner: {}, stack: [], boxes: {},
+  monitor: {}, root: {}, layouts: {},
+  splits: {}, modes: {}, pinned: {},
+};
+
+type Action =
+  | { type: "sync"; instance: string; ids: readonly number[]; outputs?: string[]; parents?: Record<number, number> }
+  | { type: "monitor"; id: number; output: string; box?: Box; workspace?: number }
+  | { type: "layout"; output: string }
+  | { type: "split"; output: string; ratio: number }
+  | { type: "snap"; id: number; side: 0 | 1 }
+  | { type: "mode"; id: number; mode: "maximized" | "fullscreen"; value: boolean }
+  | { type: "tile"; id: number }
+  | { type: "switch"; delta: number; move?: number }
+  | { type: "raise"; id: number }
+  | { type: "place"; id: number; box: Box };
+
+function normalize(state: State): State {
+  const occupied = new Set(Object.values(state.owner));
+  const last = state.order.at(-1)!;
+  const order = state.order.filter(id => occupied.has(id) || id === state.active || id === last);
+  let nextId = state.nextId;
+  if (occupied.has(last)) order.push(nextId++);
+  // If the active workspace becomes the last empty one, keep its identity.
+  else if (order.at(-2) === state.active && !occupied.has(state.active)) order.pop();
+  const layouts = { ...state.layouts };
+  const splits = { ...state.splits };
+  for (const id of state.order) if (!order.includes(id)) {
+    delete layouts[id];
+    delete splits[id];
+  }
+  return { ...state, order, nextId, layouts, splits };
+}
+
+function familyMove<T>(state: State, id: number, source: Record<number, T>, value: T) {
+  const updated = { ...source };
+  for (const member of state.stack) {
+    if (state.root[member] === state.root[id]) updated[member] = value;
+  }
+  return updated;
+}
+
+export function reduce(state: State, action: Action): State {
+  switch (action.type) {
+    case "sync": {
+      const base = state.instance === action.instance ? state : initial;
+      const present = new Set(action.ids);
+      const stack = base.stack.filter(id => present.has(id));
+      const owner: State["owner"] = {};
+      const boxes: State["boxes"] = {};
+      const monitor: State["monitor"] = {};
+      const root: State["root"] = {};
+      const modes: State["modes"] = {};
+      const pinned: State["pinned"] = {};
+      const outputs = action.outputs ?? [];
+      const recent = stack.findLast(id => base.owner[id] === base.active);
+      const preferred = recent === undefined ? undefined : base.monitor?.[recent];
+      const fallback = preferred && outputs.includes(preferred) ? preferred : outputs[0];
+      for (const id of action.ids) {
+        if (!base.owner[id]) stack.push(id);
+        // Resolve transients independently of map order, even if a client reports a cycle.
+        const seen = new Set<number>();
+        let parent = id;
+        while (action.parents?.[parent] && present.has(action.parents[parent]) && !seen.has(parent)) {
+          seen.add(parent);
+          parent = action.parents[parent];
+        }
+        root[id] = parent;
+        owner[id] = base.owner[parent] ?? base.active;
+        const previous = base.monitor?.[parent];
+        monitor[id] = previous && outputs.includes(previous) ? previous : fallback ?? previous ?? "";
+        if (base.boxes[id]) boxes[id] = base.boxes[id];
+        if (base.modes?.[id]) modes[id] = base.modes[id];
+        if (base.pinned?.[id] !== undefined) pinned[id] = base.pinned[id];
+      }
+      return normalize({ ...base, instance: action.instance, stack, owner, boxes, monitor, root, modes, pinned });
+    }
+    case "switch": {
+      const active = state.order[state.order.indexOf(state.active) + action.delta];
+      if (!active || active === state.active) return state;
+      const id = action.move;
+      if (id === undefined) return normalize({ ...state, active });
+      if (state.owner[id] !== state.active) return state;
+      return normalize({ ...state, active, owner: familyMove(state, id, state.owner, active) });
+    }
+    case "monitor": {
+      const {id, output, box, workspace} = action;
+      if (!state.owner[id] || (workspace !== undefined && !state.order.includes(workspace))) return state;
+      let moved = {...state, monitor: familyMove(state,id,state.monitor,output)};
+      if (workspace !== undefined) moved = normalize({...moved, active:workspace,
+        owner:familyMove(moved,id,moved.owner,workspace)});
+      return box ? reduce(moved,{type:"place",id,box}) : moved;
+    }
+    case "mode": {
+      if (!state.owner[action.id]) return state;
+      const mode = { ...state.modes[action.id], [action.mode]: action.value };
+      return { ...state, modes: { ...state.modes, [action.id]: mode } };
+    }
+    case "split":
+    case "layout": {
+      const split = { ...state.splits[state.active] };
+      if (action.type === "split") split[action.output] = action.ratio;
+      else delete split[action.output];
+      const splits = { ...state.splits, [state.active]: split };
+      if (action.type === "split") return { ...state, splits };
+      const index = (layoutIndex(state, action.output, state.active) + 1) % ratios.length;
+      return { ...state, splits, layouts: { ...state.layouts, [state.active]: {
+        ...state.layouts[state.active], [action.output]: index,
+      } } };
+    }
+    case "snap":
+    case "place":
+    case "tile": {
+      if (!state.owner[action.id]) return state;
+      const boxes = { ...state.boxes };
+      const modes = { ...state.modes };
+      const pinned = { ...state.pinned };
+      delete boxes[action.id];
+      delete modes[action.id];
+      delete pinned[action.id];
+      if (action.type === "place") {
+        const box = { ...state.boxes[action.id] };
+        // A pointer's position is fractional; a window drawn between pixels is resampled
+        // and its text soft. Keep every edge and size on whole logical pixels.
+        for (const key of ["x", "y", "width", "height"] as const) {
+          const value = action.box[key];
+          if (value !== undefined) box[key] = Math.round(value);
+        }
+        boxes[action.id] = box;
+      }
+      if (action.type === "snap") {
+        for (const id of state.stack) {
+          if (state.owner[id] === state.owner[action.id] && state.monitor[id] === state.monitor[action.id]
+            && pinned[id] === action.side) delete pinned[id];
+        }
+        pinned[action.id] = action.side;
+      }
+      return { ...state, boxes, modes, pinned };
+    }
+    case "raise":
+      if (!state.owner[action.id] || state.stack.at(-1) === action.id) return state;
+      return { ...state, stack: [...state.stack.filter(id => id !== action.id), action.id] };
+  }
+}
+
+export function swipeDelta(dx: number, dy: number, cancelled: boolean) {
+  return cancelled || Math.abs(dx) <= Math.max(80, Math.abs(dy)) ? 0 : -Math.sign(dx);
+}
+
+// Two-column profiles captured from Tiling Shell. The final profile is the custom split.
+export const tiling: {auto:boolean; innerGap:number; outerGap:number; ratios:number[]; edge:number} =
+  JSON.parse(process.env.DESKTOP_OPTIONS || "{}").tiling ??
+  {auto:true,innerGap:16,outerGap:16,ratios:[0.33,0.67,0.20512820512820512],edge:12};
+const {innerGap,outerGap:gap,ratios} = tiling;
+export function layoutIndex(state: State, output: string, workspace: number) {
+  return (state.layouts[workspace]?.[output] ?? 0) % ratios.length;
+}
+
+export function tiles(area: Rectangle, index: number, ratio = ratios[index] ?? ratios[0]): Rectangle[] {
+  const width = area.width - 2 * gap - innerGap;
+  const height = area.height - 2 * gap;
+  const left = Math.round(width * ratio);
+  if (left < 1 || width - left < 1 || height < 1) return [];
+  const y = area.y + gap;
+  return [
+    { x: area.x + gap, y, width: left, height },
+    { x: area.x + gap + innerGap + left, y, width: width - left, height },
+  ];
+}
+
+export function edge(area: Rectangle, x: number, y: number) {
+  if (y <= area.y + tiling.edge) return "top";
+  if (x <= area.x + tiling.edge) return 0;
+  if (x >= area.x + area.width - tiling.edge) return 1;
+  return null;
+}
+
+/** Which workspace a window dragged to X is asking for: -1 left, 1 right, 0 none. */
+export function edgeBand(area: Rectangle, x: number, width = 24): -1 | 0 | 1 {
+  if (x <= area.x + width) return -1;
+  if (x >= area.x + area.width - width) return 1;
+  return 0;
+}
+
+export function divider(area: Rectangle, rightEdge: number, left?: Client, right?: Client) {
+  const width = area.width - gap * 2 - innerGap;
+  const min = Math.max(left?.minWidth || 1, width - (right?.maxWidth || Infinity));
+  const max = Math.min(left?.maxWidth || Infinity, width - (right?.minWidth || 1));
+  return Math.max(min, Math.min(max, rightEdge - area.x - gap)) / width;
+}
+
+type Placement = { box: Rectangle; tiled: boolean };
+export function frame(state: State, id: number, placement: Placement, area: Rectangle,
+  output: Pick<Rectangle, "width" | "height">): Placement {
+  const mode = state.modes[id];
+  if (mode?.fullscreen) return { box: { x: 0, y: 0, width: output.width, height: output.height }, tiled: false };
+  if (mode?.maximized) return { box: area, tiled: false };
+  return placement;
+}
+
+export function fit(box: Rectangle, area: Rectangle): Rectangle {
+  const width = Math.min(box.width, area.width);
+  const height = Math.min(box.height, area.height);
+  return {
+    x: Math.round(Math.max(area.x, Math.min(box.x, area.x + area.width - width))),
+    y: Math.round(Math.max(area.y, Math.min(box.y, area.y + area.height - height))),
+    width: Math.round(width), height: Math.round(height),
+  };
+}
+
+interface Client {
+  id: number; width: number; height: number;
+  minWidth?: number; minHeight?: number; maxWidth?: number; maxHeight?: number;
+}
+
+/** Assign by creation order, never by stacking order. Explicit geometry means floating. */
+export function arrange(state: State, clients: readonly Client[], area: Rectangle, output: string, workspace: number, allowTiles = true) {
+  const slots = allowTiles ? tiles(area, layoutIndex(state, output, workspace), state.splits[workspace]?.[output]) : [];
+  const available = new Set(slots);
+  const result: Record<number, Placement> = {};
+  let offset = 0;
+  const local = clients.filter(c => state.monitor[c.id] === output && state.owner[c.id] === workspace);
+  const priority = (id: number) => state.root[id] !== id ? 2 : !allowTiles || state.pinned[id] === undefined ? 1 : 0;
+  for (const client of local.sort((a,b) => priority(a.id) - priority(b.id))) {
+    const { id } = client;
+    const saved = state.boxes[id];
+    const dialog = state.root[id] !== id;
+    const slot = !saved && !dialog && (tiling.auto || state.pinned[id]!==undefined) ? slots.findIndex((rect, i) => {
+      const { width, height } = rect;
+      return available.has(rect) && (state.pinned[id] === undefined || state.pinned[id] === i) &&
+      width >= (client.minWidth || 1) && height >= (client.minHeight || 1) &&
+      width <= (client.maxWidth || Infinity) && height <= (client.maxHeight || Infinity);
+    }) : -1;
+    if (slot >= 0) {
+      available.delete(slots[slot]);
+      result[id] = { box: slots[slot], tiled: true };
+      continue;
+    }
+    const width = Math.round(saved?.width ?? (client.width || 640));
+    const height = Math.round(saved?.height ?? (client.height || 480));
+    const anchor = dialog ? result[state.root[id]]?.box ?? area : area;
+    const shift = dialog ? 0 : 24 * (offset++ % 6);
+    const x = saved?.x ?? Math.round(anchor.x + (anchor.width - width) / 2) + shift;
+    const y = saved?.y ?? Math.round(anchor.y + (anchor.height - height) / 2) + shift;
+    result[id] = { box: fit({ x, y, width, height }, area), tiled: false };
+  }
+  return result;
+}

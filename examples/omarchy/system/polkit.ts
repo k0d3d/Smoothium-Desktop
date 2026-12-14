@@ -176,10 +176,12 @@ function startHelper(): void {
     return;
   }
 
-  const proc = spawn("python3", ["-u", helperPath], {
+  const proc = spawn("/usr/bin/python3", ["-I", "-u", helperPath], {
     stdio: ["pipe", "pipe", "pipe"],
   });
   runtime.proc = proc;
+  proc.on("error", () => console.error("Unable to start the PolicyKit agent"));
+  proc.stdin?.on("error", () => polkitStore.set(null));
 
   if (proc.stdout) {
     const rl = createInterface({ input: proc.stdout });

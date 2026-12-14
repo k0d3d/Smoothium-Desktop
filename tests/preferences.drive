@@ -1,0 +1,26 @@
+extent 1024 768
+move 980 16
+click left
+sleep 400
+move 875 300
+click left
+sleep 3200
+spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/preferences.json"
+sleep 300
+chord alt+F4
+sleep 500
+chord super+a
+sleep 500
+type foot
+sleep 400
+key Return
+sleep 900
+spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/apps.json"
+sleep 300
+chord alt+F10
+sleep 400
+move 44 16
+click left
+sleep 400
+spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/restored.json"
+chord alt+F4

@@ -1,0 +1,29 @@
+# Two outputs side by side, the right one primary (like HDMI-A-1 at x=1920):
+# open two terminals on it, then drag one card from the overview onto the
+# second workspace thumbnail. The drag ends on the primary, whose local origin
+# is 1920 in the layout; the drop must still land on the rail.
+extent 3840 1080
+chord super+Return
+sleep 1200
+chord super+shift+Right
+sleep 600
+chord super+Return
+sleep 1200
+move 2480 577
+sleep 200
+key Super_L
+sleep 800
+move 2480 577
+down left
+glide 2952 108 600
+up left
+sleep 900
+spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/drop.json"
+sleep 300
+key Escape
+sleep 300
+chord alt+F4
+sleep 500
+chord super+Page_Up
+sleep 600
+chord alt+F4

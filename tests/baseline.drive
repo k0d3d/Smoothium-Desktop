@@ -1,0 +1,38 @@
+extent 3840 1080
+spawn /usr/bin/python3 tests/header-window.py
+sleep 1300
+move 960 336
+down left
+glide 2750 330 850
+sleep 650
+up left
+sleep 750
+spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/header.json"
+move 2750 540
+hold super
+down left
+glide 2830 510 650
+sleep 650
+up left
+release super
+sleep 750
+spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/right.json"
+key Super_L
+sleep 800
+move 2880 540
+down left
+glide 900 500 700
+up left
+sleep 800
+spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/left.json"
+move 960 540
+down left
+glide 2952 108 700
+up left
+sleep 800
+spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/both.json"
+key Escape
+sleep 450
+chord super+shift+r
+sleep 2900
+spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/editor.json"

@@ -1,0 +1,12 @@
+extent 1024 768
+spawn foot
+sleep 1000
+move 200 300
+hold super
+down left
+glide 940 300 500
+sleep 900
+up left
+release super
+sleep 700
+spawn cp "$XDG_STATE_HOME/proscenium/desktop.json" "$PROSCENIUM_TEST_SCRATCH/edge.json"

@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <ucontext.h>
@@ -33,6 +34,7 @@
 #include <wlr/types/wlr_data_control_v1.h>
 #include <wlr/types/wlr_data_device.h>
 #include <wlr/types/wlr_export_dmabuf_v1.h>
+#include <wlr/types/wlr_ext_image_copy_capture_v1.h>
 #include <wlr/types/wlr_fractional_scale_v1.h>
 #include <wlr/types/wlr_idle_inhibit_v1.h>
 #include <wlr/types/wlr_idle_notify_v1.h>
@@ -42,6 +44,7 @@
 #include <wlr/types/wlr_presentation_time.h>
 #include <wlr/types/wlr_primary_selection_v1.h>
 #include <wlr/types/wlr_relative_pointer_v1.h>
+#include <wlr/types/wlr_screencopy_v1.h>
 #include <wlr/types/wlr_seat.h>
 #include <wlr/types/wlr_single_pixel_buffer_v1.h>
 #include <wlr/types/wlr_subcompositor.h>
@@ -83,6 +86,15 @@ struct options {
 };
 
 static pid_t director_pid, setup_pid;
+/* The director's command, kept so that a director that fails can be started again. */
+static char *director_cli, *director_script;
+static bool director_once, director_dev;
+static time_t director_started;
+static int director_failures;
+static struct wl_event_loop *director_loop;
+static struct wl_event_source *director_restart;
+/* Set when the session is ending: the director is then not started again, and the loop stops. */
+static bool stopping;
 
 static void usage(void) {
     printf("Usage: proscenium [--script WORLD.tsx] [--socket PATH]\n"
@@ -203,6 +215,36 @@ static void spawn_session_setup(void) {
     free(script);
 }
 
+/* Starts the director from the command kept by spawn_director. */
+static void start_director(struct server *server) {
+    if (!director_cli || !director_script || director_pid > 0) return;
+    char parent[32];
+    snprintf(parent, sizeof parent, "%d", getpid());
+    setenv("PROSCENIUM_SOCKET", link_path(server->link), 1);
+    setenv("PROSCENIUM_PARENT", parent, 1);
+    char *argv[8];
+    int argc = 0;
+    argv[argc++] = "node";
+    argv[argc++] = "--enable-source-maps";
+    argv[argc++] = director_cli;
+    if (director_once) argv[argc++] = "--once";
+    if (director_dev) argv[argc++] = "--dev";
+    argv[argc++] = director_script;
+    argv[argc] = NULL;
+    director_started = time(NULL);
+    int error = spawn_child(&director_pid, argv);
+    if (error) {
+        wlr_log(WLR_ERROR, "cannot start the director: %s", strerror(error));
+        director_pid = 0;
+    }
+}
+
+static int restart_director(void *data) {
+    director_restart = NULL;
+    if (!stopping) start_director(data);
+    return 0;
+}
+
 static void spawn_director(struct server *server, const struct options *options) {
     char *cli = sdk_path("bin/proscenium.mjs");
     char *script = realpath(options->script, NULL);
@@ -217,31 +259,15 @@ static void spawn_director(struct server *server, const struct options *options)
         free(script);
         return;
     }
-    char parent[32];
-    snprintf(parent, sizeof parent, "%d", getpid());
-    setenv("PROSCENIUM_SOCKET", link_path(server->link), 1);
-    setenv("PROSCENIUM_PARENT", parent, 1);
-    char *argv[8];
-    int argc = 0;
-    argv[argc++] = "node";
-    argv[argc++] = "--enable-source-maps";
-    argv[argc++] = cli;
-    if (options->once) argv[argc++] = "--once";
-    if (options->dev) argv[argc++] = "--dev";
-    argv[argc++] = script;
-    argv[argc] = NULL;
-    int error = spawn_child(&director_pid, argv);
-    if (error) {
-        wlr_log(WLR_ERROR, "cannot start the director: %s", strerror(error));
-        director_pid = 0;
-    }
-    free(cli);
-    free(script);
+    director_cli = cli;
+    director_script = script;
+    director_once = options->once;
+    director_dev = options->dev;
+    start_director(server);
 }
 
 /* Set with wl_display_terminate, for the loop stalls are traced in. */
-static bool stopping;
-
+/* Signals the loop delivers: our own children, a dump request, and the end of the session. */
 static int handle_signal(int signal, void *data) {
     struct server *server = data;
     if (signal == SIGUSR1) {
@@ -252,8 +278,22 @@ static int handle_signal(int signal, void *data) {
         /* Only our own: the web helper and Xwayland have reapers of their own. */
         int status;
         if (director_pid > 0 && waitpid(director_pid, &status, WNOHANG) == director_pid) {
-            wlr_log(WLR_INFO, "director exited with status %d", WEXITSTATUS(status));
             director_pid = 0;
+            wlr_log(WLR_INFO, "director exited with status %d",
+                    WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status));
+            /* The windows and their state stay with the compositor: a director that ran
+             * for a while is started again. One that keeps failing after a second each
+             * time is left to whoever started the session, rather than spun on. */
+            if (!stopping && director_cli && director_script) {
+                if (time(NULL) - director_started > 10) director_failures = 0;
+                if (++director_failures <= 5) {
+                    wlr_log(WLR_INFO, "starting the director again in a second");
+                    director_restart = wl_event_loop_add_timer(director_loop, restart_director, server);
+                    wl_event_source_timer_update(director_restart, 1000);
+                } else {
+                    wlr_log(WLR_ERROR, "the director keeps exiting; not starting it again");
+                }
+            }
         }
         if (setup_pid > 0 && waitpid(setup_pid, &status, WNOHANG) == setup_pid) setup_pid = 0;
         return 0;
@@ -441,6 +481,14 @@ static bool server_start(struct server *server, const struct options *options) {
     wlr_single_pixel_buffer_manager_v1_create(server->wl_display);
     wlr_alpha_modifier_v1_create(server->wl_display);
     wlr_presentation_create(server->wl_display, server->backend, 2);
+    /* Clients that capture output frames by protocol, not through the director's screenshot:
+     * wlroots copies the buffer each output already committed, so the render path is untouched.
+     * The old wlr protocol is what wayshot, grim and most capture apps still ask for; the ext one
+     * is what the newest of them prefer. Both follow --no-screen-sharing. */
+    if (server->screen_sharing) {
+        wlr_screencopy_manager_v1_create(server->wl_display);
+        wlr_ext_image_copy_capture_manager_v1_create(server->wl_display, 1);
+    }
     server->relative_pointer = wlr_relative_pointer_manager_v1_create(server->wl_display);
     server->pointer_constraints = wlr_pointer_constraints_v1_create(server->wl_display);
     server->pointer_gestures = wlr_pointer_gestures_v1_create(server->wl_display);
@@ -782,6 +830,7 @@ int main(int argc, char **argv) {
     /* Portals pick their backends by desktop name. */
     setenv("XDG_CURRENT_DESKTOP", "proscenium", 1);
     if (server.session) spawn_session_setup();
+    director_loop = server.loop;
     if (options.script) spawn_director(&server, &options);
     printf("[proscenium] WAYLAND_DISPLAY=%s PROSCENIUM_SOCKET=%s", server.socket,
            link_path(server.link));
@@ -793,6 +842,9 @@ int main(int argc, char **argv) {
     else wl_display_run(server.wl_display);
 
     if (director_pid > 0) kill(director_pid, SIGTERM);
+    if (director_restart) wl_event_source_remove(director_restart);
+    free(director_cli);
+    free(director_script);
     stalls_stop();
     if (deadline) wl_event_source_remove(deadline);
     for (size_t i = 0; i < ARRAY_LENGTH(signals); i++) wl_event_source_remove(signals[i]);

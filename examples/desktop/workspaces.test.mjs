@@ -1,0 +1,182 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { initial, reduce } from "./workspaces.ts";
+import * as wm from "./workspaces.ts";
+import * as switching from "./switching.ts";
+
+const sync = (state, ids, instance = "session") => reduce(state, { type: "sync", ids, instance });
+const next = state => reduce(state, { type: "switch", delta: 1 });
+
+test("an occupied desktop gains one empty workspace; navigation stops at it", () => {
+  const s = next(sync(initial, [10]));
+  assert.equal(s.active, s.order[1]);
+  assert.equal(s.order.length, 2);
+  assert.equal(next(s), s);
+});
+
+test("pruning an empty middle workspace preserves the active identity and window ownership", () => {
+  const middle = sync(next(sync(initial, [10])), [10, 20]);
+  const last = sync(next(middle), [10, 20, 30]);
+  const s = sync(last, [10, 30]);
+  assert.deepEqual(s.order, [last.order[0], last.active, last.order[3]]);
+  assert.equal(s.active, last.active);
+  assert.equal(s.owner[30], s.active);
+});
+
+test("moving a window follows it and restores the previous stack on return", () => {
+  const first = reduce(sync(initial, [1, 2, 3]), { type: "raise", id: 1 });
+  const moved = reduce(first, { type: "switch", delta: 1, move: 1 });
+  assert.equal(moved.owner[1], moved.active);
+  assert.equal(moved.order.length, 3);
+  const back = reduce(moved, { type: "switch", delta: -1 });
+  assert.equal(back.active, first.active);
+  assert.deepEqual(back.stack.filter(id => back.owner[id] === back.active), [2, 3]);
+});
+
+test("the active empty workspace survives closing until the user leaves", () => {
+  const s = sync(next(sync(initial, [1])), [1, 2]);
+  const back = reduce(s, { type: "switch", delta: -1 });
+  const empty = sync(back, [2]);
+  assert.equal(empty.active, back.active);
+  assert.equal(next(empty).order.length, 2);
+});
+
+test("a new compositor cannot inherit stale geometry or ownership for recycled IDs", () => {
+  const s = reduce(sync(initial, [1]), { type: "place", id: 1, box: {x: 50, y: 60} });
+  assert.equal(sync(s, [1]).boxes[1].x, 50);
+  assert.deepEqual(sync(s, [1], "new"), sync(initial, [1], "new"));
+});
+
+test("drag and resize coordinates are kept on whole pixels", () => {
+  const s = reduce(sync(initial, [1]), {type: "place", id: 1,
+    box: {x: 1096.649792, y: 77.059474, width: 605.4, height: 1022.6}});
+  assert.deepEqual(s.boxes[1], {x: 1097, y: 77, width: 605, height: 1023});
+});
+
+test("saved fractional geometry is framed on whole pixels", () => {  let s = displays(initial, [1]);
+  s = reduce(s, {type: "place", id: 1, box: {x: 0, y: 0, width: 600, height: 400}});
+  s = {...s, boxes: {1: {x: 10.6, y: 40.4, width: 600.5, height: 400.7}}};
+  const placement = wm.arrange(s, [{id: 1, width: 600, height: 400}], area, "left", s.active);
+  assert.deepEqual(placement[1].box, {x: 11, y: 40, width: 601, height: 401});
+});
+
+const displays = (s, ids, outputs = ["left", "right"], parents = {}) =>
+  reduce(s, { type: "sync", ids, instance: "session", outputs, parents });
+
+test("moving a dialog moves its family across monitors and workspaces; disconnect recovers it", () => {
+  const parents = { 2: 1, 3: 2 };
+  const s = displays(initial, [1, 2, 3, 4], undefined, parents);
+  const moved = reduce(s, { type: "monitor", id: 2, output: "right" });
+  assert.deepEqual(moved.monitor, { 1: "right", 2: "right", 3: "right", 4: "left" });
+  const shifted = reduce(moved, { type: "switch", delta: 1, move: 3 });
+  assert.deepEqual(shifted.owner, { 1: 2, 2: 2, 3: 2, 4: 1 });
+  const unplugged = displays(shifted, [1, 2, 3, 4], ["left"], parents);
+  assert.deepEqual(Object.values(unplugged.monitor), Array(4).fill("left"));
+  assert.equal(unplugged.active, shifted.active);
+});
+
+test("new windows follow the last focused monitor and a late dialog follows its parent", () => {
+  const s = reduce(displays(initial, [1, 2]), { type: "monitor", id: 2, output: "right" });
+  const added = displays(s, [1, 2, 3]);
+  assert.equal(added.monitor[3], "right");
+  const dialog = displays(next(added), [1, 2, 3, 4], undefined, { 4: 1 });
+  assert.equal(dialog.owner[4], added.active);
+  assert.equal(dialog.monitor[4], "left");
+});
+
+test("horizontal gestures respect direction, cancellation, threshold and vertical intent", () => {
+  assert.equal(wm.swipeDelta(-130, 12, false), 1);
+  assert.equal(wm.swipeDelta(140, -20, false), -1);
+  assert.equal(wm.swipeDelta(140, -20, true), 0);
+  assert.equal(wm.swipeDelta(20, 10, false), 0);
+  assert.equal(wm.swipeDelta(140, 180, false), 0);
+});
+
+const area = { x: 0, y: 32, width: 1024, height: 736 };
+const pair = [1,2].map(id => ({ id, width: 320, height: 200 }));
+const positions = s => wm.arrange(s, pair, area, "left", 1);
+
+test("fullscreen restores maximized then original floating geometry", () => {
+  const box = {x:100,y:100,width:400,height:300};
+  let s = reduce(displays(initial, [1]), {type:"place", id:1, box});
+  const set = (mode, value) => s = reduce(s, {type:"mode", mode, value, id:1});
+  set("maximized", true);
+  set("fullscreen", true);
+  assert.deepEqual(wm.frame(s, 1, positions(s)[1], area, {width:1024,height:768}).box,
+    {x:0,y:0,width:1024,height:768});
+  set("fullscreen", false);
+  assert.deepEqual(wm.frame(s, 1, positions(s)[1], area, area).box, area);
+  set("maximized", false);
+  assert.deepEqual(wm.frame(s, 1, positions(s)[1], area, area).box, box);
+});
+
+test("edge previews match the actual snap and displace the occupied tile", () => {
+  assert.equal(wm.edgeBand(area, 4), -1);
+  assert.equal(wm.edgeBand(area, 30), 0);
+  assert.equal(wm.edgeBand(area, 1004), 1);
+  assert.equal(wm.edgeBand(area, 900), 0);
+  const s = displays(initial,[1,2]);
+  assert.equal(wm.edge(area, 512, 200), null);
+  assert.equal(wm.edge(area, 512, 20), "top");
+  const side = wm.edge(area, 1021, 300);
+  assert.equal(side, 1);
+  const p = positions(reduce(s, {type:"snap", id:1, side}));
+  assert.equal(p[1].box.x, 354);
+  assert.equal(p[2].box.x, 16);
+});
+
+test("shared edge resize respects client minimums, keeps the gap and resets on layout change", () => {
+  const s = displays(initial,[1,2]);
+  const ratio = wm.divider(area, 930, pair[0], {...pair[1], minWidth:300});
+  const resized = reduce(s, {type:"split", output:"left", ratio});
+  const p = positions(resized);
+  assert.equal(p[2].box.width,300);
+  assert.equal(p[2].box.x - p[1].box.x - p[1].box.width,16);
+  assert.equal(positions(reduce(resized,{type:"layout",output:"left"}))[1].box.width,654);
+});
+
+test("Switchboard groups by app, favors repeated use, and preserves window recency", () => {
+  const clients = ["editor","chat","editor","web"].map((appId,i) => ({appId,id:i+1}));
+  const now = 1e10;
+  const history = {editor:[now-1000,now-2000], chat:[now], web:[1,2,3,4]};
+  const groups = switching.rank(clients,[1,3,4,2],history,now);
+  assert.deepEqual(groups.map(g=>g.ids),[[3,1],[2],[4]]);
+  assert.deepEqual(switching.rank(clients,[1,3,4,2],{},now).map(g=>g.ids),[[2],[4],[3,1]]);
+  assert.equal(switching.visit({web:Array(64).fill(now-1)}, "web", now).web.length,64);
+});
+test("auto-tiling respects reserved space, both gaps and odd pixel rounding", () => {
+  const [a,b] = wm.tiles(area, 0);
+  assert.deepEqual(a, { x: 16, y: 48, width: 322, height: 704 });
+  assert.equal(b.x - a.x - a.width, 16);
+  assert.equal(b.x + b.width, 1008);
+  assert.equal(wm.tiles(area, 1)[0].width, b.width);
+  assert.deepEqual(wm.tiles({ ...area, width: 40 }, 0), []);
+});
+
+test("layouts are independent across monitors and workspaces", () => {
+  const s = displays(initial, [1]);
+  const changed = reduce(s, { type: "layout", output: "left" });
+  assert.equal(wm.layoutIndex(changed, "left", s.active), 1);
+  assert.equal(wm.layoutIndex(changed, "right", s.active), 0);
+  assert.equal(wm.layoutIndex(next(changed), "left", next(changed).active), 0);
+});
+
+test("floating windows stay reachable after moving to smaller work areas", () => {
+  assert.deepEqual(wm.fit({x: 2000, y: -50, width: 400, height: 900}, area),
+    {x: 624, y: 32, width: 400, height: 736});
+});
+
+test("focus changes never swap tiles; dialogs and overflow float; manual drag detaches", () => {
+  const s = displays(initial, [1, 2, 3, 4], undefined, { 2: 1 });
+  const clients = [1, 2, 3, 4].map(id => ({id, width: 240, height: 180}));
+  const arrange = state => wm.arrange(state, clients, area, "left", 1);
+  const boxes = arrange(reduce(s, {type:"raise", id:1}));
+  assert.equal(boxes[1].box.x, 16);
+  assert.equal(boxes[3].box.x, 354);
+  assert.equal(boxes[2].tiled, false);
+  assert.equal(boxes[4].tiled, false);
+  const dropped = reduce(s, {type:"place", id:1, box:{x:71,y:81,width:240,height:180}});
+  assert.equal(arrange(dropped)[1].box.x, 71);
+  assert.equal(arrange(dropped)[1].tiled, false);
+  assert.equal(arrange(reduce(dropped, {type:"tile", id:1}))[1].tiled, true);
+});
