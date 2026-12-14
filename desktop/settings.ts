@@ -5,9 +5,9 @@ import { join } from "node:path";
 // Raw SDK runs and the headless suite can run without a captured GNOME profile.
 const defaults = {
   dock: {visible:true, iconSize:32, opacity:93, appsAtTop:false, trash:true},
-  theme: {compact:false, accent:"#89b4ff", background:"#101014", radius:12, slideMs:220,
+  theme: {language:"lens", compact:false, accent:"#89b4ff", background:"#101014", radius:12, slideMs:220,
     glass:true, uiFont:"Inter", monoFont:"JetBrains Mono", reduceMotion:false},
-  panel: {activities:true, windowButtons:false, workspaceDots:true, opacity:100, opaqueMaximized:true, indicatorOpacity:255,
+  panel: {edge:"right" as import("./policy/panelLayout.js").Placement["edge"], activities:true, windowButtons:false, workspaceDots:true, opacity:100, opaqueMaximized:true, indicatorOpacity:255,
     batteryPercent:true, weekday:true, date:true, cpu:false, memory:false, refreshSeconds:5, bluetoothBattery:false},
   switcher: {trackUsage:true, previewMs:400, visitMs:2000},
   session: {stayAwake:false, notificationsRight:false, idleSeconds:undefined as number|undefined,
@@ -42,18 +42,15 @@ export const baseline = process.env.DESKTOP_BASELINE !== undefined
   : !!process.env.DESKTOP_EDITOR && existsSync(join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "smoothium", "baseline"));
 const profile = merge(defaults, JSON.parse(process.env.DESKTOP_OPTIONS || "{}"));
 export const {dock,theme,panel,switcher,session} = baseline ? merge(profile, {
-  dock: {visible:false},
   theme: {compact:false},
   panel: defaults.panel,
   switcher: {trackUsage:false},
   session: {stayAwake:false, notificationsRight:false},
 }) : profile;
-// The dock is a floating rail: the icon row, plus inset on either side.
-export const dockWidth = dock.visible ? dock.iconSize+16 : 0;
+// The app list is optional; navigation and system islands always occupy the rail.
+export const placement: import("./policy/panelLayout.js").Placement = profile.panel;
+export const form = profile.theme.language === "form";
+export const dockWidth = 40;
 export const dockInset = 16;
-export const dockRailWidth = dock.iconSize+24;
-export const dockReserve = dock.visible ? dockRailWidth+16 : 0;
-export const bar = theme.compact ? 28 : 32;
-export const barOffset = (bar-32)/2;
-export const background = (percent:number) => theme.background + Math.round(255*percent/100).toString(16).padStart(2,"0");
-
+export const dockRailWidth = 64;
+export const dockReserve = dockRailWidth+dockInset;

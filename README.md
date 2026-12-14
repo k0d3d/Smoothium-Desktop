@@ -37,7 +37,7 @@ export default function World() {
 
 [`desktop/`](desktop/README.md) is a GNOME-like floating desktop: per-output
 overview, horizontal workspaces shared across monitors, drag and drop between
-monitors and workspaces, live window previews, a glass top bar and dock,
+monitors and workspaces, live window previews, a floating glass panel with an integrated dock,
 notifications, lock, session controls, capture and a preferences profile
 imported from GNOME.
 
@@ -48,7 +48,7 @@ scripts/desktop-session --check   # validate local pieces without starting
 scripts/desktop-config            # edit the imported profile
 ```
 
-The default state is the tested **baseline**: tiling, snapping, the dock and
+The default state is the tested **baseline**: tiling, snapping and
 the personal extras are off. Remove `~/.config/smoothium/baseline`, or unset
 `DESKTOP_BASELINE`, to run the personal profile.
 

@@ -2,21 +2,17 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { useEffect, useRef, useState } from "react";
 import {
-  Group, Image, Rect, Screen, Shortcut, Text, useClipboard, useKeyboardGrab, usePersistentState,
+  Rect, Screen, Shortcut, Text, useClipboard, useKeyboardGrab, usePersistentState,
   type OutputInfo, type StagePointerEvent,
 } from "smoothium";
-import { Icon } from "smoothium/ui";
-import { iconFile } from "../system/applications.js";
+
+
 import {
   absorb, clearHistory, dismiss, dismissAll, forget, invoke, setFullscreen,
   setQuiet, useHistory, useNotices, type Notice,
 } from "../system/notifications.js";
-import { useBattery } from "../system/battery.js";
-import { useVolume } from "../system/sound.js";
-import { useNetwork } from "../system/network.js";
-import { useBluetoothStatus } from "../system/bluetooth.js";
 import watcher from "../system/helpers/indicators.py?url";
-import { baseline, bar, panel, session, dockReserve } from "../settings.js";
+import { baseline, session, dockReserve } from "../settings.js";
 import * as tokens from "../ui/tokens.js";
 import { popupReveal } from "../ui/motion.js";
 
@@ -28,12 +24,10 @@ interface Props {
   fullscreen: boolean;
 }
 
-interface Indicator { key: string; title: string; icon: string }
+interface Indicator { key: string; title: string; icon: string; attention:boolean }
 
-function Indicators({width}: {width:number}) {
+export function useIndicators() {
   const [items,setItems] = useState<Indicator[]>([]);
-  const [offset,setOffset] = useState(0);
-  const [hover,setHover] = useState("");
   const pipe = useRef<ReturnType<typeof spawn> | null>(null);
   useEffect(() => {
     const child = spawn("/usr/bin/python3",["-I",watcher],{stdio:["pipe","pipe","inherit"]});
@@ -45,23 +39,8 @@ function Indicators({width}: {width:number}) {
     child.on("exit",()=>{ if (pipe.current===child) setItems([]); });
     return () => { pipe.current=null; lines.close(); child.stdin.end(); child.kill(); };
   },[]);
-  const count = Math.max(0,Math.floor((width/2-426)/26));
-  const start = Math.min(offset,Math.max(0,items.length-count));
-  return items.slice(start,start+count).map((item,i) => {
-    const src = iconFile(item.icon);
-    return <Rect key={item.key} x={width-342-i*26} width={26} height={32} opacity={panel.indicatorOpacity/255}
-      onPointerEnter={()=>setHover(item.key)} onPointerLeave={()=>setHover("")}
-      onWheel={e=>setOffset(Math.max(0,start+Math.sign(e.delta)))}
-      onPointerDown={e=>pipe.current?.stdin?.write(JSON.stringify({
-        key:item.key,menu:e.button===273,x:Math.round(e.screenX),y:Math.round(e.screenY),
-      })+"\n")}>
-      {src ? <Image src={src} x={4} y={7} width={18} height={18} fit="contain" interactive={false}/> :
-        <Text width={26} y={7} size={14} align="center" color="white" interactive={false}>{item.title[0]}</Text>}
-      {hover===item.key && <Rect x={-77} y={36} width={180} height={30} radius={9} fill="#30303b" interactive={false}>
-        <Text x={8} y={6} width={164} maxLines={1} size={13} color="white" align="center" interactive={false}>{item.title}</Text>
-      </Rect>}
-    </Rect>;
-  });
+  return {items,activate:(key:string,menu:boolean,x:number,y:number)=>
+    pipe.current?.stdin?.write(JSON.stringify({key,menu,x:Math.round(x),y:Math.round(y)})+"\n")};
 }
 
 function Clipboard({width,height,done}: {width:number;height:number;done:()=>void}) {
@@ -88,7 +67,7 @@ function Clipboard({width,height,done}: {width:number;height:number;done:()=>voi
     else return;
     setIndex(0);
   });
-  return <Rect {...popupReveal(0.5, 0)} x={(width-w)/2} y={bar+16} width={w} height={114+rows*46}
+  return <Rect {...popupReveal(0.5, 0)} x={(width-w)/2} y={16} width={w} height={114+rows*46}
     radius={tokens.radius.rail} fill={tokens.glassFill} blur={tokens.blur || undefined}
     border={tokens.border} shadow={tokens.elevation.popup}
     onWheel={e=>setIndex(Math.max(0,Math.min(list.length-1,selected+Math.sign(e.delta))))}>
@@ -141,16 +120,6 @@ export function Services({output,popup,open,active,fullscreen}: Props) {
   const history = useHistory();
   const [offset,setOffset] = useState(0);
   const rows = Math.max(1, Math.min(6,Math.floor((height-144)/94)));
-  // The same cluster Panel draws, so the two buttons sit right beside it.
-  const battery = useBattery();
-  const volume = useVolume();
-  const bluetooth = useBluetoothStatus();
-  useNetwork();
-  const count = 1 + (bluetooth === "on" ? 1 : 0) + (volume ? 1 : 0) + (battery ? 1 : 0);
-  const statusWidth = Math.max(120, 12 + (battery && panel.batteryPercent ? 46 : 0) + count * 24);
-  const bellX = width - statusWidth - tokens.space.sm - 28;
-  const clipboardX = bellX - tokens.space.sm - 28;
-  const barY = Math.round((bar - 28) / 2);
   const start = Math.min(offset,Math.max(0,history.length-rows));
   useEffect(()=>setQuiet(quiet),[quiet]);
   useEffect(()=>setFullscreen(fullscreen),[fullscreen]);
@@ -160,23 +129,6 @@ export function Services({output,popup,open,active,fullscreen}: Props) {
   const toggle = (name:string) => {setOffset(0);open(popup===name ? null : name);};
   const visible = active && !fullscreen;
   return <Screen output={output.name}>
-    <Group visible={visible}>
-      {!baseline && <>
-      <Indicators width={width} />
-      <Rect x={clipboardX} width={28} height={28} y={barY} radius={tokens.radius.control}
-        onPointerDown={()=>toggle("clipboard")}>
-        <Icon x={6} y={6} size={tokens.icons.tray} tint={tokens.color.text} interactive={false}
-          src="/usr/share/icons/Adwaita/symbolic/actions/edit-paste-symbolic.svg" />
-      </Rect>
-      </>}
-      <Rect x={bellX} width={28} height={28} y={barY} radius={tokens.radius.control}
-        onPointerDown={()=>toggle("notices")}>
-        <Icon x={6} y={6} size={tokens.icons.tray} tint={tokens.color.text} interactive={false}
-          src={`/usr/share/icons/Adwaita/symbolic/${quiet?"status/notifications-disabled":"legacy/preferences-system-notifications"}-symbolic.svg`} />
-        {!!history.length && <Text x={17} y={15} {...tokens.type.micro} font={tokens.type.mono}
-          color={tokens.color.textSecondary} interactive={false}>{history.length}</Text>}
-      </Rect>
-    </Group>
     {visible && <>
       <Shortcut keys="Super+v" onPress={()=>toggle("notices")} />
       <Shortcut keys="Super+m" onPress={()=>toggle("notices")} />
@@ -185,7 +137,7 @@ export function Services({output,popup,open,active,fullscreen}: Props) {
       {!popup && notices.slice(0,Math.min(3,Math.floor((height-40)/126))).map((n,i)=>
         <Card key={n.id} x={session.notificationsRight ? Math.max(0,width-dockReserve-360) : width/2-180}
           y={44+i*126} notice={n} live={n.id} remove={()=>dismiss(n.id)} />)}
-      {popup==="notices" && <Rect {...popupReveal(1, 0)} x={width/2-192} y={bar+16} width={384} height={104+rows*94}
+      {popup==="notices" && <Rect {...popupReveal(1, 0)} x={width/2-192} y={16} width={384} height={104+rows*94}
         radius={tokens.radius.rail} fill={tokens.glassFill} blur={tokens.blur || undefined}
         border={tokens.border} shadow={tokens.elevation.popup}
         onWheel={e=>setOffset(Math.max(0,start+Math.sign(e.delta)))}>

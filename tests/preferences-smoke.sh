@@ -7,7 +7,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export DESKTOP_CONFIG="$tmp/desktop.json"
 cp "$port/baseline/phase8/defaults.json" "$DESKTOP_CONFIG"
-export DESKTOP_EDITOR="$port/desktop-config"
+export DESKTOP_EDITOR="$PWD/scripts/desktop-config" DESKTOP_FAVORITES="['foot.desktop']"
 DESKTOP_OPTIONS=$("$DESKTOP_EDITOR" show)
 export DESKTOP_OPTIONS
 result=$(SIZE=1024x768 tests/headless.sh desktop/desktop.tsx tests/preferences.drive 10)
@@ -23,6 +23,6 @@ assert.equal(apps.length,1,"app grid did not launch a terminal");
 assert.notEqual(apps[0],editor[0]);
 const restored = JSON.parse(read("restored.json"))["desktop.v1"];
 assert.equal(restored.stack.at(-1),apps[0]);
-assert.ok(!restored.modes[apps[0]]?.maximized,"panel restore did not unmaximize");
+assert.ok(!restored.modes[apps[0]]?.maximized,"Super+Down did not unmaximize");
 assert.match(read("log"), /check: .*: 0 of [1-9]\d* frames differed/);
 JS

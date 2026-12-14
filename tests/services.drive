@@ -6,7 +6,7 @@ click left
 sleep 300
 chord super+v
 sleep 300
-move 396 100
+move 396 74
 click left
 sleep 300
 key Escape
@@ -23,6 +23,9 @@ sleep 400
 spawn wl-paste --no-newline > "$SMOOTHIUM_TEST_SCRATCH/selection"
 spawn /usr/bin/python3 tests/indicator-fixture.py
 sleep 1000
-move 694 16
+move 976 312
+click left
+sleep 450
+move 740 288
 click left
 sleep 450

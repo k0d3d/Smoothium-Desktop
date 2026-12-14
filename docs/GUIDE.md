@@ -834,11 +834,13 @@ one director wakeup and one small repaint a minute.
 
 ## Calls, microphones and screen sharing
 
-Quick Settings shows the default microphone. **Microphone** opens a list of the
-audio sources from `wpctl status`; choosing one makes it the default source that
-Chromium, Firefox and call apps record from, and the same popover mutes or
-unmutes it. **Sound settings** opens GNOME Control Center's Sound panel for
-levels and profiles.
+Click the speaker on the floating panel, or the arrow by volume in **Quick
+controls**. In **Sound → Devices**, select an **Input** to change the default
+microphone for calls. The slider adjusts its level and the adjacent button
+mutes or unmutes it. **Output** selects playback devices. **Applications**
+adjusts individual playback streams. These lists use `pw-dump` for PipeWire
+nodes and `wpctl` for defaults and changes. The settings button opens GNOME
+Control Center for profiles.
 
 Screen sharing for a call goes through the ScreenCast portal described below: a
 browser or meeting app asks for a source, the SharePicker appears on the output,

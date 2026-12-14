@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-result=$(OUTPUTS=2 SIZE=1024x768 tests/headless.sh desktop/desktop.tsx tests/desktop.drive 22)
+result=$(DESKTOP_OPTIONS='{}' OUTPUTS=2 SIZE=1024x768 tests/headless.sh desktop/desktop.tsx tests/desktop.drive 22)
 echo "$result"
 scratch=${result##* }
 node --input-type=module - "$scratch" <<'JS'
@@ -13,8 +13,9 @@ const full = state("full.json");
 assert.deepEqual(full.modes[full.stack.at(-1)], {maximized:true, fullscreen:true});
 const detached = state("detached.json");
 const box = detached.boxes[detached.stack.at(-1)];
-assert.equal(box.width, 606);
-assert.equal(box.height, 704);
+// Right rail reserves 80px. Two outer gaps and one divider leave 896px.
+assert.equal(box.width, 896 - Math.round(896*.33));
+assert.equal(box.height, 768 - 2*16);
 assert.ok(box.x < 354);
 const resized = state("resize.json");
 assert.ok(resized.splits[1]?.[resized.monitor[resized.stack.at(-1)]] > 0.35);

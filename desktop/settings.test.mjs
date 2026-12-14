@@ -19,10 +19,10 @@ test("without a profile the fallbacks are the design defaults", async () => {
   assert.equal(settings.theme.monoFont, "JetBrains Mono");
   assert.equal(settings.theme.reduceMotion, false);
   assert.equal(settings.theme.radius, 12);
-  assert.equal(settings.bar, 32);
-  assert.equal(settings.dockWidth, 48);
-  assert.equal(settings.dockRailWidth, 56);
-  assert.equal(settings.dockReserve, 72);
+  assert.equal(settings.placement.edge, "right");
+  assert.equal(settings.dockWidth, 40);
+  assert.equal(settings.dockRailWidth, 64);
+  assert.equal(settings.dockReserve, 80);
 });
 
 test("a partial profile keeps the new theme defaults", async () => {
@@ -35,8 +35,7 @@ test("a partial profile keeps the new theme defaults", async () => {
   assert.equal(settings.theme.monoFont, "JetBrains Mono");
   assert.equal(settings.theme.reduceMotion, false);
   assert.equal(settings.theme.radius, 12);
-  assert.equal(settings.bar, 28);
-  assert.equal(settings.barOffset, -2);
+  assert.equal(settings.form, false);
 });
 
 test("a profile that sets one group leaves the others untouched", async () => {
@@ -50,16 +49,16 @@ test("a profile that sets one group leaves the others untouched", async () => {
   assert.equal(settings.panel.refreshSeconds, 5);
 });
 
-test("dock metrics keep their formulas for a captured 24px icon", async () => {
+test("legacy dock preferences do not shrink the panel", async () => {
   profile({dock: {visible: true, iconSize: 24}});
   const shown = await import("./settings.ts?dock-shown");
   assert.equal(shown.dockWidth, 40);
-  assert.equal(shown.dockRailWidth, 48);
+  assert.equal(shown.dockRailWidth, 64);
   assert.equal(shown.dockInset, 16);
-  assert.equal(shown.dockReserve, 64);
+  assert.equal(shown.dockReserve, 80);
   profile({dock: {visible: false, iconSize: 24}});
   const hidden = await import("./settings.ts?dock-hidden");
-  assert.equal(hidden.dockWidth, 0);
-  assert.equal(hidden.dockRailWidth, 48);
-  assert.equal(hidden.dockReserve, 0);
+  assert.equal(hidden.dockWidth, 40);
+  assert.equal(hidden.dockRailWidth, 64);
+  assert.equal(hidden.dockReserve, 80);
 });

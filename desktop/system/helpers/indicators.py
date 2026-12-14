@@ -79,6 +79,7 @@ class Watcher(dbus.service.Object):
             self.items[key] = None if status == "Passive" else {
                 "key": key, "title": str(props.get("Title") or props.get("Id") or "Application")[:100],
                 "icon": str(icon or props.get("IconName") or "")[:512],
+                "attention": status == "NeedsAttention",
                 "menu": bool(props.get("ItemIsMenu"))}
             self.publish()
 

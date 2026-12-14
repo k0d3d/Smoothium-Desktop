@@ -12,7 +12,7 @@
 
 import { spring } from "smoothium";
 import type { Color, CubicBezier, Motion, Shadow } from "smoothium";
-import { dock as dockSettings, dockInset, dockRailWidth, dockReserve, dockWidth, theme } from "../settings.js";
+import { dockInset, dockRailWidth, dockReserve, dockWidth, theme } from "../settings.js";
 
 /* Colors. Text never reaches pure white: #FFFFFFEB is the strongest it gets. */
 
@@ -20,7 +20,7 @@ export const color = {
   /** The desktop behind every window and surface. */
   base: "#0B0D12",
   /** Frosted glass: the floating dock and panels over content. */
-  glass: "#12151CAD",
+  glass: "#12151CA0",
   /** Opaque fallback for glass, where a backdrop blur would cost too much. */
   matte: "#12151C",
   /** A raised control at rest, under the pointer and held down. */
@@ -126,7 +126,7 @@ export const icons = {
   tray: 16,
   control: 18,
   action: 20,
-  dock: dockSettings.iconSize,
+  dock: 32,
   launcher: 24,
 } as const;
 
@@ -180,10 +180,10 @@ export const elevation = {
 export const border = {width: 1, color: {from: "#FFFFFF33", to: "#FFFFFF0A", angle: 90}} as const;
 export const hairline = {width: 1, color: color.borderSubtle} as const;
 
-/* Surfaces. Glass is a 24px backdrop blur over #12151CC7; matte is the opaque
+/* Surfaces. Glass is a 32px backdrop blur over #12151CA0; matte is the opaque
    fallback the theme reaches for when glass is off. */
 
-export const blur: number = theme.glass ? 24 : 0;
+export const blur: number = theme.glass ? 32 : 0;
 export const glassFill: Color = theme.glass ? color.glass : color.matte;
 
 /* The floating dock's metrics. `width` keeps settings.ts's dockWidth for the
@@ -192,7 +192,7 @@ export const glassFill: Color = theme.glass ? color.glass : color.matte;
    space a work area leaves for it. */
 
 export const dock = {
-  iconSize: dockSettings.iconSize,
+  iconSize: 32,
   width: dockWidth,
   railWidth: dockRailWidth,
   inset: dockInset,

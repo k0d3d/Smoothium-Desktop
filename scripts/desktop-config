@@ -15,12 +15,21 @@ enabled = Path(os.getenv("DESKTOP_CAPTURE_ENABLED", snapshot.parent/"enabled.txt
 config = Path(os.getenv("DESKTOP_CONFIG", Path(os.getenv("XDG_CONFIG_HOME", Path.home()/".config"))/"smoothium"/"desktop.json"))
 defaults = snapshot/"defaults.json"
 limits = {
+    "panel.offset": (-32768,32768), "panel.x": (0,32768), "panel.y": (0,32768),
     "tiling.innerGap": (0,96), "tiling.outerGap": (0,96), "tiling.edge": (1,100),
     "dock.iconSize": (16,48), "dock.opacity": (0,100), "panel.opacity": (0,100),
     "panel.indicatorOpacity": (0,255), "panel.refreshSeconds": (1,60),
     "theme.radius": (0,32), "theme.slideMs": (0,1000), "switcher.previewMs": (0,3000),
     "switcher.visitMs": (0,10000), "session.idleSeconds": (0,86400),
 }
+
+choices = {"theme.language": ("lens","form"), "panel.edge": ("right","left","top","bottom","free"),
+           "panel.align": ("center","start","end")}
+
+def panel_defaults(profile):
+    profile["theme"].setdefault("language","lens")
+    profile["panel"] = dict({"edge":"right","align":"center","offset":0,"x":16,"y":16,
+                             "horizontal":False,"rtl":False}, **profile["panel"])
 
 def write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -89,6 +98,7 @@ def capture():
                        lockOnSleep=screen.get("ubuntu-lock-on-suspend",True),
                        notificationsRight=ext("unite").get("notifications-position")=="right"),
     }
+    panel_defaults(data)
     validate(data,data)
     write(defaults,data)
     if not config.exists():
@@ -113,6 +123,8 @@ def validate(data, template):
             value = data[group][name]
             if type(value) is not type(default):
                 raise ValueError(f"{key}: expected {type(default).__name__}")
+            if key in choices and value not in choices[key]:
+                raise ValueError(f"{key}: choose from {', '.join(choices[key])}")
             if key in limits:
                 low,high = limits[key]
                 if not low<=value<=high:
@@ -160,8 +172,17 @@ def edit(data, template):
             section = Adw.PreferencesGroup(title=group.title())
             page.add(section)
             for name,value in fields.items():
+                if group=="dock" and name!="visible" or group=="panel" and name not in (
+                        "edge","align","offset","x","y","horizontal","rtl"):
+                    continue
                 title = labels.get(name,re.sub(r"([A-Z])",r" \1",name).capitalize())
-                if type(value) is bool:
+                if group+"."+name in choices:
+                    options = choices[group+"."+name]
+                    row = Adw.ComboRow(title="Panel edge" if name=="edge" else title,
+                                       model=Gtk.StringList.new(options))
+                    get = lambda r=row,o=options: o[r.get_selected()]
+                    setter = lambda v,r=row,o=options: r.set_selected(o.index(v))
+                elif type(value) is bool:
                     row = Adw.SwitchRow(title=title)
                     get,setter = row.get_active,row.set_active
                 elif type(value) is int:
@@ -182,7 +203,8 @@ def edit(data, template):
             status.set_label("Captured values restored in the form. Save to apply.")
         def commit(_):
             try:
-                result = {g:{k:controls[g,k][0]() for k in fields} for g,fields in template.items()}
+                result = {g:{k:controls[g,k][0]() if (g,k) in controls else data[g][k]
+                             for k in fields} for g,fields in template.items()}
                 validate(result,template)
                 write(config,result)
                 status.set_label("Saved. Restart Smoothium to apply.")
@@ -199,6 +221,7 @@ def main():
     if action=="capture":
         return capture()
     template = json.loads(defaults.read_text())
+    panel_defaults(template)
     if action=="reset":
         return write(config,template)
     # A profile written before a setting existed gains that setting's default, so

@@ -4,9 +4,10 @@
 
 ### Added
 
-- Quick Settings shows the default microphone and opens a native source picker:
-  choosing one makes it the default PipeWire source for calls, and the same
-  popover mutes or unmutes it. Sound settings still opens GNOME Control Center.
+- A floating panel replaces the desktop top bar and full-height dock. Navigation,
+  applications, tray and controls share a centred stack with Lens and Form
+  treatments. The new Sound sheet selects PipeWire input and output routes,
+  adjusts levels, mutes devices and controls playback streams.
 - `wayvnc` may use the virtual pointer and keyboard, so a VNC viewer can drive
   the seat; `tests/wayvnc-smoke.sh` starts it on a headless output and checks
   the listener.

@@ -1,7 +1,7 @@
 # Smoothium Desktop
 
 The desktop shell that runs at login: a GNOME-like floating window manager,
-overview, top bar, dock, notifications, lock and session controls, written as a
+overview, floating panel, notifications, lock and session controls, written as a
 Smoothium world in React/TSX.
 
 The world entry is `desktop.tsx`. Because the SDK names persistent state after
@@ -29,14 +29,27 @@ under `node --test` and can be reasoned about without a compositor.
 
 The GNOME-like baseline is a policy layer, not a second shell. It is selected
 when `~/.config/smoothium/baseline` exists or `DESKTOP_BASELINE=1` is set.
-It turns off tiling, snapping, edge-hold transfer, the dock, Vitals, clipboard
-history, indicators, window buttons, the custom switchboard ranking and Stay
+It turns off tiling, snapping, edge-hold transfer, the custom switchboard ranking and Stay
 Awake; it keeps Activities, Alt+Tab/Super+Tab, search, previews, workspaces,
 notifications, session controls, capture and the glass theme.
 
 The personal profile is `~/.config/smoothium/desktop.json`, managed by
 `scripts/desktop-config`. Removing the baseline marker restores it on the next
 reload.
+
+## Floating panel
+
+The application dock lives between navigation and the tray on the primary
+output. `Super+F10` focuses the panel; Tab moves between actions, Return
+activates and Escape dismisses. Scroll the workspace dots to switch. Click a
+running app to focus it or choose a window. Right-click for previews and
+pinning, Shift-click to cycle, middle-click to launch. Right-click the clock
+for notifications. `Super+S` opens Quick controls.
+
+In `scripts/desktop-config edit`, choose Lens or Form under Theme and set the
+panel edge, alignment and offset. Free placement uses X, Y and Horizontal.
+Glass and Reduce motion are independent. Restart Smoothium to load the saved
+profile. Edge panels reserve 80 logical pixels; free placement reserves none.
 
 ## Run
 

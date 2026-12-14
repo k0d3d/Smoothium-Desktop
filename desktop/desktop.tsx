@@ -5,20 +5,16 @@ import { join } from "node:path";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   close, configureOutputs, copyData, encodePng, focus, GestureBinding, Group, hasFeature, Image, instant, launch, PointerBinding, Rect, Reserve,
-  Box, Mirror, Screen, screenshot, Shortcut, Text, tween, useCompositorInstance, useFocusedWindow, useOutputs, usePersistentReducer,
+  Mirror, Screen, screenshot, Shortcut, Text, tween, useCompositorInstance, useFocusedWindow, useOutputs, usePersistentReducer,
   usePersistentState, useInput, useShares, useWindows, Window, type Rectangle, type StageDragEvent,
   type StageResizeEvent,
 } from "smoothium";
-import { Icon } from "smoothium/ui";
-import { useApplications } from "./system/applications.js";
 import { Overview } from "./shell/Overview.js";
 import { dragTarget, vertical, type View } from "./policy/activities.js";
-import { baseline, background, bar, dockReserve, dock, panel, theme } from "./settings.js";
-import { Dock } from "./shell/Dock.js";
-import { Workspaces } from "./ui/primitives.js";
-import { blur, color, elevation, glassFill, radius, space, type } from "./ui/tokens.js";
+import { baseline, placement, dockReserve, theme } from "./settings.js";
+import { color, elevation } from "./ui/tokens.js";
 import { Panel } from "./shell/Panel.js";
-import { Services } from "./shell/Services.js";
+import { Services, useIndicators } from "./shell/Services.js";
 import { Session, standalone } from "./shell/Session.js";
 import { notify } from "./system/notifications.js";
 import { SharePicker } from "./shell/SharePicker.js";
@@ -31,45 +27,11 @@ const slide = !theme.reduceMotion && theme.slideMs ? tween(theme.slideMs/1000, [
 console.info(`[desktop] policy: ${baseline ? "baseline" : "personal"}`);
 const wallpaper = process.env.DESKTOP_WALLPAPER;
 const hasWallpaper = wallpaper && existsSync(wallpaper);
-// GDM's PATH omits ~/.local/bin, where a user install puts Enquadre. Prefer a
-// PATH entry (so tests and custom installs win), then the usual user location.
-
-function prettyApp(id: string) {
-  const parts = id.replace(/\.desktop$/i, "").split(/[.\-_]/).filter(Boolean)
-    .filter(part => !["org", "com", "ai", "net", "desktop", "app"].includes(part.toLowerCase()));
-  return parts.map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(" ") || id;
-}
-
-/** A window control: a 28px surface with a symbolic glyph, not a coloured slab. */
-function BarWindowButton({close, onPress}: {close?: boolean; onPress: () => void}) {
-  const [hover, setHover] = useState(false);
-  return <Box width={28} height={28} radius={radius.control} alignItems="center"
-    justifyContent="center" cursor="pointer" fill={hover ? color.surfaceHover : color.surface}
-    onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}
-    onPointerDown={onPress}>
-    <Icon src={`/usr/share/icons/Adwaita/symbolic/ui/${close ? "window-close" : "window-restore"}-symbolic.svg`}
-      size={16} tint={close ? color.danger : color.text} x={6} y={6} interactive={false} />
-  </Box>;
-}
-
-/** A text action in the bar: the 28px hit the icon buttons use, with a label. */
-function BarButton({label, onPress}: {label: string; onPress: () => void}) {
-  const [hover, setHover] = useState(false);
-  return <Box height={28} paddingX={space.sm} radius={radius.control} alignItems="center"
-    justifyContent="center" fill={hover ? color.surfaceHover : undefined} cursor="pointer"
-    transition={tween(0.08, "ease-out")}
-    onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}
-    onPointerDown={onPress}>
-    <Text {...type.caption} color={color.text} interactive={false}>{label}</Text>
-  </Box>;
-}
-
 export default function Desktop() {
   return <Session>{(lock,busy) => <Shell lock={lock} busy={busy} />}</Session>;
 }
 
 function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
-  const apps = useApplications();
   const all = useOutputs();
   const outputs = all.filter(output => output.enabled);
   const [displays, setDisplays] = usePersistentState<SavedDisplays>("desktop.displays", {});
@@ -82,6 +44,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   const [edgeHint, setEdgeHint] = useState<{output: string; side: -1 | 1} | null>(null);
   const windows = useWindows();
   const shares = useShares();
+  const tray = useIndicators();
   const sharingPrompt = busy || shares.some(share=>share.source===null);
   // Resizes, titles and output work-area updates should not reset placement.
   const membership = JSON.stringify(windows.map(w => [w.id, w.parent]));
@@ -268,12 +231,6 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   }
 
   if (!primary || instance !== state.instance || !state.modes) return null;
-  const focusedWindow = windows.find(w => w.id === focused);
-  const focusedApp = focusedWindow
-    ? apps.find(app => app.id === focusedWindow.appId ||
-        app.wmClass?.toLowerCase() === focusedWindow.appId.toLowerCase())
-    : undefined;
-  const focusedLabel = focusedApp?.name || (focusedWindow ? prettyApp(focusedWindow.appId) : "");
   const popupOutput = outputs.find(o => o.name === chromeOutput) ?? activeOutput;
   const overviewOutput = outputs.find(o => o.name === pointerOutput) ?? activeOutput;
   const servicesOutput = popupOutput ?? primary;
@@ -286,8 +243,8 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   }
   return (
     <>
-      {outputs.map(output => <Reserve key={output.name} output={output.name} top={bar}
-        right={output.name === primary.name ? dockReserve : 0} />)}
+      {outputs.map(output => <Reserve key={output.name} output={output.name}
+        {...(placement.edge==="free" ? {} : {[placement.edge ?? "right"]:dockReserve})} />)}
       {outputs.map(output => (
         <Screen key={output.name} output={output.name}>
           <Rect width={output.width} height={output.height}
@@ -398,35 +355,16 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       {outputs.map(output => {
         const frontWindow = state.stack.findLast(id => state.owner[id] === state.active && state.monitor[id] === output.name);
         const hidden = frontWindow !== undefined && state.modes[state.root[frontWindow]]?.fullscreen;
-        const winButtons = panel.windowButtons && current!==null && current===frontWindow && state.modes[current]?.maximized;
-        const name = current!==null && state.monitor[current]===output.name ? focusedLabel : "";
-        const maximized = panel.opaqueMaximized && state.stack.some(id => state.owner[id]===state.active &&
-          state.monitor[id]===output.name && state.modes[id]?.maximized);
-        const barFill = theme.glass ? glassFill : background(maximized ? 100 : panel.opacity);
         const chrome = popupOutput?.name === output.name;
         return <Screen key={output.name} output={output.name}>
           {!hidden && <>
           {chrome && popup && <Rect width={output.width} height={output.height} onPointerDown={() => open(null)} />}
-          <Box width={output.width} height={bar} fill={barFill} blur={theme.glass ? blur : undefined}
-            flexDirection="row" alignItems="center" gap={space.sm} paddingX={space.md}
-            onPointerEnter={() => setPointerOutput(output.name)}>
-            {winButtons && current!==null && <Box flexDirection="row" gap={space.xs}>
-              <BarWindowButton close onPress={() => close(current)} />
-              <BarWindowButton onPress={() => toggle("maximized", false)} />
-            </Box>}
-            {panel.activities && <BarButton label="Activities" onPress={() => setView("windows")} />}
-            {panel.workspaceDots && <Workspaces workspaces={state.order.map(id => ({id}))} active={Math.max(0,index)}
-              onSelect={(i) => i === index && !panel.activities ? setView("windows") : switchBy(i - index)} />}
-            {!!name && <Text {...type.caption} color={color.textSecondary} width={200} maxLines={1}
-              interactive={false}>{name}</Text>}
-            <Box flexGrow={1} />
-          </Box>
-          <Rect y={0} width={output.width} height={1} fill="#FFFFFF20" interactive={false} />
-          <Rect y={bar-1} width={output.width} height={1} fill={color.borderSubtle} interactive={false} />
-          {dock.visible && output.name === primary.name && <Dock width={output.width} height={output.height}
-            windows={windows} focused={current} popup={popup} open={(key)=>openOn(primary.name,key)}
-            showApps={()=>setView("apps")} activate={id=>{open(null); finish(id);}} />}
-          <Panel width={output.width} popup={popup} lock={lock} showPopups={chrome}
+          <Panel width={output.width} height={output.height} popup={chrome ? popup : null} lock={lock}
+            primary={output.name===primary.name} windows={windows} focused={current} tray={tray}
+            interactive={view==="desktop" && !trigger && !sharingPrompt}
+            enter={()=>setPointerOutput(output.name)} spaces={state.order.length} index={Math.max(0,index)}
+            switchBy={switchBy} overview={mode=>{open(null);setView(mode);}}
+            activate={id=>{open(null);finish(id);}}
             open={(key)=>openOn(output.name,key)}
             onScreenshot={() => { open(null); setTimeout(() => void captureScreen(), 150); }} />
           {chrome && popup === "displays" && <Displays outputs={all} primary={output} primaryName={primaryName}
