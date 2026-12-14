@@ -44,6 +44,23 @@ test("a configuration is only sent when it differs from what the outputs report"
   assert.equal(differs([output({name: "HDMI-A-1"})], saved), false);
 });
 
+test("a reconnected output auto-placed at the row end is sent its saved position", () => {
+  const output = (name, over) => ({
+    name, x: 0, y: 0, width: 1920, height: 1080, scale: 1, enabled: true,
+    currentMode: {width: 1920, height: 1080, refresh: 60000}, ...over,
+  });
+  const saved = {
+    "DP-3": {x: 0, y: 0, enabled: true, scale: 1, mode: {width: 1920, height: 1080, refresh: 60000}},
+    "HDMI-A-1": {x: 1920, y: 0, enabled: true, scale: 1, mode: {width: 1920, height: 1080, refresh: 60000}},
+  };
+  // HDMI kept its custom x=1920 while DP-3 was away; the fresh DP-3 lands at
+  // the end of the row (x=3840) until the shell reapplies the saved layout.
+  const live = [output("HDMI-A-1", {x: 1920}), output("DP-3", {x: 3840})];
+  assert.equal(differs(live, saved), true);
+  assert.deepEqual(configsFor(live, saved).map(({output, x, y}) => ({output, x, y})),
+    [{output: "DP-3", x: 0, y: 0}, {output: "HDMI-A-1", x: 1920, y: 0}]);
+});
+
 test("the resolution control cycles distinct sizes and wraps", () => {
   const modes = [
     {width: 1920, height: 1080, refresh: 60000},
