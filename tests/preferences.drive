@@ -4,7 +4,9 @@ click left
 sleep 400
 move 630 690
 click left
-sleep 3200
+sleep 1800
+spawn "$DESKTOP_EDITOR" edit
+sleep 1400
 spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/preferences.json"
 sleep 300
 chord alt+F4

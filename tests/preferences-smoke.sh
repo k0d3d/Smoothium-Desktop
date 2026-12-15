@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const read = file=>readFileSync(`${process.argv[2]}/${file}`,"utf8");
 const editor = JSON.parse(read("preferences.json"))["desktop.v1"].stack;
-assert.equal(editor.length,1,"preferences did not open");
+assert.equal(editor.length,1,"opening preferences twice should leave exactly one window");
 const apps = JSON.parse(read("apps.json"))["desktop.v1"].stack;
 assert.equal(apps.length,1,"app grid did not launch a terminal");
 assert.notEqual(apps[0],editor[0]);

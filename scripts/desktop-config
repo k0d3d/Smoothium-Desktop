@@ -7,7 +7,6 @@ import re
 import sys
 from tempfile import NamedTemporaryFile
 
-os.umask(0o077)
 # The captured GNOME snapshot is private user data, not part of the checkout.
 data = Path(os.getenv("XDG_DATA_HOME", Path.home()/".local"/"share"))/"smoothium"/"baseline"
 snapshot = Path(os.getenv("DESKTOP_CAPTURE", data/"phase8"))
@@ -141,6 +140,18 @@ def validate(data, template):
         if p["size"] < p["iconSize"]+p["paddingStart"]+p["paddingEnd"]:
             raise ValueError("panel.size: must fit icon size plus left/top and right/bottom spacing")
 
+def fit_panel(changed, size, icon, start, end):
+    """Honor the edited control and leave any unused room in the panel."""
+    if changed != "size":
+        return max(size, icon+start+end), icon, start, end
+    minimum = limits["panel.iconSize"][0]
+    icon = max(minimum, min(icon, size-start-end))
+    room = size-icon
+    if start+end > room:
+        start = round(room*start/(start+end))
+        end = room-start
+    return size, icon, start, end
+
 def edit(data, template):
     import gi
     gi.require_version("Gtk","4.0")
@@ -148,6 +159,10 @@ def edit(data, template):
     from gi.repository import Gtk, Adw
     app = Adw.Application(application_id="dev.smoothium.DesktopPreferences")
     def activate(app):
+        existing = app.get_active_window()
+        if existing is not None:
+            existing.present()
+            return
         win = Adw.ApplicationWindow(application=app,title="Desktop Settings",default_width=580,default_height=720)
         layout = Adw.ToolbarView()
         header = Adw.HeaderBar()
@@ -225,9 +240,32 @@ def edit(data, template):
         if ("panel","horizontal") in rows:
             rows["panel","horizontal"].connect("notify::active", update_labels)
         update_labels()
+        geometry = ("size","iconSize","paddingStart","paddingEnd")
+        adjusting = False
+        def update_geometry(row, param, changed):
+            nonlocal adjusting
+            if adjusting:
+                return
+            values = tuple(controls["panel",name][0]() for name in geometry)
+            fitted = fit_panel(changed,*values)
+            adjusting = True
+            try:
+                for name,old,new in zip(geometry,values,fitted):
+                    if old != new:
+                        controls["panel",name][1](new)
+            finally:
+                adjusting = False
+            status.set_label("Panel adjusted to fit. Save to apply." if fitted != values else "Save to apply changes.")
+        for name in geometry:
+            rows["panel",name].connect("notify::value",update_geometry,name)
         def restore(_):
-            for (group,name),(_,setter) in controls.items():
-                setter(template[group][name])
+            nonlocal adjusting
+            adjusting = True
+            try:
+                for (group,name),(_,setter) in controls.items():
+                    setter(template[group][name])
+            finally:
+                adjusting = False
             status.set_label("Captured values restored in the form. Save to apply.")
         def commit(_):
             try:
@@ -269,7 +307,9 @@ def main():
     else:
         raise ValueError("Use edit, check, show, capture or reset")
 
-try:
-    sys.exit(main())
-except (ValueError,OSError) as error:
-    sys.exit(f"Desktop preferences: {error}")
+if __name__ == "__main__":
+    os.umask(0o077)
+    try:
+        sys.exit(main())
+    except (ValueError,OSError) as error:
+        sys.exit(f"Desktop preferences: {error}")

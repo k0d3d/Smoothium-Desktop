@@ -73,6 +73,11 @@ thickness (default 48), `iconSize` the app artwork size (default 32),
 output edge (default 4). The padding labels switch to Top/Bottom spacing when a
 top, bottom or horizontal free panel is selected.
 
+Opening Desktop Settings again presents the same window, keeping unsaved edits.
+Increasing icon size or spacing grows the panel only when needed. Reducing panel
+size shrinks the icon first, then scales both spacings proportionally once the
+icon reaches 12px. The screen-edge gap is independent.
+
 Saving writes the validated profile atomically; the running world watches that
 file and reloads in place, so panel, theme and placement changes apply without
 restarting the compositor or logging out. Edge panels reserve `size + margin`

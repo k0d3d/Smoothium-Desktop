@@ -1,9 +1,27 @@
 import json
 import os
+import runpy
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+
+class PanelGeometry(unittest.TestCase):
+    def setUp(self):
+        self.editor = runpy.run_path(str(Path(__file__).resolve().parents[1]/"scripts"/"desktop-config"))
+
+    def fit(self, changed, size, icon, start, end):
+        return self.editor["fit_panel"](changed, size, icon, start, end)
+
+    def test_spacing_and_icon_expand_only_when_needed(self):
+        self.assertEqual(self.fit("paddingStart",32,24,8,4), (36,24,8,4))
+        self.assertEqual(self.fit("paddingEnd",48,32,4,6), (48,32,4,6))
+        self.assertEqual(self.fit("iconSize",48,48,24,24), (96,48,24,24))
+
+    def test_shrink_preserves_spacing_until_minimum_icon(self):
+        self.assertEqual(self.fit("size",32,24,8,4), (32,20,8,4))
+        self.assertEqual(self.fit("size",24,32,24,12), (24,12,8,4))
+        self.assertEqual(self.fit("size",25,12,24,24), (25,12,6,7))
 
 class Profile(unittest.TestCase):
     def test_capture_and_customize(self):
