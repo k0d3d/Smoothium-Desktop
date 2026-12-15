@@ -92,6 +92,14 @@ interface Live {
   restored?: boolean;
 }
 
+/** Live countdown state exposed to the UI for animated toast timers. */
+export interface LiveTiming {
+  duration: number;
+  remaining: number;
+  since: number | null;
+  held: boolean;
+}
+
 interface Store {
   live: Live[];
   history: PastNotice[];
@@ -100,10 +108,12 @@ interface Store {
   quiet: boolean;
   fullscreen: boolean;
   held: boolean;
+  heldIds?: Set<number>;
   timer: NodeJS.Timeout | null;
   listeners: Set<() => void>;
   /** Snapshots handed to React, remade on change. */
   cards: readonly Notice[];
+  timings?: Readonly<Record<number, LiveTiming>>;
 }
 
 // Kept on the process, not the module: a reload of the world loads this file anew.
@@ -115,10 +125,14 @@ const store = ((globalThis as { omarchyNotices?: Store }).omarchyNotices ??= {
   quiet: false,
   fullscreen: false,
   held: false,
+  heldIds: new Set(),
   timer: null,
   listeners: new Set(),
   cards: [],
+  timings: {},
 });
+store.heldIds ??= new Set();
+store.timings ??= {};
 
 /** Omarchy's lifetimes (Service.qml durationFor). */
 export const lifetimes = { low: 5000, normal: 8000, longest: 30000 } as const;
@@ -138,6 +152,16 @@ function durationFor(urgency: number, requested: number): number {
 
 function changed(): void {
   store.cards = store.live.map((each) => each.notice);
+  const nextTimings: Record<number, LiveTiming> = {};
+  for (const live of store.live) {
+    nextTimings[live.notice.id] = {
+      duration: live.duration,
+      remaining: live.remaining,
+      since: live.since,
+      held: store.held,
+    };
+  }
+  store.timings = nextTimings;
   schedule();
   for (const listener of store.listeners) listener();
 }
@@ -157,6 +181,11 @@ export const currentHistory = (): readonly PastNotice[] => store.history;
 /** The cards on screen, newest first. */
 export function useNotices(): readonly Notice[] {
   return useSyncExternalStore(subscribe, () => store.cards);
+}
+
+/** Per-card live countdown state (duration, remaining ms, start timestamp, held). */
+export function useNoticeTimings(): Readonly<Record<number, LiveTiming>> {
+  return useSyncExternalStore(subscribe, () => store.timings ?? {});
 }
 
 /** The notifications there have been, newest first. */
@@ -207,21 +236,37 @@ function expire(): void {
   else schedule();
 }
 
-/**
- * Holds every card's clock while the pointer is over them, or lets them run
- * again with what they had left: nothing goes while it is being read.
- */
-export function hold(on: boolean): void {
+function setHeld(on: boolean): void {
   if (store.held === on) return;
   const now = Date.now();
   store.held = on;
   for (const live of store.live) {
     if (on) {
-      live.remaining = left(live, now);
+      live.remaining = Math.max(0, left(live, now));
       live.since = null;
-    } else live.since = now;
+    } else if (live.since === null) {
+      live.since = now;
+    }
   }
-  schedule();
+  changed();
+}
+
+/**
+ * Holds every card's clock while the pointer is over them, or lets them run
+ * again with what they had left: nothing goes while it is being read.
+ * Passing a card ID tracks active hovers safely so unmounting a hovered card
+ * can never leave timers stuck paused.
+ */
+export function hold(on: boolean, id?: number): void {
+  const heldIds = (store.heldIds ??= new Set());
+  if (id !== undefined) {
+    if (on) heldIds.add(id);
+    else heldIds.delete(id);
+    setHeld(heldIds.size > 0);
+  } else {
+    if (!on) heldIds.clear();
+    setHeld(on);
+  }
 }
 
 // ---------------------------------------------------------------- arrival
@@ -288,7 +333,15 @@ export function remember(input: NoticeInput): void {
 function close(ids: readonly number[], reason: Reason): void {
   const going = store.live.filter((live) => ids.includes(live.notice.id));
   if (!going.length) return;
+  const heldIds = (store.heldIds ??= new Set());
+  for (const id of ids) heldIds.delete(id);
   store.live = store.live.filter((live) => !ids.includes(live.notice.id));
+  if (store.held && (heldIds.size === 0 || store.live.length === 0)) {
+    const now = Date.now();
+    store.held = false;
+    heldIds.clear();
+    for (const live of store.live) if (live.since === null) live.since = now;
+  }
   for (const live of going) {
     if (live.notice.remote !== undefined && !live.restored) send({ t: "closed", id: live.notice.remote, reason: closedBy[reason] });
   }
@@ -702,6 +755,16 @@ async function arrive(message: Extract<Incoming, { t: "notify" }>): Promise<void
  * helper starts the new one, which takes the name over from the old.
  */
 export function attachServer(): () => void {
+  // Clear any stale hover hold left behind across a hot reload and restart expiry timers.
+  store.heldIds?.clear();
+  if (store.held || store.live.some((live) => live.duration > 0 && live.since === null)) {
+    const now = Date.now();
+    store.held = false;
+    for (const live of store.live) if (live.since === null) live.since = now;
+    changed();
+  } else {
+    schedule();
+  }
   daemon.handle = handle;
   daemon.users++;
   if (daemon.idle) clearTimeout(daemon.idle);

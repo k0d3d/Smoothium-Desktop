@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Group, Image, Rect, Screen, Shortcut, Text, instant, scale, translate, tween,
   useClipboard, useKeyboardGrab, usePersistentState,
@@ -16,7 +16,7 @@ import { launchApplication, useApplications, type ApplicationInfo } from "../sys
 import { useTime } from "../system/clock.js";
 import {
   absorb, clearHistory, dismiss, dismissAll, forget, hold, invoke, notify, setFullscreen,
-  setQuiet, useHistory, useNotices, type Notice,
+  setQuiet, useHistory, useNotices, useNoticeTimings, type LiveTiming, type Notice,
 } from "../system/notifications.js";
 import watcher from "../system/helpers/indicators.py?url";
 import { baseline, dockReserve, form, placement, session, theme } from "../settings.js";
@@ -340,13 +340,21 @@ function focusNoticeTarget(
   return false;
 }
 
-function NoticeCard({notice, x, y, width: w = 364, remove, onOpen, onAction, live, slideFrom = 0, stackCount = 1}: {
+function NoticeCard({notice, x, y, width: w = 364, remove, onOpen, onAction, live, slideFrom = 0, stackCount = 1, timing}: {
   notice: Notice; x: number; y: number; width?: number; remove: () => void;
   onOpen: () => void; onAction?: (key: string) => void; live?: number; slideFrom?: number; stackCount?: number;
+  timing?: LiveTiming;
 }) {
   const [hover, setHover] = useState(false);
   const [closeHover, setCloseHover] = useState(false);
+  const hoveredRef = useRef(false);
   const isToast = live !== undefined;
+  useEffect(() => () => {
+    if (hoveredRef.current && live !== undefined) {
+      hoveredRef.current = false;
+      hold(false, live);
+    }
+  }, [live]);
   const actions = isToast && stackCount <= 1 ? notice.actions?.slice(0, 2) ?? [] : [];
   const h = cardHeight(notice, isToast && stackCount <= 1);
   const stamp = new Date(notice.at).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
@@ -355,6 +363,14 @@ function NoticeCard({notice, x, y, width: w = 364, remove, onOpen, onAction, liv
   const urgencyColor = notice.urgency === 2 ? tokens.color.danger
     : notice.urgency === 1 || hasProgress ? tokens.color.accent
     : undefined;
+  const barColor = urgencyColor ?? tokens.color.accent;
+  const barH = Math.max(12, h - 20);
+  const hasCountdown = isToast && !!timing && timing.duration > 0;
+  const leftMs = hasCountdown
+    ? Math.max(0, timing.since === null ? timing.remaining : timing.remaining - (Date.now() - timing.since))
+    : 0;
+  const frac = hasCountdown ? Math.max(0, Math.min(1, leftMs / timing.duration)) : 1;
+  const remSec = Math.max(0.05, leftMs / 1000);
   const contentX = 56;
   const contentW = w - contentX - 36;
   const progressY = hasBody ? 74 : 52;
@@ -385,13 +401,34 @@ function NoticeCard({notice, x, y, width: w = 364, remove, onOpen, onAction, liv
       border={isToast ? (notice.urgency === 2 ? {width: 1, color: tokens.color.danger} : tokens.border) : tokens.hairline}
       shadow={isToast ? tokens.elevation.popup : undefined}
       cursor="pointer" clip
-      onPointerEnter={() => { setHover(true); if (isToast) hold(true); }}
-      onPointerLeave={() => { setHover(false); setCloseHover(false); if (isToast) hold(false); }}
+      onPointerEnter={() => { setHover(true); hoveredRef.current = true; if (isToast) hold(true, live); }}
+      onPointerLeave={() => { setHover(false); setCloseHover(false); hoveredRef.current = false; if (isToast) hold(false, live); }}
       onPointerDown={(e: StagePointerEvent) => e.button === 273 ? remove() : onOpen()}>
 
-      {/* Left urgency accent bar */}
-      {urgencyColor && <Rect x={0} y={10} width={3} height={h - 20} radius={2}
-        fill={urgencyColor} interactive={false} />}
+      {/* Left urgency / animated auto-clear countdown bar */}
+      {hasCountdown ? (
+        <>
+          <Rect x={0} y={10} width={3} height={barH} radius={2}
+            fill={tokens.color.surfaceHover} interactive={false} />
+          {!theme.reduceMotion && !timing.held && timing.since !== null ? (
+            <Rect key={`timer:${notice.id}:${timing.since}`} x={0} y={10} width={3} height={barH} radius={2}
+              originX={0.5} originY={1} fill={barColor}
+              initial={{transform: [scale(1, frac)]}}
+              transform={[scale(1, 0)]}
+              transition={tween(remSec, [0, 0, 1, 1])}
+              interactive={false} />
+          ) : (
+            <Rect x={0} y={10} width={3} height={barH} radius={2}
+              originX={0.5} originY={1} fill={barColor}
+              transform={[scale(1, theme.reduceMotion ? 1 : frac)]}
+              transition={instant}
+              interactive={false} />
+          )}
+        </>
+      ) : urgencyColor ? (
+        <Rect x={0} y={10} width={3} height={barH} radius={2}
+          fill={urgencyColor} interactive={false} />
+      ) : null}
 
       {/* App icon / attached image / fallback symbolic bell */}
       {notice.image ? (
@@ -537,6 +574,7 @@ export function Services({output, popup, open, active, fullscreen, windows, acti
   const [clock24, setClock24] = usePersistentState("desktop.clock24", true);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const notices = useNotices();
+  const timings = useNoticeTimings();
   const rawHistory = useHistory();
   const history = useMemo(() => rawHistory.filter(n => !isUnsavedCopyNotice(n)), [rawHistory]);
   const drawerOpen = popup === "notices" || popup === "calendar";
@@ -691,6 +729,7 @@ export function Services({output, popup, open, active, fullscreen, windows, acti
       {placedToasts.map(({group, y}) => (
         <NoticeCard key={group.key} x={toastLayout.x} y={y} width={toastW}
           notice={group.latest} live={group.latest.id} slideFrom={slideFrom} stackCount={group.count}
+          timing={timings[group.latest.id]}
           onOpen={() => {
             if (group.count > 1) {
               setExpanded({[group.key]: true});
