@@ -15,6 +15,7 @@ import { dragTarget, vertical, type View } from "./policy/activities.js";
 import { baseline, placement, dockReserve, session, theme } from "./settings.js";
 import { color, elevation } from "./ui/tokens.js";
 import { Panel } from "./shell/Panel.js";
+import { Osd } from "./shell/Osd.js";
 import { Services, useIndicators } from "./shell/Services.js";
 import { Session, standalone } from "./shell/Session.js";
 import { notify } from "./system/notifications.js";
@@ -422,6 +423,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       <Shortcut keys="Print" onPress={() => void captureScreen()} />
       <Services output={servicesOutput} active={view==="desktop" && !trigger && !sharingPrompt}
         fullscreen={!!servicesFullscreen} popup={popup} open={(name)=>openOn(servicesOutput.name,name)} />
+      <Osd output={overviewOutput} active={!busy} />
       {!busy && <SharePicker shares={shares} output={primary} />}
       {!sharingPrompt && <>
       {view !== "desktop" && outputs.map(output => {

@@ -13,7 +13,9 @@ const defaults = {
     activities:true, windowButtons:false, workspaceDots:true, opacity:100, opaqueMaximized:true, indicatorOpacity:255,
     batteryPercent:true, weekday:true, date:true, cpu:false, memory:false, refreshSeconds:5, bluetoothBattery:false},
   switcher: {trackUsage:true, previewMs:400, visitMs:2000},
-  session: {stayAwake:false, notificationsRight:false, terminal:"zellij terminal",
+  session: {stayAwake:false, notificationsRight:false,
+    notificationsPosition:"bottom-right" as "bottom-right"|"top-right"|"top-center"|"bottom-center"|"bottom-left"|"top-left",
+    terminal:"zellij terminal",
     idleSeconds:undefined as number|undefined, lockOnSleep:undefined as boolean|undefined},
 };
 

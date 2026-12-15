@@ -53,6 +53,7 @@ export interface DesktopPlugin {
 }
 interface Manifest {
   id:string; name:string; active:boolean; digest:string; path:string; native:boolean;
+  showInPanel?:boolean;
   contributes:string[]; permissions:string[]; requires:Feature[]; values:Settings;
   overlayLayer?:string;
   shortcuts:Record<string,[string,string]>;

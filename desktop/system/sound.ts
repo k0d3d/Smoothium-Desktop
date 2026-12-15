@@ -107,3 +107,14 @@ export function setMicrophone(source: string): void {
 export function setMicrophoneMute(muted: boolean): void {
   void run("wpctl", ["set-mute", "@DEFAULT_AUDIO_SOURCE@", muted ? "1" : "0"]);
 }
+
+/** Toggle mute on the default microphone and return the expected next state. */
+export function toggleMicrophoneMute(): boolean {
+  const current = microphones.value?.[0]?.muted ?? false;
+  const next = !current;
+  if (microphones.value?.[0]) {
+    microphones.set([{ ...microphones.value[0], muted: next }, ...microphones.value.slice(1)]);
+  }
+  void run("wpctl", ["set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"]);
+  return next;
+}

@@ -1,15 +1,24 @@
 extent 1024 768
 spawn /usr/bin/python3 tests/notification-fixture.py > "$SMOOTHIUM_TEST_SCRATCH/action"
 sleep 900
-move 490 86
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/toast.png"
+sleep 200
+move 720 710
 click left
 sleep 300
 chord super+v
-sleep 300
-move 396 74
+sleep 400
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/notices.png"
+sleep 200
+move 760 291
 click left
 sleep 300
 key Escape
+sleep 250
+key XF86AudioRaiseVolume
+sleep 300
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/osd.png"
+sleep 250
 spawn wl-copy "first sample"
 sleep 500
 spawn wl-copy "second sample"

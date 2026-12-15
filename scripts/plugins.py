@@ -27,7 +27,7 @@ def read(path):
 
 
 def state():
-    result = {"enabled":["screenshot","altscape","kdeconnect"],"settings":{},"sources":{},"grants":{}}
+    result = {"enabled":["screenshot","altscape","kdeconnect"],"settings":{},"sources":{},"grants":{},"hiddenPanel":[]}
     if profile.exists():
         result.update(read(profile))
     return result
@@ -177,7 +177,7 @@ def catalog(data, live=False):
                     if plugin["shortcuts"]:
                         item["bound"] = report.get("bound",{}).get(pid,[])
                         item["unbound"] = sorted(set(plugin["shortcuts"])-set(item["bound"]))
-                item.update(active=not reason, reason=reason)
+                item.update(active=not reason, reason=reason, showInPanel=pid not in data.get("hiddenPanel",[]))
             except (OSError,ValueError,KeyError,TypeError,AttributeError,RecursionError) as error:
                 item["error"] = str(error)
             result.append(item)
@@ -231,6 +231,16 @@ def toggle(data,pid,on,trust=False):
 def set_value(data,pid,key,field,value):
     require(valid_value(field,value),"invalid setting value")
     data["settings"].setdefault(pid,{})[key] = value
+    save(data)
+
+
+def set_panel(data,pid,visible):
+    require(identifier.fullmatch(pid),"invalid id")
+    require((builtin/pid).is_dir() or (user/pid).is_dir(),"unknown plugin")
+    hidden = [i for i in data.get("hiddenPanel",[]) if i!=pid]
+    if not visible:
+        hidden.append(pid)
+    data["hiddenPanel"] = hidden
     save(data)
 
 
@@ -360,7 +370,7 @@ def preferences(window):
 def main():
     parser = argparse.ArgumentParser(prog="smoothium plugin")
     commands = parser.add_subparsers(dest="command",required=True)
-    for name in ("list","doctor","install","update","enable","disable","set"):
+    for name in ("list","doctor","install","update","enable","disable","set","panel"):
         sub = commands.add_parser(name)
         if name in ("list","doctor"):
             sub.add_argument("--json",action="store_true")
@@ -372,6 +382,8 @@ def main():
         if name=="set":
             sub.add_argument("key")
             sub.add_argument("value")
+        if name=="panel":
+            sub.add_argument("visibility",choices=("show","hide"))
     args = parser.parse_args()
     data = state()
     cmd = args.command
@@ -404,6 +416,8 @@ def main():
         field = plugin["settings"][args.key]
         value = args.value if field["type"]=="string" else json.loads(args.value)
         set_value(data,args.id,args.key,field,value)
+    elif cmd=="panel":
+        set_panel(data,args.id,args.visibility=="show")
     else:
         toggle(data,args.id,cmd=="enable",getattr(args,"trust_native",False))
 

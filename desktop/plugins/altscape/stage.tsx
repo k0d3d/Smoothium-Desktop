@@ -6,7 +6,9 @@ import {
   Rect,
   Text,
   close as closeWindow,
+  instant,
   scale,
+  tween,
   type StageDragEvent,
   type StagePointerEvent,
 } from "smoothium";
@@ -52,6 +54,69 @@ const scopeNames = {
 
 const fallbackWindowIcon =
   "/usr/share/icons/Adwaita/symbolic/apps/preferences-system-windows-symbolic.svg";
+const closeWindowIcon = "/usr/share/icons/Adwaita/symbolic/ui/window-close-symbolic.svg";
+
+function CloseBadge({
+  x,
+  y,
+  size = 24,
+  tokens,
+  reduceMotion,
+  onClose,
+}: {
+  x: number;
+  y: number;
+  size?: number;
+  tokens: OverlayProps["tokens"];
+  reduceMotion: boolean;
+  onClose: () => void;
+}) {
+  const { color, easing, elevation, radius } = tokens;
+  const [hover, setHover] = useState(false);
+  const [held, setHeld] = useState(false);
+  const glyph = Math.max(10, Math.round(size * 0.5));
+  const at = Math.round((size - glyph) / 2);
+  return (
+    <Rect
+      x={x}
+      y={y}
+      width={size}
+      height={size}
+      originX={0.5}
+      originY={0.5}
+      radius={radius.pill}
+      fill={hover || held ? color.danger : color.matte}
+      border={{ width: 1, color: hover || held ? color.danger : color.border }}
+      shadow={elevation.window}
+      cursor="pointer"
+      transform={[scale(held && !reduceMotion ? 0.92 : 1)]}
+      transition={held || reduceMotion ? instant : tween(0.1, easing.snappy)}
+      onPointerEnter={() => setHover(true)}
+      onPointerLeave={() => {
+        setHover(false);
+        setHeld(false);
+      }}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        setHeld(true);
+        onClose();
+      }}
+      onPointerUp={(e) => {
+        e.stopPropagation();
+        setHeld(false);
+      }}
+    >
+      <Icon
+        src={closeWindowIcon}
+        x={at}
+        y={at}
+        size={glyph}
+        tint={hover || held ? color.onAccent : color.text}
+        interactive={false}
+      />
+    </Rect>
+  );
+}
 
 /** Extract the executable basename from a .desktop Exec= line. */
 function execName(exec?: string): string {
@@ -854,6 +919,16 @@ export function AltscapeStage(props: StageProps) {
                 />
               )
             )}
+            {detail.width >= 96 && detail.height >= 96 && (
+              <CloseBadge
+                x={detail.width - 34}
+                y={10}
+                size={24}
+                tokens={tokens}
+                reduceMotion={reduceMotion}
+                onClose={() => closeWindow(current.id)}
+              />
+            )}
             {showTitles && (
               <Text
                 x={space.md}
@@ -960,6 +1035,12 @@ export function AltscapeStage(props: StageProps) {
             Math.max(16, Math.min(28, Math.min(baseMirror.width, baseMirror.height) * 0.24)),
           );
           const badgeInset = Math.max(4, Math.min(space.sm, Math.round(badgeSize * 0.35)));
+          const showClose =
+            !isDragging &&
+            (active || hovered === id) &&
+            (layout === "list" ? base.width >= 110 && base.height >= 28 : base.width >= 68 && base.height >= 48);
+          const closeSize = layout === "list" ? 22 : Math.min(26, Math.max(20, Math.round(Math.min(base.width, base.height) * 0.16)));
+          const closeInset = layout === "list" ? 6 : Math.max(6, Math.min(space.sm, Math.round(closeSize * 0.35)));
           const bump = (snapFlip[`card:${id}`] ?? 0) * 0.001;
           const wsIndex = ws.order.indexOf(cardWs) + 1;
 
@@ -1048,7 +1129,7 @@ export function AltscapeStage(props: StageProps) {
                   const thumbColW = Math.max(1, Math.min(base.width * 0.36, (base.height - pad * 2) * 1.65));
                   const metaX = pad + thumbColW + space.sm;
                   const textX = metaX + 24;
-                  const textW = Math.max(12, base.width - textX - space.sm);
+                  const textW = Math.max(12, base.width - textX - space.sm - (showClose ? closeSize + 8 : 0));
                   return (
                     <>
                       {iconSrc ? (
@@ -1101,6 +1182,17 @@ export function AltscapeStage(props: StageProps) {
                     </>
                   );
                 })()}
+
+                {showClose && (
+                  <CloseBadge
+                    x={base.width - closeSize - closeInset}
+                    y={layout === "list" ? Math.round((base.height - closeSize) / 2) : closeInset}
+                    size={closeSize}
+                    tokens={tokens}
+                    reduceMotion={reduceMotion}
+                    onClose={() => closeWindow(id)}
+                  />
+                )}
 
                 {caption > 0 && (
                   <Text

@@ -18,7 +18,7 @@ const sections = [
 ] as const;
 
 const keyOf = (f: Field) => `${f.group}.${f.name}`;
-const title = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const title = (s: string) => s.split("-").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 const hoverMotion = theme.reduceMotion ? instant : tween(0.11, easing.snappy);
 const thumbMotion = motionFor("snappy");
 
@@ -26,7 +26,7 @@ const labels: Record<string, string> = {
   accent: "Accent color", background: "Panel and dock color", language: "Design language",
   compact: "Compact layout", radius: "Corner radius (px)", ratios: "Column fractions",
   visible: "Show dock", idleSeconds: "Lock after (seconds, 0 for never)", stayAwake: "Stay awake",
-  terminal: "Default terminal",
+  terminal: "Default terminal", notificationsPosition: "Notification position",
 };
 
 function pluginIcon(id: string): string {
@@ -327,8 +327,8 @@ export function Settings({output, close}: {output: OutputInfo; close: () => void
     cursor += 52;
   }
 
-  function choiceBlock(key: string, label: string, choices: string[], current: string, disabled: boolean, onSelect: (v: string) => void) {
-    const cols = choices.length <= 4 ? choices.length : 4;
+  function choiceBlock(key: string, label: string, choices: string[], current: string, disabled: boolean, onSelect: (v: string) => void, maxCols = 4) {
+    const cols = Math.min(maxCols, choices.length);
     const gap = space.sm;
     const gridW = inner - 2 * space.lg;
     const cellW = Math.floor((gridW - gap * (cols - 1)) / cols);
@@ -337,10 +337,10 @@ export function Settings({output, close}: {output: OutputInfo; close: () => void
     rows.push(<Group key={key} y={cursor} width={inner} height={blockH}>
       {!form && <Rect width={inner} height={blockH - 4} y={2} radius={radius.container} fill={color.surface} interactive={false} />}
       {form && <Rect x={space.lg} width={right - space.lg} height={1} fill={color.borderSubtle} interactive={false} />}
-      <Text x={space.lg} y={12} width={gridW - 96} {...type.label} maxLines={1} color={color.text} interactive={false}>
+      <Text x={space.lg} y={12} width={gridW - 110} {...type.label} maxLines={1} color={color.text} interactive={false}>
         {label}
       </Text>
-      <Text x={space.lg + gridW - 96} y={13} width={96} align="end" {...type.caption} color={color.textSecondary}
+      <Text x={space.lg + gridW - 110} y={13} width={110} align="end" {...type.caption} color={color.textSecondary}
         maxLines={1} interactive={false}>{title(current)}</Text>
       {choices.map((choice, idx) => {
         const col = idx % cols;
@@ -357,13 +357,22 @@ export function Settings({output, close}: {output: OutputInfo; close: () => void
 
   function fields(name: string, keys: string[]) {
     const list = keys.map(key => schema?.fields.find(f => keyOf(f) === key)).filter((f): f is Field => !!f);
-    group(name, list.length * 52);
+    const totalHeight = list.reduce((sum, f) => {
+      if (f.choices && (f.choices.length > 5 || f.choices.some(c => c.length > 8))) {
+        const cols = Math.min(3, f.choices.length);
+        return sum + 42 + Math.ceil(f.choices.length / cols) * 36 + space.md;
+      }
+      return sum + 52;
+    }, 0);
+    group(name, totalHeight);
     for (const f of list) {
       const key = keyOf(f), value = values[key];
       const label = labels[f.name] ?? shown(f, horizontal);
       const set = (v: unknown) => change(key, v);
       if (f.type === "boolean") {
         row(key, label, <Button toggle width={48} y={2} active={!!value} press={() => set(!value)} />, 48);
+      } else if (f.choices && (f.choices.length > 5 || f.choices.some(c => c.length > 8))) {
+        choiceBlock(key, label, f.choices, String(value), false, v => set(v), 3);
       } else if (f.choices) {
         const choices = f.choices;
         const w = Math.min(92, Math.floor((inner - 160) / choices.length) - 4);
@@ -427,12 +436,20 @@ export function Settings({output, close}: {output: OutputInfo; close: () => void
     const shortcuts = Object.entries(p.shortcuts ?? {});
     const permissions = p.permissions?.join(", ") || "None";
     const contributes = p.contributes?.join(", ") || "None";
-    const statusRows = 1 + (!p.system && p.version ? 1 : 0);
+    const hasPanel = p.contributes?.includes("panel");
+    const statusRows = 1 + (hasPanel ? 1 : 0) + (!p.system && p.version ? 1 : 0);
     group("Status", statusRows * 52);
     row(`${p.id}:enabled`, p.active ? "Enabled" : p.enabled ? "Inactive" : "Disabled",
       <Button toggle width={48} y={2} active={p.enabled} disabled={busy || !p.version}
         press={() => togglePlugin(p)} />,
       48, `${p.system ? "Built-in" : "Local"} · v${p.version ?? "?"}`);
+    if (hasPanel) {
+      const shownInPanel = p.showInPanel !== false;
+      row(`${p.id}:panel`, "Show icon in panel",
+        <Button toggle width={48} y={2} active={shownInPanel} disabled={busy}
+          press={() => void registry("panel", p.id, shownInPanel ? "hide" : "show")} />,
+        48, "Keep shortcuts and overview active even when hidden");
+    }
     if (!p.system && p.version) {
       row(`${p.id}:update`, "Source installation",
         <Button width={148} label="Update from source" disabled={busy}

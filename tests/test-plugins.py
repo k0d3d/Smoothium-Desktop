@@ -147,5 +147,13 @@ class Plugins(unittest.TestCase):
         self.assertEqual(self.catalog()["sample"]["values"]["mode"],"list")
         self.assertEqual(self.catalog()["altscape"]["settings"]["scope"]["choices"],["all","current","other"])
 
+    def test_panel_icon_visibility(self):
+        self.assertTrue(self.catalog()["altscape"]["showInPanel"])
+        self.cli("panel","altscape","hide")
+        self.assertFalse(self.catalog()["altscape"]["showInPanel"])
+        self.assertTrue(self.catalog()["altscape"]["active"])
+        self.cli("panel","altscape","show")
+        self.assertTrue(self.catalog()["altscape"]["showInPanel"])
+
 if __name__ == "__main__":
     unittest.main()

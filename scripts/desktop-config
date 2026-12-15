@@ -26,12 +26,14 @@ limits = {
 }
 
 choices = {"theme.language": ("lens","form"), "panel.edge": ("right","left","top","bottom","free"),
-           "panel.align": ("center","start","end")}
+           "panel.align": ("center","start","end"),
+           "session.notificationsPosition": ("bottom-right","top-right","top-center","bottom-center","bottom-left","top-left")}
 
 def panel_defaults(profile):
     profile["theme"].setdefault("language","lens")
     if "session" in profile:
         profile["session"].setdefault("terminal","zellij terminal")
+        profile["session"].setdefault("notificationsPosition","bottom-right")
     profile["panel"] = dict({"edge":"right","align":"center","offset":0,"x":16,"y":16,
                              "horizontal":False,"rtl":False, "size":48,"iconSize":32,
                              "paddingStart":4,"paddingEnd":4,"margin":4,"windowGap":4}, **profile["panel"])
@@ -159,6 +161,7 @@ LABELS = {
     "visitMs":"Minimum focus time (ms)","previewMs":"Preview delay (ms)",
     "idleSeconds":"Idle lock (seconds, 0 disables)","stayAwake":"Stay awake (pauses idle lock)",
     "notificationsRight":"Align banners to the right","lockOnSleep":"Lock on suspend",
+    "notificationsPosition":"Notification position",
     "terminal":"Default terminal",
     "tiling.edge":"Snap distance (px)","panel.edge":"Panel edge",
     "align":"Panel alignment","offset":"Offset along edge (px)",
@@ -175,6 +178,8 @@ def shown(group, name):
     if group=="panel":
         return name in ("edge","align","offset","x","y","horizontal","rtl","size","iconSize",
                         "paddingStart","paddingEnd","margin","windowGap")
+    if group=="session":
+        return name!="notificationsRight"
     return True
 
 def schema(data, template):

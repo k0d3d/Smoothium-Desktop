@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { Group, Image, launch, Mirror, Rect, Shortcut, Text, usePersistentState, type WindowInfo } from "smoothium";
+import { Group, Image, launch, Mirror, Rect, Shortcut, Text, instant, scale, spring, translate, tween, usePersistentState, type WindowInfo } from "smoothium";
 import { settingsCommand } from "../policy/activities.js";
 import { FocusScope, Icon } from "smoothium/ui";
 import { cycle, entries, favorites, monthDays, type Entry } from "../policy/dockModel.js";
 import { panelLayout, sheet } from "../policy/panelLayout.js";
-import { dock, form, panel, placement } from "../settings.js";
+import { dock, form, panel, placement, theme } from "../settings.js";
 import { iconFile, launchApplication, useApplications } from "../system/applications.js";
 import { useTime } from "../system/clock.js";
-import { useHistory } from "../system/notifications.js";
+import { useHistory, useNotices } from "../system/notifications.js";
 import { run } from "../system/source.js";
-import { blur, border, color, elevation, glassFill, icons, radius, type } from "../ui/tokens.js";
+import { blur, border, color, easing, elevation, glassFill, icons, radius, type } from "../ui/tokens.js";
 import { Action, Row, Sheet, SymbolIcon } from "./PanelParts.js";
 import { Controls, useStatus } from "./Controls.js";
 import { PluginBody, PluginFace, usePlugins } from "./Plugins.js";
@@ -82,10 +82,67 @@ export function Panel(props:Props) {
   const now=useTime();
   const [clock24,setClock24]=usePersistentState("desktop.clock24",true);
   const unread=useHistory().length;
-  const time=`${String(clock24 ? now.getHours() : now.getHours()%12 || 12).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`;
+  const liveNotices=useNotices();
+  const hours=String(clock24 ? now.getHours() : now.getHours()%12 || 12).padStart(2,"0");
+  const minutes=String(now.getMinutes()).padStart(2,"0");
+  const time=`${hours}:${minutes}`;
   const plugins=usePlugins();
-  const faces=plugins.filter(p=>p.contributes.includes("panel")).map(p=>p.key);
+  const faces=plugins.filter(p=>p.contributes.includes("panel") && p.showInPanel!==false).map(p=>p.key);
   const pluginPage=plugins.find(p=>p.key===popup);
+  const [launching,setLaunching]=useState<Record<string,{count:number;until:number}>>({});
+  const [pulse,setPulse]=useState(false);
+
+  // Clear launch bounce once a new window for that app maps or timeout expires.
+  useEffect(()=>{
+    const keys=Object.keys(launching);
+    if (!keys.length) return;
+    const nowMs=Date.now();
+    let changed=false;
+    const next:Record<string,{count:number;until:number}>={};
+    for (const k of keys) {
+      const entry=launching[k]!;
+      const item=items.find(it=>it.key===k);
+      if ((item && item.ids.length>entry.count) || nowMs>=entry.until) {
+        changed=true;
+      } else {
+        next[k]=entry;
+      }
+    }
+    if (changed) setLaunching(next);
+  },[items,launching]);
+
+  const attentionKeys=useMemo(()=>{
+    const set=new Set<string>();
+    for (const n of liveNotices) {
+      const tokensToMatch=[n.desktop,n.app].filter((v):v is string=>!!v).map(v=>v.toLowerCase().replace(/\.desktop$/,""));
+      if (!tokensToMatch.length) continue;
+      for (const item of items) {
+        if (item.ids.includes(focused ?? -1)) continue;
+        const candidates=[item.key,item.app?.id,item.name].filter((v):v is string=>!!v)
+          .map(v=>v.toLowerCase().replace(/\.desktop$/,""));
+        if (tokensToMatch.some(t=>candidates.some(c=>c===t || c.endsWith(`.${t}`) || t.endsWith(`.${c}`)))) {
+          set.add(item.key);
+        }
+      }
+    }
+    return set;
+  },[liveNotices,items,focused]);
+
+  const trayAttention=tray.items.some(i=>i.attention);
+  const hasPulse=Object.keys(launching).length>0 || attentionKeys.size>0 || trayAttention;
+  useEffect(()=>{
+    if (!hasPulse || theme.reduceMotion) { setPulse(false); return; }
+    setPulse(true);
+    const timer=setInterval(()=>{
+      setPulse(p=>!p);
+      setLaunching(old=>{
+        const nowMs=Date.now();
+        const entriesLeft=Object.entries(old).filter(([,v])=>nowMs<v.until);
+        return entriesLeft.length===Object.keys(old).length ? old : Object.fromEntries(entriesLeft);
+      });
+    },420);
+    return ()=>clearInterval(timer);
+  },[hasPulse]);
   useEffect(()=>{
     if (popup?.startsWith("plugin:") && !pluginPage) open(null);
   },[popup,pluginPage]);
@@ -112,6 +169,7 @@ export function Panel(props:Props) {
   function choose(item:Entry,button?:number,shift=false) {
     if (item.app && (button===274 || (!item.ids.length && button!==273))) {
       close();
+      setLaunching(old=>({...old,[item.key]:{count:item.ids.length,until:Date.now()+2800}}));
       if (item.app.id==="org.gnome.Settings") launch(settingsCommand()!);
       else launchApplication(item.app.id);
     } else if (item.ids.length && (shift || (item.ids.length===1 && button!==273))) {
@@ -143,18 +201,27 @@ export function Panel(props:Props) {
           const item=appFor(key);
           const plugin=plugins.find(p=>p.key===key);
           const active=item?.ids.includes(focused ?? -1);
+          const isLaunching=!!(item && launching[item.key]);
+          const isAttention=!!(item && attentionKeys.has(item.key));
           const divider=item && pinned.length && item===items[pinned.length];
           const mark=active ? 12 : 4;
           const lane=far ? target+paddingEnd-5 : 1-paddingStart;
           const step=horizontal && placement.rtl ? cell-4 : -4;
           const center=Math.round((target-24)/2);
+          const hopDist=isLaunching && pulse ? (far ? -4 : 4) : 0;
+          const iconScale=(isLaunching || isAttention) && pulse ? 1.09 : 1;
+          const iconMotion=theme.reduceMotion ? instant : spring({duration:0.36,bounce:0.28});
           return <Group key={item ? `id:${item.key}` : key} x={paddingStart+(horizontal ? i*cell : 0)}
             y={paddingStart+(horizontal ? 0 : i*cell)}>
             {!!divider && <Rect x={horizontal ? step : center} y={horizontal ? center : step} width={horizontal ? 1 : 24}
               height={horizontal ? 24 : 1} fill={color.borderSubtle} interactive={false}/>}
-            {!!item?.ids.length && <Rect x={horizontal ? target/2-mark/2 : lane} y={horizontal ? lane : target/2-mark/2}
+            {(!!item?.ids.length || isLaunching || isAttention) && <Rect
+              x={horizontal ? target/2-mark/2 : lane} y={horizontal ? lane : target/2-mark/2}
               width={horizontal ? mark : 4} height={horizontal ? 4 : mark} radius={2}
-              fill={active ? color.accent : color.textSecondary} interactive={false}/>}
+              opacity={isLaunching && !item?.ids.length ? (pulse ? 1 : 0.35) : 1}
+              fill={isAttention ? color.warning : (active || isLaunching) ? color.accent : color.textSecondary}
+              transition={theme.reduceMotion ? instant : tween(0.18,easing.snappy)}
+              interactive={false}/>}
             <Rect width={target} height={target} onWheel={key==="spaces" ? e=>props.switchBy(Math.sign(e.delta)) : undefined}>
               <Action width={target} height={target} plain active={!!popup && anchor===key && !item}
                 enter={()=>setHover(key)} leave={()=>setHover("")}
@@ -166,7 +233,24 @@ export function Panel(props:Props) {
                   else selectKey(key);
                 }}>
                 {plugin ? <PluginFace plugin={plugin} size={target}/> :
-                  item ? <Artwork icon={item.app?.icon} name={item.name} target={target} iconSize={rail.iconSize}/> :
+                  item ? <Group width={target} height={target} originX={0.5} originY={0.5}
+                    transform={[translate(horizontal ? 0 : hopDist, horizontal ? hopDist : 0), scale(iconScale)]}
+                    transition={iconMotion} interactive={false}>
+                    <Artwork icon={item.app?.icon} name={item.name} target={target} iconSize={rail.iconSize}/>
+                  </Group> :
+                  key==="calendar" && !horizontal ? (() => {
+                    const fs = target <= 32 ? 11 : 12;
+                    return <Group width={target} height={target} interactive={false}>
+                      <Text y={Math.round(target/2 - fs - 1)} width={target} align="center"
+                        font={type.mono} size={fs} weight={700} lineHeight={1} color={color.text} interactive={false}>
+                        {hours}
+                      </Text>
+                      <Text y={Math.round(target/2 + 1)} width={target} align="center"
+                        font={type.mono} size={fs} weight={500} lineHeight={1} color={color.textSecondary} interactive={false}>
+                        {minutes}
+                      </Text>
+                    </Group>;
+                  })() :
                   key==="calendar" || key==="overflow" || (key==="spaces" && spaces>4) ?
                     <Text y={Math.round((target-16)/2)} x={Math.round(target/2-24)} width={48} align="center" {...type.label}
                       font={type.mono} color={color.text} interactive={false}>
@@ -185,9 +269,16 @@ export function Panel(props:Props) {
                     <Rect x={6} y={7} width={4} height={3} radius={1} fill={color.text} interactive={false}/>
                   </Group> :
                   <SymbolIcon target={target} name={key==="apps" ? "actions/view-app-grid" : status.icons[key] ?? "actions/view-more-horizontal"}/>}
-                {key==="calendar" && !!unread && <Rect x={Math.round(target/2-2)} y={target-7} width={4} height={4} radius={2}
+                {key==="calendar" && !!unread && <Rect
+                  x={horizontal ? Math.round(target/2-2) : target-6}
+                  y={horizontal ? target-6 : 3}
+                  width={5} height={5} radius={radius.pill}
                   fill={color.accent} interactive={false}/>}
-                {key==="tray" && tray.items.some(i=>i.attention) && <Rect x={target-14} y={Math.round(target*0.175)} width={8} height={8} radius={4}
+                {key==="tray" && trayAttention && <Rect
+                  x={target-12} y={Math.round(target*0.16)} width={7} height={7} radius={radius.pill}
+                  originX={0.5} originY={0.5}
+                  transform={[scale(pulse ? 1.3 : 1)]}
+                  transition={theme.reduceMotion ? instant : tween(0.22,easing.snappy)}
                   fill={color.warning} interactive={false}/>}
               </Action>
             </Rect>
