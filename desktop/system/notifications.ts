@@ -20,6 +20,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { useSyncExternalStore } from "react";
 import { iconFile } from "./applications.js";
+import { isUnsavedCopyNotice } from "../policy/notificationGroups.js";
 import helperPath from "./helpers/notifyd.py?url";
 
 /** A button a notification offers: the sender's action key, and its label. */
@@ -238,7 +239,7 @@ function bypassesQuiet(notice: NoticeInput, always: boolean): boolean {
 
 /** Nobody looks back at these: quiet drops them rather than keeping them (Delivery.js isEphemeral). */
 function ephemeral(notice: NoticeInput, transient: boolean): boolean {
-  return transient || notice.app === "notify-send";
+  return transient || notice.app === "notify-send" || isUnsavedCopyNotice(notice);
 }
 
 function record(notice: Notice, card?: number): void {
@@ -271,7 +272,7 @@ export function notify(input: NoticeInput, options: { always?: boolean; replaces
   const live: Live = { notice, duration, remaining: duration, since: store.held ? null : Date.now() };
   if (existing) store.live = store.live.map((each) => (each === existing ? live : each));
   else store.live = [live, ...store.live];
-  if (!transient) record(notice, notice.id);
+  if (!transient && !isUnsavedCopyNotice(notice)) record(notice, notice.id);
   changed();
   return notice.id;
 }

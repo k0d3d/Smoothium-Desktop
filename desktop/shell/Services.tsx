@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Group, Image, Rect, Screen, Shortcut, Text, instant, scale, translate, tween,
   useClipboard, useKeyboardGrab, usePersistentState,
@@ -10,7 +10,10 @@ import {
 } from "smoothium";
 import { FocusScope, Icon, ScrollView } from "smoothium/ui";
 
+import { monthDays } from "../policy/dockModel.js";
+import { groupNotifications, isUnsavedCopyNotice } from "../policy/notificationGroups.js";
 import { launchApplication, useApplications, type ApplicationInfo } from "../system/applications.js";
+import { useTime } from "../system/clock.js";
 import {
   absorb, clearHistory, dismiss, dismissAll, forget, hold, invoke, notify, setFullscreen,
   setQuiet, useHistory, useNotices, type Notice,
@@ -45,6 +48,8 @@ type NoticePosition = "bottom-right" | "top-right" | "top-center" | "bottom-cent
 const bellIcon = "/usr/share/icons/Adwaita/symbolic/legacy/preferences-system-notifications-symbolic.svg";
 const bellMutedIcon = "/usr/share/icons/Adwaita/symbolic/status/notifications-disabled-symbolic.svg";
 const closeIcon = "/usr/share/icons/Adwaita/symbolic/ui/window-close-symbolic.svg";
+const prevIcon = "/usr/share/icons/Adwaita/symbolic/actions/go-previous-symbolic.svg";
+const nextIcon = "/usr/share/icons/Adwaita/symbolic/actions/go-next-symbolic.svg";
 const hoverMotion = theme.reduceMotion ? instant : tween(0.11, tokens.easing.snappy);
 
 interface TrayDaemon {
@@ -335,15 +340,15 @@ function focusNoticeTarget(
   return false;
 }
 
-function NoticeCard({notice, x, y, width: w = 364, remove, onOpen, onAction, live, slideFrom = 0}: {
+function NoticeCard({notice, x, y, width: w = 364, remove, onOpen, onAction, live, slideFrom = 0, stackCount = 1}: {
   notice: Notice; x: number; y: number; width?: number; remove: () => void;
-  onOpen: () => void; onAction?: (key: string) => void; live?: number; slideFrom?: number;
+  onOpen: () => void; onAction?: (key: string) => void; live?: number; slideFrom?: number; stackCount?: number;
 }) {
   const [hover, setHover] = useState(false);
   const [closeHover, setCloseHover] = useState(false);
   const isToast = live !== undefined;
-  const actions = isToast ? notice.actions?.slice(0, 2) ?? [] : [];
-  const h = cardHeight(notice, isToast);
+  const actions = isToast && stackCount <= 1 ? notice.actions?.slice(0, 2) ?? [] : [];
+  const h = cardHeight(notice, isToast && stackCount <= 1);
   const stamp = new Date(notice.at).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
   const hasBody = !!notice.body?.trim();
   const hasProgress = notice.progress !== undefined;
@@ -354,6 +359,8 @@ function NoticeCard({notice, x, y, width: w = 364, remove, onOpen, onAction, liv
   const contentW = w - contentX - 36;
   const progressY = hasBody ? 74 : 52;
   const actionsY = h - 36;
+  const stacked = stackCount > 1;
+  const badgeW = stacked ? (stackCount > 9 ? 54 : 48) : 0;
 
   const anim = isToast && !theme.reduceMotion ? {
     initial: {opacity: 0, transform: [translate(slideFrom, slideFrom === 0 ? 8 : 0), scale(0.97)]},
@@ -361,97 +368,192 @@ function NoticeCard({notice, x, y, width: w = 364, remove, onOpen, onAction, liv
     exit: {opacity: 0, transform: [translate(slideFrom, 0), scale(0.97)], transition: tween(0.14, tokens.easing.exit)},
   } : {};
 
-  return <Rect {...anim} x={x} y={y} width={w} height={h} radius={tokens.radius.container}
-    fill={isToast ? tokens.glassFill : hover ? tokens.color.surfaceHover : tokens.color.surface}
-    blur={isToast ? (tokens.blur || undefined) : undefined}
-    border={isToast ? (notice.urgency === 2 ? {width: 1, color: tokens.color.danger} : tokens.border) : tokens.hairline}
-    shadow={isToast ? tokens.elevation.popup : undefined}
-    cursor="pointer" clip
-    onPointerEnter={() => { setHover(true); if (isToast) hold(true); }}
-    onPointerLeave={() => { setHover(false); setCloseHover(false); if (isToast) hold(false); }}
-    onPointerDown={(e: StagePointerEvent) => e.button === 273 ? remove() : onOpen()}>
-
-    {/* Left urgency accent bar */}
-    {urgencyColor && <Rect x={0} y={10} width={3} height={h - 20} radius={2}
-      fill={urgencyColor} interactive={false} />}
-
-    {/* App icon / attached image / fallback symbolic bell */}
-    {notice.image ? (
-      <Image src={notice.image} x={14} y={14} width={34} height={34} radius={tokens.radius.control}
-        fit="cover" interactive={false} />
-    ) : notice.appIcon ? (
-      <Image src={notice.appIcon} x={14} y={15} width={32} height={32} fit="contain" interactive={false} />
-    ) : (
-      <Rect x={14} y={14} width={32} height={32} radius={tokens.radius.control}
-        fill={tokens.color.surfacePressed} border={tokens.hairline} interactive={false}>
-        <Icon src={bellIcon} size={16} x={8} y={8}
-          tint={notice.urgency === 2 ? tokens.color.danger : tokens.color.textSecondary} interactive={false} />
-      </Rect>
+  return <Group {...anim} x={x} y={y} width={w} height={h + (stacked ? 10 : 0)}>
+    {/* Stacked deck layers peeking beneath grouped cards */}
+    {stacked && stackCount >= 3 && (
+      <Rect x={14} y={h - 4} width={w - 28} height={14} radius={tokens.radius.container}
+        fill={tokens.color.matte} border={tokens.hairline} opacity={0.55} interactive={false} />
     )}
+    {stacked && (
+      <Rect x={7} y={h - 8} width={w - 14} height={14} radius={tokens.radius.container}
+        fill={isToast ? tokens.color.matte : tokens.color.surface} border={tokens.hairline}
+        opacity={0.85} interactive={false} />
+    )}
+    <Rect width={w} height={h} radius={tokens.radius.container}
+      fill={isToast ? tokens.glassFill : hover ? tokens.color.surfaceHover : tokens.color.surface}
+      blur={isToast ? (tokens.blur || undefined) : undefined}
+      border={isToast ? (notice.urgency === 2 ? {width: 1, color: tokens.color.danger} : tokens.border) : tokens.hairline}
+      shadow={isToast ? tokens.elevation.popup : undefined}
+      cursor="pointer" clip
+      onPointerEnter={() => { setHover(true); if (isToast) hold(true); }}
+      onPointerLeave={() => { setHover(false); setCloseHover(false); if (isToast) hold(false); }}
+      onPointerDown={(e: StagePointerEvent) => e.button === 273 ? remove() : onOpen()}>
 
-    {/* App name + monospace timestamp */}
-    <Text x={contentX} y={11} width={Math.max(60, contentW - 72)} maxLines={1}
-      {...tokens.type.micro} weight={600} color={tokens.color.textSecondary} interactive={false}>
-      {notice.app || "Smoothium"}
+      {/* Left urgency accent bar */}
+      {urgencyColor && <Rect x={0} y={10} width={3} height={h - 20} radius={2}
+        fill={urgencyColor} interactive={false} />}
+
+      {/* App icon / attached image / fallback symbolic bell */}
+      {notice.image ? (
+        <Image src={notice.image} x={14} y={14} width={34} height={34} radius={tokens.radius.control}
+          fit="cover" interactive={false} />
+      ) : notice.appIcon ? (
+        <Image src={notice.appIcon} x={14} y={15} width={32} height={32} fit="contain" interactive={false} />
+      ) : (
+        <Rect x={14} y={14} width={32} height={32} radius={tokens.radius.control}
+          fill={tokens.color.surfacePressed} border={tokens.hairline} interactive={false}>
+          <Icon src={bellIcon} size={16} x={8} y={8}
+            tint={notice.urgency === 2 ? tokens.color.danger : tokens.color.textSecondary} interactive={false} />
+        </Rect>
+      )}
+
+      {/* App name + optional stack badge + monospace timestamp */}
+      <Text x={contentX} y={11} width={Math.max(48, contentW - 74 - (stacked ? badgeW + 6 : 0))} maxLines={1}
+        {...tokens.type.micro} weight={600} color={tokens.color.textSecondary} interactive={false}>
+        {notice.app || "Smoothium"}
+      </Text>
+      {stacked && (
+        <Rect x={w - 104 - badgeW - 4} y={9} width={badgeW} height={18} radius={tokens.radius.pill}
+          fill={tokens.color.accent + "28"} border={{width: 1, color: tokens.color.accent}} interactive={false}>
+          <Text y={2} width={badgeW} align="center" {...tokens.type.micro} font={tokens.type.mono}
+            color={tokens.color.accent} interactive={false}>
+            +{stackCount - 1}
+          </Text>
+        </Rect>
+      )}
+      <Text x={w - 104} y={11} width={68} align="end" maxLines={1}
+        {...tokens.type.micro} font={tokens.type.mono} color={tokens.color.textMuted} interactive={false}>
+        {stamp}
+      </Text>
+
+      {/* Summary + 2-line body */}
+      <Text x={contentX} y={27} width={contentW} maxLines={1} {...tokens.type.label} weight={600}
+        color={tokens.color.text} interactive={false}>
+        {notice.title}
+      </Text>
+      {hasBody && <Text x={contentX} y={46} width={w - contentX - 16} maxLines={2} {...tokens.type.caption}
+        color={tokens.color.textSecondary} interactive={false}>
+        {notice.body}
+      </Text>}
+
+      {/* Optional sender progress bar */}
+      {hasProgress && <>
+        <Rect x={contentX} y={progressY} width={w - contentX - 16} height={4} radius={tokens.radius.pill}
+          fill={tokens.color.surfaceHover} interactive={false} />
+        <Rect x={contentX} y={progressY} width={Math.round((w - contentX - 16) * (notice.progress! / 100))}
+          height={4} radius={tokens.radius.pill} fill={tokens.color.accent} interactive={false} />
+      </>}
+
+      {/* Close / dismiss button */}
+      <Rect x={w - 30} y={8} width={22} height={22} radius={tokens.radius.micro}
+        fill={closeHover ? tokens.color.surfacePressed : hover ? tokens.color.surface : "transparent"}
+        cursor="pointer" transition={hoverMotion}
+        onPointerEnter={() => setCloseHover(true)}
+        onPointerLeave={() => setCloseHover(false)}
+        onPointerDown={e => { e.stopPropagation(); remove(); }}>
+        <Icon src={closeIcon} size={12} x={5} y={5}
+          tint={closeHover ? tokens.color.text : tokens.color.textSecondary} interactive={false} />
+      </Rect>
+
+      {/* Notification action buttons */}
+      {actions.length > 0 && actions.map((a, i) => {
+        const gap = tokens.space.sm;
+        const areaW = w - 28;
+        const btnW = actions.length === 1 ? areaW : Math.floor((areaW - gap) / 2);
+        return <ActionChip key={a.key} x={14 + i * (btnW + gap)} y={actionsY} width={btnW}
+          label={a.label} onPress={() => onAction ? onAction(a.key) : invoke(live!, a.key)} />;
+      })}
+    </Rect>
+  </Group>;
+}
+
+function CalendarSection({x, y, width: w, now, clock24, onToggleClock}: {
+  x: number; y: number; width: number; now: Date; clock24: boolean; onToggleClock: () => void;
+}) {
+  const [offset, setOffset] = useState(0);
+  const month = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+  const days = monthDays(month.getFullYear(), month.getMonth());
+  const colW = Math.floor(w / 7);
+  const padX = Math.floor((w - colW * 7) / 2);
+
+  return <Group x={x} y={y} width={w}>
+    <Rect y={0} width={w} height={1} fill={tokens.color.borderSubtle} interactive={false} />
+    {/* Month navigation + 12h/24h toggle */}
+    <Rect x={0} y={10} width={28} height={28} radius={tokens.radius.control}
+      fill={tokens.color.surface} border={tokens.hairline} cursor="pointer"
+      onPointerDown={() => setOffset(o => o - 1)}>
+      <Icon src={prevIcon} size={14} x={7} y={7} tint={tokens.color.text} interactive={false} />
+    </Rect>
+    <Rect x={34} y={10} width={28} height={28} radius={tokens.radius.control}
+      fill={tokens.color.surface} border={tokens.hairline} cursor="pointer"
+      onPointerDown={() => setOffset(o => o + 1)}>
+      <Icon src={nextIcon} size={14} x={7} y={7} tint={tokens.color.text} interactive={false} />
+    </Rect>
+    <Text x={72} y={15} width={w - 134} maxLines={1} {...tokens.type.title} color={tokens.color.text}
+      cursor="pointer" onPointerDown={() => setOffset(0)}>
+      {month.toLocaleDateString(undefined, {month: "long", year: "numeric"})}
     </Text>
-    <Text x={w - 104} y={11} width={68} align="end" maxLines={1}
-      {...tokens.type.micro} font={tokens.type.mono} color={tokens.color.textMuted} interactive={false}>
-      {stamp}
-    </Text>
-
-    {/* Summary + 2-line body */}
-    <Text x={contentX} y={27} width={contentW} maxLines={1} {...tokens.type.label} weight={600}
-      color={tokens.color.text} interactive={false}>
-      {notice.title}
-    </Text>
-    {hasBody && <Text x={contentX} y={46} width={w - contentX - 16} maxLines={2} {...tokens.type.caption}
-      color={tokens.color.textSecondary} interactive={false}>
-      {notice.body}
-    </Text>}
-
-    {/* Optional sender progress bar */}
-    {hasProgress && <>
-      <Rect x={contentX} y={progressY} width={w - contentX - 16} height={4} radius={tokens.radius.pill}
-        fill={tokens.color.surfaceHover} interactive={false} />
-      <Rect x={contentX} y={progressY} width={Math.round((w - contentX - 16) * (notice.progress! / 100))}
-        height={4} radius={tokens.radius.pill} fill={tokens.color.accent} interactive={false} />
-    </>}
-
-    {/* Close / dismiss button */}
-    <Rect x={w - 30} y={8} width={22} height={22} radius={tokens.radius.micro}
-      fill={closeHover ? tokens.color.surfacePressed : hover ? tokens.color.surface : "transparent"}
-      cursor="pointer" transition={hoverMotion}
-      onPointerEnter={() => setCloseHover(true)}
-      onPointerLeave={() => setCloseHover(false)}
-      onPointerDown={e => { e.stopPropagation(); remove(); }}>
-      <Icon src={closeIcon} size={12} x={5} y={5}
-        tint={closeHover ? tokens.color.text : tokens.color.textSecondary} interactive={false} />
+    <Rect x={w - 56} y={11} width={56} height={26} radius={tokens.radius.control}
+      fill={tokens.color.surface} border={tokens.hairline} cursor="pointer"
+      onPointerDown={onToggleClock}>
+      <Text y={5} width={56} align="center" {...tokens.type.micro} font={tokens.type.mono}
+        color={tokens.color.textSecondary} interactive={false}>
+        {clock24 ? "24h" : "12h"}
+      </Text>
     </Rect>
 
-    {/* Notification action buttons */}
-    {actions.length > 0 && actions.map((a, i) => {
-      const gap = tokens.space.sm;
-      const areaW = w - 28;
-      const btnW = actions.length === 1 ? areaW : Math.floor((areaW - gap) / 2);
-      return <ActionChip key={a.key} x={14 + i * (btnW + gap)} y={actionsY} width={btnW}
-        label={a.label} onPress={() => onAction ? onAction(a.key) : invoke(live!, a.key)} />;
+    {/* Weekday row */}
+    {Array.from("MTWTFSS", (day, i) => (
+      <Text key={i} x={padX + i * colW} y={46} width={colW} align="center"
+        {...tokens.type.micro} color={tokens.color.textMuted} interactive={false}>{day}</Text>
+    ))}
+
+    {/* Month day grid */}
+    {days.map((day, i) => {
+      if (!day) return null;
+      const today = !offset && day === now.getDate();
+      const cellW = 34;
+      const cellH = 28;
+      const cx = padX + (i % 7) * colW + Math.round((colW - cellW) / 2);
+      const cy = 66 + Math.floor(i / 7) * 32;
+      return <Rect key={day} x={cx} y={cy} width={cellW} height={cellH} radius={tokens.radius.control}
+        fill={today ? (form ? tokens.color.accent + "3F" : tokens.color.surfaceHover) : undefined}
+        border={today ? {width: 1, color: tokens.color.accent} : undefined} interactive={false}>
+        <Text width={cellW} y={6} align="center" {...tokens.type.caption} font={tokens.type.mono}
+          weight={today ? 700 : 500}
+          color={today ? tokens.color.text : tokens.color.textSecondary} interactive={false}>
+          {day}
+        </Text>
+      </Rect>;
     })}
-  </Rect>;
+  </Group>;
 }
 
 export function Services({output, popup, open, active, fullscreen, windows, activate}: Props) {
   const {width, height} = output;
   const apps = useApplications();
+  const now = useTime();
   const [quiet, changeQuiet] = usePersistentState("desktop.quiet", false);
+  const [clock24, setClock24] = usePersistentState("desktop.clock24", true);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const notices = useNotices();
-  const history = useHistory();
+  const rawHistory = useHistory();
+  const history = useMemo(() => rawHistory.filter(n => !isUnsavedCopyNotice(n)), [rawHistory]);
+  const drawerOpen = popup === "notices" || popup === "calendar";
+
   useEffect(() => setQuiet(quiet), [quiet]);
   useEffect(() => setFullscreen(fullscreen), [fullscreen]);
   useEffect(() => {
-    if (popup === "notices" && notices.length) absorb(notices.map(n => n.id));
-  }, [popup, notices]);
+    if (drawerOpen && notices.length) absorb(notices.map(n => n.id));
+  }, [drawerOpen, notices]);
+  useEffect(() => {
+    if (!drawerOpen) setExpanded({});
+  }, [drawerOpen]);
 
-  const toggle = (name: string) => { open(popup === name ? null : name); };
+  const toggle = (name: string) => {
+    if (name === "notices" || name === "calendar") open(drawerOpen ? null : name);
+    else open(popup === name ? null : name);
+  };
   const visible = active && !fullscreen;
   const pos: NoticePosition = session.notificationsPosition ||
     (session.notificationsRight ? "top-right" : "bottom-right");
@@ -478,49 +580,87 @@ export function Services({output, popup, open, active, fullscreen, windows, acti
   const toastLayout = noticeAnchor(pos, width, toastW);
   const slideFrom = toastLayout.isRight ? 18 : toastLayout.isLeft ? -18 : 0;
 
-  // Stack up to 3 live toasts cleanly from the configured corner/edge, plus a peeking
-  // "+N more" stack deck when additional notifications arrive.
+  // Group live toasts by app / similar system topic, stacking up to 3 groups cleanly.
+  const toastGroups = useMemo(() => groupNotifications(notices), [notices]);
   const toastGap = 10;
   const maxVisibleToasts = 3;
-  const placedToasts: {notice: Notice; y: number}[] = [];
-  const overflowCount = popup !== "notices" ? Math.max(0, notices.length - maxVisibleToasts) : 0;
+  const placedToasts: {group: (typeof toastGroups)[number]; y: number}[] = [];
+  const overflowCount = !drawerOpen
+    ? toastGroups.slice(maxVisibleToasts).reduce((sum, g) => sum + g.count, 0)
+    : 0;
   let stackPillY = 0;
-  if (popup !== "notices" && notices.length) {
+  if (!drawerOpen && toastGroups.length) {
     let cursorY = toastLayout.isBottom ? height - toastLayout.bottomPad : toastLayout.topPad;
-    for (const n of notices.slice(0, maxVisibleToasts)) {
-      const h = cardHeight(n, true);
+    for (const group of toastGroups.slice(0, maxVisibleToasts)) {
+      const h = cardHeight(group.latest, group.count <= 1) + (group.count > 1 ? 10 : 0);
       if (toastLayout.isBottom) {
         cursorY -= h;
         if (cursorY < 48) break;
-        placedToasts.push({notice: n, y: cursorY});
+        placedToasts.push({group, y: cursorY});
         cursorY -= toastGap;
       } else {
         if (cursorY + h > height - 48) break;
-        placedToasts.push({notice: n, y: cursorY});
+        placedToasts.push({group, y: cursorY});
         cursorY += h + toastGap;
       }
     }
     stackPillY = toastLayout.isBottom ? cursorY - 26 : cursorY;
   }
 
-  // Notification Center anchored near the configured corner (default: bottom-right near the panel).
+  // Unified Notifications (top) + Calendar (bottom) drawer anchored near the configured corner.
   const centerW = Math.min(392, width - 24);
-  const centerH = Math.min(540, Math.max(260, height - 48));
+  const listW = centerW - 32;
+  const historyGroups = useMemo(() => groupNotifications(history), [history]);
+  const monthWeeks = Math.ceil(monthDays(now.getFullYear(), now.getMonth()).length / 7);
+  const calendarH = 66 + monthWeeks * 32 + 6;
+
+  type PlacedBlock =
+    | {kind: "single"; key: string; notice: Notice; y: number}
+    | {kind: "collapsed"; key: string; group: (typeof historyGroups)[number]; y: number}
+    | {kind: "expanded"; key: string; group: (typeof historyGroups)[number]; y: number; items: {notice: Notice; y: number}[]; height: number};
+
+  let historyCursor = 0;
+  const placedBlocks: PlacedBlock[] = [];
+  for (const group of historyGroups) {
+    if (group.count === 1) {
+      const notice = group.latest;
+      placedBlocks.push({kind: "single", key: `n:${notice.id}`, notice, y: historyCursor});
+      historyCursor += cardHeight(notice, false) + 8;
+    } else if (!expanded[group.key]) {
+      const h = cardHeight(group.latest, false) + 12;
+      placedBlocks.push({kind: "collapsed", key: `g:${group.key}`, group, y: historyCursor});
+      historyCursor += h + 8;
+    } else {
+      const startY = historyCursor;
+      const headerH = 28;
+      let innerY = headerH + 4;
+      const items = group.items.map(n => {
+        const y = innerY;
+        innerY += cardHeight(n, false) + 6;
+        return {notice: n, y};
+      });
+      const blockH = innerY;
+      placedBlocks.push({kind: "expanded", key: `ge:${group.key}`, group, y: startY, items, height: blockH});
+      historyCursor += blockH + 8;
+    }
+  }
+
+  const headerAndDndH = 104;
+  const gapBeforeCal = 10;
+  const bottomMargin = 12;
+  const maxCenterH = Math.min(700, Math.max(400, height - 32));
+  const maxNoticeViewport = Math.max(104, maxCenterH - headerAndDndH - gapBeforeCal - calendarH - bottomMargin);
+  const emptyNoticeH = 54;
+  const scrollViewport = historyGroups.length === 0
+    ? emptyNoticeH
+    : Math.min(maxNoticeViewport, Math.max(92, historyCursor + 4));
+  const centerH = headerAndDndH + scrollViewport + gapBeforeCal + calendarH + bottomMargin;
+  const calendarY = headerAndDndH + scrollViewport + gapBeforeCal;
   const centerAnchor = noticeAnchor(pos, width, centerW);
   const centerX = centerAnchor.x;
   const centerY = centerAnchor.isBottom
     ? Math.max(16, height - centerAnchor.bottomPad - centerH)
     : centerAnchor.topPad;
-
-  const listW = centerW - 32;
-  let historyCursor = 0;
-  const placedHistory = history.map(n => {
-    const y = historyCursor;
-    const h = cardHeight(n, false);
-    historyCursor += h + 8;
-    return {notice: n, y};
-  });
-  const scrollViewport = centerH - 124;
 
   return <Screen output={output.name}>
     {visible && <>
@@ -531,7 +671,7 @@ export function Services({output, popup, open, active, fullscreen, windows, acti
         <Clipboard width={width} height={height} done={() => open(null)} />
       </FocusScope>}
 
-      {/* Peeking stack deck when 4+ live notifications are queued */}
+      {/* Peeking stack deck when additional live groups are queued */}
       {overflowCount > 0 && placedToasts.length > 0 && <>
         <Rect x={toastLayout.x + 12} y={toastLayout.isBottom ? stackPillY + 18 : stackPillY - 4}
           width={toastW - 24} height={14} radius={tokens.radius.control}
@@ -547,34 +687,41 @@ export function Services({output, popup, open, active, fullscreen, windows, acti
         </Rect>
       </>}
 
-      {/* Live stacked toast banners */}
-      {placedToasts.map(({notice, y}) => (
-        <NoticeCard key={notice.id} x={toastLayout.x} y={y} width={toastW}
-          notice={notice} live={notice.id} slideFrom={slideFrom}
-          onOpen={() => openLiveNotice(notice)}
-          onAction={key => { invoke(notice.id, key); focusNoticeTarget(notice, windows, apps, activate); }}
-          remove={() => dismiss(notice.id)} />
+      {/* Live grouped toast banners */}
+      {placedToasts.map(({group, y}) => (
+        <NoticeCard key={group.key} x={toastLayout.x} y={y} width={toastW}
+          notice={group.latest} live={group.latest.id} slideFrom={slideFrom} stackCount={group.count}
+          onOpen={() => {
+            if (group.count > 1) {
+              setExpanded({[group.key]: true});
+              open("notices");
+            } else {
+              openLiveNotice(group.latest);
+            }
+          }}
+          onAction={key => { invoke(group.latest.id, key); focusNoticeTarget(group.latest, windows, apps, activate); }}
+          remove={() => { for (const n of group.items) dismiss(n.id); }} />
       ))}
 
-      {/* Redesigned Notification Center */}
-      {popup === "notices" && <FocusScope trap onEscape={() => open(null)}>
+      {/* Unified Notifications (top) + Calendar (bottom) drawer */}
+      {drawerOpen && <FocusScope trap onEscape={() => open(null)}>
         <Rect {...popupReveal(centerAnchor.isRight ? 1 : centerAnchor.isLeft ? 0 : 0.5, centerAnchor.isBottom ? 1 : 0)}
           x={centerX} y={centerY} width={centerW} height={centerH}
           radius={tokens.radius.panel} fill={tokens.glassFill} blur={tokens.blur || undefined}
           border={tokens.border} shadow={tokens.elevation.popup} clip>
 
-          {/* Header */}
-          <Text x={20} y={18} {...tokens.type.header} color={tokens.color.text} interactive={false}>
+          {/* Notifications Header */}
+          <Text x={20} y={16} {...tokens.type.header} color={tokens.color.text} interactive={false}>
             Notifications
           </Text>
           {history.length > 0 && (
-            <Rect x={144} y={20} width={28} height={20} radius={tokens.radius.pill}
+            <Rect x={144} y={18} width={28} height={20} radius={tokens.radius.pill}
               fill={tokens.color.surfacePressed} border={tokens.hairline} interactive={false}>
               <Text y={2} width={28} align="center" {...tokens.type.micro} font={tokens.type.mono}
                 color={tokens.color.textSecondary} interactive={false}>{history.length}</Text>
             </Rect>
           )}
-          <Rect x={centerW - 128} y={14} width={74} height={30} radius={tokens.radius.control}
+          <Rect x={centerW - 128} y={13} width={74} height={30} radius={tokens.radius.control}
             fill={tokens.color.surface} border={tokens.hairline}
             opacity={history.length > 0 ? 1 : 0.4}
             cursor={history.length > 0 ? "pointer" : "default"}
@@ -582,22 +729,22 @@ export function Services({output, popup, open, active, fullscreen, windows, acti
             <Text y={7} width={74} align="center" {...tokens.type.caption}
               color={tokens.color.textSecondary} interactive={false}>Clear all</Text>
           </Rect>
-          <Rect x={centerW - 46} y={14} width={30} height={30} radius={tokens.radius.control}
+          <Rect x={centerW - 46} y={13} width={30} height={30} radius={tokens.radius.control}
             fill={tokens.color.surface} cursor="pointer" onPointerDown={() => open(null)}>
             <Icon src={closeIcon} size={14} x={8} y={8} tint={tokens.color.textSecondary} interactive={false} />
           </Rect>
 
-          {/* Do Not Disturb row with proper 28px pill switch */}
-          <Rect x={16} y={58} width={listW} height={42} radius={tokens.radius.container}
+          {/* Do Not Disturb row */}
+          <Rect x={16} y={54} width={listW} height={40} radius={tokens.radius.container}
             fill={quiet ? (form ? tokens.color.accent + "3F" : tokens.color.surfacePressed) : tokens.color.surface}
             border={quiet ? {width: 1, color: tokens.color.accent} : tokens.hairline}
             cursor="pointer"
             onPointerDown={() => changeQuiet(!quiet)}>
-            <Icon src={quiet ? bellMutedIcon : bellIcon} size={16} x={12} y={13}
+            <Icon src={quiet ? bellMutedIcon : bellIcon} size={16} x={12} y={12}
               tint={quiet ? tokens.color.accent : tokens.color.textSecondary} interactive={false} />
-            <Text x={38} y={13} width={listW - 104} {...tokens.type.label}
+            <Text x={38} y={12} width={listW - 104} {...tokens.type.label}
               color={tokens.color.text} interactive={false}>Do Not Disturb</Text>
-            <Rect x={listW - 58} y={7} width={48} height={28} radius={tokens.radius.pill}
+            <Rect x={listW - 58} y={6} width={48} height={28} radius={tokens.radius.pill}
               fill={quiet && form ? tokens.color.accent + "3F" : tokens.color.surfacePressed}
               border={quiet ? {width: 1, color: tokens.color.accent} : tokens.hairline} interactive={false}>
               <Rect x={quiet ? 23 : 3} y={3} width={22} height={22} radius={tokens.radius.pill}
@@ -606,33 +753,71 @@ export function Services({output, popup, open, active, fullscreen, windows, acti
             </Rect>
           </Rect>
 
-          {/* Scrollable notification history */}
-          <Group x={16} y={110} width={listW + 8} height={scrollViewport}>
-            {!history.length ? (
-              <Group width={listW} height={scrollViewport}>
-                <Rect x={Math.round(listW / 2 - 22)} y={Math.round(scrollViewport / 2 - 46)} width={44} height={44}
-                  radius={tokens.radius.container} fill={tokens.color.surface} border={tokens.hairline} interactive={false}>
-                  <Icon src={bellIcon} size={20} x={12} y={12} tint={tokens.color.textMuted} interactive={false} />
-                </Rect>
-                <Text y={Math.round(scrollViewport / 2 + 8)} width={listW} align="center" {...tokens.type.label}
+          {/* Grouped notification list (above the calendar) */}
+          <Group x={16} y={headerAndDndH} width={listW + 8} height={scrollViewport}>
+            {!historyGroups.length ? (
+              <Rect width={listW} height={emptyNoticeH} radius={tokens.radius.container}
+                fill={tokens.color.surface} border={tokens.hairline} interactive={false}>
+                <Icon src={bellIcon} size={16} x={14} y={19} tint={tokens.color.textMuted} interactive={false} />
+                <Text x={40} y={10} width={listW - 54} {...tokens.type.label}
                   color={tokens.color.textSecondary} interactive={false}>All caught up</Text>
-                <Text y={Math.round(scrollViewport / 2 + 28)} width={listW} align="center" {...tokens.type.caption}
+                <Text x={40} y={29} width={listW - 54} {...tokens.type.caption}
                   color={tokens.color.textMuted} interactive={false}>
-                  {quiet ? "Do Not Disturb is active" : "New notifications will appear here"}
+                  {quiet ? "Do Not Disturb is active" : "New notifications will stack here"}
                 </Text>
-              </Group>
+              </Rect>
             ) : (
               <ScrollView width={listW + 8} height={scrollViewport} bounces={false}
-                contentStyle={{height: Math.max(scrollViewport, historyCursor + 8)}}>
+                contentStyle={{height: Math.max(scrollViewport, historyCursor + 6)}}>
                 <Group width={listW} height={Math.max(scrollViewport, historyCursor)}>
-                  {placedHistory.map(({notice, y}) => (
-                    <NoticeCard key={notice.id} notice={notice} x={0} y={y} width={listW}
-                      onOpen={() => openHistoryNotice(notice)} remove={() => forget(notice.id)} />
-                  ))}
+                  {placedBlocks.map(block => {
+                    if (block.kind === "single") {
+                      return <NoticeCard key={block.key} notice={block.notice} x={0} y={block.y} width={listW}
+                        onOpen={() => openHistoryNotice(block.notice)} remove={() => forget(block.notice.id)} />;
+                    }
+                    if (block.kind === "collapsed") {
+                      const g = block.group;
+                      return <NoticeCard key={block.key} notice={g.latest} x={0} y={block.y} width={listW}
+                        stackCount={g.count}
+                        onOpen={() => setExpanded(old => ({...old, [g.key]: true}))}
+                        remove={() => { for (const n of g.items) forget(n.id); }} />;
+                    }
+                    const g = block.group;
+                    return <Group key={block.key} x={0} y={block.y} width={listW} height={block.height}>
+                      {/* Expanded stack header */}
+                      <Text x={4} y={6} width={listW - 154} maxLines={1} {...tokens.type.caption} weight={600}
+                        color={tokens.color.textSecondary} interactive={false}>
+                        {g.label} · {g.count}
+                      </Text>
+                      <Rect x={listW - 134} y={2} width={72} height={24} radius={tokens.radius.control}
+                        fill={tokens.color.surface} border={tokens.hairline} cursor="pointer"
+                        onPointerDown={() => setExpanded(old => ({...old, [g.key]: false}))}>
+                        <Text y={4} width={72} align="center" {...tokens.type.micro}
+                          color={tokens.color.textSecondary} interactive={false}>Collapse</Text>
+                      </Rect>
+                      <Rect x={listW - 56} y={2} width={56} height={24} radius={tokens.radius.control}
+                        fill={tokens.color.surface} border={tokens.hairline} cursor="pointer"
+                        onPointerDown={() => { for (const n of g.items) forget(n.id); }}>
+                        <Text y={4} width={56} align="center" {...tokens.type.micro}
+                          color={tokens.color.textSecondary} interactive={false}>Clear</Text>
+                      </Rect>
+                      {/* Subtle left accent rail connecting stacked items */}
+                      <Rect x={4} y={34} width={2} height={Math.max(12, block.height - 42)} radius={1}
+                        fill={tokens.color.accent + "66"} interactive={false} />
+                      {block.items.map(({notice, y}) => (
+                        <NoticeCard key={notice.id} notice={notice} x={12} y={y} width={listW - 12}
+                          onOpen={() => openHistoryNotice(notice)} remove={() => forget(notice.id)} />
+                      ))}
+                    </Group>;
+                  })}
                 </Group>
               </ScrollView>
             )}
           </Group>
+
+          {/* Calendar section underneath Notifications */}
+          <CalendarSection x={16} y={calendarY} width={listW} now={now} clock24={clock24}
+            onToggleClock={() => setClock24(!clock24)} />
         </Rect>
       </FocusScope>}
     </>}

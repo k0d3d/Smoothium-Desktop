@@ -10,7 +10,7 @@ chord super+v
 sleep 400
 spawn grim "$SMOOTHIUM_TEST_SCRATCH/notices.png"
 sleep 200
-move 760 291
+move 760 374
 click left
 sleep 300
 key Escape
@@ -32,9 +32,9 @@ sleep 400
 spawn wl-paste --no-newline > "$SMOOTHIUM_TEST_SCRATCH/selection"
 spawn /usr/bin/python3 tests/indicator-fixture.py
 sleep 1000
-move 996 342
+move 1000 370
 click left
 sleep 450
-move 740 316
+move 772 369
 click left
 sleep 450

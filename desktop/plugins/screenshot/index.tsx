@@ -114,7 +114,7 @@ function Capture({outputs,target,blocked,Action,notify,tokens,settings,subscribe
       } else await copyImage(png);
       if (signal.aborted) return;
       close();
-      notify({title,body},{always:true});
+      notify({title,body,transient:action!=="Save"},{always:true});
     } catch (error) {
       if (signal.aborted) return;
       setPending(false);

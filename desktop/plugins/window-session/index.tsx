@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Group, Image, Rect, Text } from "smoothium";
-import { Icon } from "smoothium/ui";
+import { Icon, ScrollView } from "smoothium/ui";
 import { iconFile, launchApplication, useApplications, type ApplicationInfo } from "../../system/applications.js";
 import {
   describePlacement,
@@ -383,18 +383,12 @@ export function SessionSheet({ tokens, Action, notify, settings, workspaces, set
   const { color, hairline, radius, space, type } = tokens;
   const { store, status, relaunching } = useSessionStore();
   const apps = useApplications();
-  const [scroll, setScroll] = useState(0);
   const [confirmClear, setConfirmClear] = useState(false);
 
   const grouped = useMemo(() => summarizeSnapshot(store.snapshot), [store.snapshot]);
   const excludedSet = useMemo(() => new Set(store.excluded), [store.excluded]);
   const geomCount = Object.keys(store.geometries).length;
   const relaunchOnLogin = settings["relaunch-on-login"] === true;
-
-  const maxVisible = 5;
-  const maxScroll = Math.max(0, grouped.length - maxVisible);
-  const clampedScroll = Math.min(scroll, maxScroll);
-  const visible = grouped.slice(clampedScroll, clampedScroll + maxVisible);
 
   const width = 344;
   const toggleH = 48;
@@ -404,8 +398,12 @@ export function SessionSheet({ tokens, Action, notify, settings, workspaces, set
   const listY = listHeaderY + 22;
   const rowH = 48;
   const rowStep = rowH + 6;
-  const listH = visible.length > 0 ? visible.length * rowStep - 6 : 64;
-  const footerY = listY + listH + space.md;
+  const maxVisibleRows = 5;
+  const listContentH = grouped.length > 0 ? grouped.length * rowStep - 6 : 64;
+  const maxListViewport = maxVisibleRows * rowStep - 6;
+  const listViewportH = grouped.length > 0 ? Math.min(listContentH, maxListViewport) : 64;
+  const scrollable = grouped.length > maxVisibleRows;
+  const footerY = listY + listViewportH + space.md;
   const footerH = 36;
   const totalHeight = footerY + footerH;
 
@@ -445,22 +443,84 @@ export function SessionSheet({ tokens, Action, notify, settings, workspaces, set
       return;
     }
     setConfirmClear(false);
-    setScroll(0);
     setStore(emptyStore(), true, "Saved session cleared");
     notify({ title: "Window Session", body: "Cleared saved session and remembered geometries." });
   }
 
   const includedCount = grouped.filter(g => !excludedSet.has(g.key)).length;
 
+  const rows = grouped.map((item, i) => {
+    const excluded = excludedSet.has(item.key);
+    const resolved = resolveApp(item.appId, apps);
+    const iconPath = resolved.icon ? iconFile(resolved.icon) : null;
+    const canLaunch = Boolean(item.desktopId || resolved.desktopId);
+    return (
+      <Action
+        key={item.key}
+        y={i * rowStep}
+        width={width}
+        height={rowH}
+        press={() => onToggleApp(item.key)}
+      >
+        {iconPath ? (
+          <Image x={10} y={12} width={24} height={24} src={iconPath} fit="contain" interactive={false} />
+        ) : (
+          <Rect x={10} y={12} width={24} height={24} radius={radius.micro} fill={color.surfacePressed} interactive={false}>
+            <Text y={5} width={24} align="center" {...type.micro} color={color.textSecondary} interactive={false}>
+              {item.name.slice(0, 2).toUpperCase()}
+            </Text>
+          </Rect>
+        )}
+        <Text
+          x={44}
+          y={8}
+          width={212}
+          maxLines={1}
+          {...type.label}
+          color={excluded ? color.textMuted : color.text}
+          interactive={false}
+        >
+          {item.count > 1 ? `${item.name} ×${item.count}` : item.name}
+        </Text>
+        <Text
+          x={44}
+          y={26}
+          width={212}
+          maxLines={1}
+          {...type.caption}
+          font={type.mono}
+          color={color.textSecondary}
+          interactive={false}
+        >
+          {describePlacement(item.primary)}
+        </Text>
+        <Rect
+          x={width - 74}
+          y={13}
+          width={62}
+          height={22}
+          radius={radius.pill}
+          fill={!canLaunch || excluded ? color.surfacePressed : color.accent + "28"}
+          border={!canLaunch || excluded ? hairline : { width: 1, color: color.accent }}
+          interactive={false}
+        >
+          <Text
+            y={4}
+            width={62}
+            align="center"
+            {...type.micro}
+            color={!canLaunch || excluded ? color.textMuted : color.accent}
+            interactive={false}
+          >
+            {!canLaunch ? "Geom" : excluded ? "Skip" : "Login"}
+          </Text>
+        </Rect>
+      </Action>
+    );
+  });
+
   return (
-    <Group
-      width={width}
-      height={totalHeight}
-      onWheel={e => {
-        if (maxScroll <= 0) return;
-        setScroll(s => Math.max(0, Math.min(maxScroll, s + Math.sign(e.delta))));
-      }}
-    >
+    <Group width={width} height={totalHeight}>
       {/* Relaunch on login toggle row */}
       <Action y={0} width={width} height={toggleH} active={relaunchOnLogin} press={onToggleLogin}>
         <Text x={space.md} y={9} width={240} maxLines={1} {...type.label} color={color.text} interactive={false}>
@@ -531,8 +591,8 @@ export function SessionSheet({ tokens, Action, notify, settings, workspaces, set
         {formatSavedTime(store.savedAt)}
       </Text>
 
-      {/* Saved app rows */}
-      {visible.length === 0 ? (
+      {/* Saved app rows (native ScrollView when > 5 apps) */}
+      {grouped.length === 0 ? (
         <Rect y={listY} width={width} height={64} radius={radius.container} fill={color.surface} border={hairline} interactive={false}>
           <Text x={space.md} y={13} width={width - space.lg} {...type.label} color={color.text} interactive={false}>
             No saved session yet
@@ -541,76 +601,18 @@ export function SessionSheet({ tokens, Action, notify, settings, workspaces, set
             Open windows auto-save, or press Save snapshot.
           </Text>
         </Rect>
+      ) : scrollable ? (
+        <Group y={listY} width={width} height={listViewportH}>
+          <ScrollView width={width} height={listViewportH} bounces={false} contentStyle={{ height: listContentH + 4 }}>
+            <Group width={width} height={listContentH}>
+              {rows}
+            </Group>
+          </ScrollView>
+        </Group>
       ) : (
-        visible.map((item, i) => {
-          const excluded = excludedSet.has(item.key);
-          const resolved = resolveApp(item.appId, apps);
-          const iconPath = resolved.icon ? iconFile(resolved.icon) : null;
-          const canLaunch = Boolean(item.desktopId || resolved.desktopId);
-          return (
-            <Action
-              key={item.key}
-              y={listY + i * rowStep}
-              width={width}
-              height={rowH}
-              press={() => onToggleApp(item.key)}
-            >
-              {iconPath ? (
-                <Image x={10} y={12} width={24} height={24} src={iconPath} fit="contain" interactive={false} />
-              ) : (
-                <Rect x={10} y={12} width={24} height={24} radius={radius.micro} fill={color.surfacePressed} interactive={false}>
-                  <Text y={5} width={24} align="center" {...type.micro} color={color.textSecondary} interactive={false}>
-                    {item.name.slice(0, 2).toUpperCase()}
-                  </Text>
-                </Rect>
-              )}
-              <Text
-                x={44}
-                y={8}
-                width={212}
-                maxLines={1}
-                {...type.label}
-                color={excluded ? color.textMuted : color.text}
-                interactive={false}
-              >
-                {item.count > 1 ? `${item.name} ×${item.count}` : item.name}
-              </Text>
-              <Text
-                x={44}
-                y={26}
-                width={212}
-                maxLines={1}
-                {...type.caption}
-                font={type.mono}
-                color={color.textSecondary}
-                interactive={false}
-              >
-                {describePlacement(item.primary)}
-              </Text>
-              <Rect
-                x={width - 74}
-                y={13}
-                width={62}
-                height={22}
-                radius={radius.pill}
-                fill={!canLaunch || excluded ? color.surfacePressed : color.accent + "28"}
-                border={!canLaunch || excluded ? hairline : { width: 1, color: color.accent }}
-                interactive={false}
-              >
-                <Text
-                  y={4}
-                  width={62}
-                  align="center"
-                  {...type.micro}
-                  color={!canLaunch || excluded ? color.textMuted : color.accent}
-                  interactive={false}
-                >
-                  {!canLaunch ? "Geom" : excluded ? "Skip" : "Login"}
-                </Text>
-              </Rect>
-            </Action>
-          );
-        })
+        <Group y={listY} width={width} height={listViewportH}>
+          {rows}
+        </Group>
       )}
 
       {/* Footer: geometry count / status + two-step Clear */}
@@ -624,7 +626,7 @@ export function SessionSheet({ tokens, Action, notify, settings, workspaces, set
         color={color.textSecondary}
         interactive={false}
       >
-        {status || `${geomCount} remembered ${geomCount === 1 ? "app" : "apps"}${maxScroll > 0 ? ` · ${clampedScroll + 1}/${maxScroll + 1}` : ""}`}
+        {status || `${geomCount} remembered ${geomCount === 1 ? "app" : "apps"}`}
       </Text>
       <Action x={width - 108} y={footerY} width={108} height={footerH} active={confirmClear} press={onClear}>
         <Text

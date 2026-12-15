@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Group, Image, launch, Mirror, Rect, Shortcut, Text, instant, scale, spring, translate, tween, usePersistentState, type WindowInfo } from "smoothium";
 import { settingsCommand } from "../policy/activities.js";
 import { FocusScope, Icon } from "smoothium/ui";
-import { cycle, entries, favorites, monthDays, type Entry } from "../policy/dockModel.js";
+import { cycle, entries, favorites, type Entry } from "../policy/dockModel.js";
+import { isUnsavedCopyNotice } from "../policy/notificationGroups.js";
 import { panelLayout, sheet } from "../policy/panelLayout.js";
 import { dock, form, panel, placement, theme } from "../settings.js";
 import { iconFile, launchApplication, useApplications } from "../system/applications.js";
@@ -36,31 +37,6 @@ function Artwork({icon,name,target=40,iconSize=panel.iconSize,tintSymbolic=false
       {name.slice(0,2).toUpperCase()}</Text>;
 }
 
-function Calendar({now,toggle,clock24,open}: {now:Date;toggle:()=>void;clock24:boolean;open:Props["open"]}) {
-  const [offset,setOffset]=useState(0);
-  const month=new Date(now.getFullYear(),now.getMonth()+offset,1);
-  return <>
-    <Action press={()=>setOffset(offset-1)}><SymbolIcon name="actions/go-previous" size={16}/></Action>
-    <Action x={304} press={()=>setOffset(offset+1)}><SymbolIcon name="actions/go-next" size={16}/></Action>
-    <Text x={44} width={256} y={11} align="center" {...type.title} color={color.text} onPointerDown={()=>setOffset(0)}>
-      {month.toLocaleDateString(undefined,{month:"long",year:"numeric"})}</Text>
-    {Array.from("MTWTFSS",(day,i)=><Text key={i} x={4+i*48} y={52} width={48} align="center"
-      {...type.caption} color={color.textSecondary}>{day}</Text>)}
-    {monthDays(month.getFullYear(),month.getMonth()).map((day,i)=>{
-      if (!day) return null;
-      const today=!offset && day===now.getDate();
-      return <Rect key={day} x={10+i%7*48} y={76+Math.floor(i/7)*36} width={36} height={36} radius={radius.control}
-        fill={today ? (form ? color.accent+"3F" : color.surfaceHover) : undefined}
-        border={today ? {width:1,color:color.accent} : undefined}>
-        <Text width={36} y={10} align="center" {...type.body} font={type.mono}
-          color={color.text}>{day}</Text>
-      </Rect>;
-    })}
-    <Row y={304} label="Notifications" press={()=>open("notices")}/>
-    <Row y={352} label={clock24 ? "Use 12-hour clock" : "Use 24-hour clock"} press={toggle}/>
-  </>;
-}
-
 export function Panel(props:Props) {
   const {width,height,primary,windows,focused,overview,activate,popup,open}=props;
   const apps=useApplications();
@@ -80,8 +56,8 @@ export function Panel(props:Props) {
   const {tray,interactive}=props;
   const status=useStatus();
   const now=useTime();
-  const [clock24,setClock24]=usePersistentState("desktop.clock24",true);
-  const unread=useHistory().length;
+  const [clock24]=usePersistentState("desktop.clock24",true);
+  const unread=useHistory().filter(n=>!isUnsavedCopyNotice(n)).length;
   const liveNotices=useNotices();
   const hours=String(clock24 ? now.getHours() : now.getHours()%12 || 12).padStart(2,"0");
   const minutes=String(now.getMinutes()).padStart(2,"0");
@@ -152,9 +128,8 @@ export function Panel(props:Props) {
   const [tip,setTip]=useState("");
   const [source,setSource]=useState("");
   const [keyboard,setKeyboard]=useState(false);
-  const [pluginHeight,setPluginHeight]=useState<number|null>(null);
+  const [pluginHeight,setPluginHeight]=useState<{key:string;height:number}|null>(null);
   useEffect(()=>{if (!interactive || popup) setKeyboard(false);},[interactive,popup]);
-  useEffect(()=>{setPluginHeight(null);},[popup]);
   useEffect(()=>{
     setTip("");
     if (!hover || popup) return;
@@ -289,9 +264,6 @@ export function Panel(props:Props) {
       <Text x={8} y={9} width={hint.width-16} maxLines={1} align="center" {...type.body} color={color.text} interactive={false}>
         {appFor(tip)?.name ?? labels[tip]}</Text>
     </Rect>}
-    {popup==="calendar" && <Sheet {...common} title={now.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"short"})} bodyHeight={392}>
-      <Calendar {...{now,clock24,open}} toggle={()=>setClock24(!clock24)}/>
-    </Sheet>}
     {popup==="tray" && (()=>{
       const menu=tray.menu, current=menu ? tray.items.find(item=>item.key===menu.key) : undefined;
       const rowH=58, rowGap=6, rowStep=rowH+rowGap;
@@ -420,9 +392,10 @@ export function Panel(props:Props) {
         press={()=>{setPins(isPinned ? pinned.filter(id=>id!==selected.key) : [...pinned,selected.key]);close();}}/>}
     </Sheet>}
     {pluginPage && <Sheet {...common} title={pluginPage.name}
-      bodyHeight={pluginHeight ?? pluginPage.module.sheet?.height ??
+      bodyHeight={(pluginHeight?.key===pluginPage.key ? pluginHeight.height : undefined) ?? pluginPage.module.sheet?.height ??
         48*(1+Object.keys(pluginPage.module.actions ?? pluginPage.widget.actions ?? {}).length)}>
-      <PluginBody plugin={pluginPage} close={close} setHeight={setPluginHeight}/>
+      <PluginBody plugin={pluginPage} close={close}
+        setHeight={height=>setPluginHeight(old=>old?.key===pluginPage.key && old.height===height ? old : {key:pluginPage.key,height})}/>
     </Sheet>}
     <Controls {...props} {...common} status={status}/>
   </>;
