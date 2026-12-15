@@ -121,9 +121,25 @@ function Clipboard({width, height, done}: {width: number; height: number; done: 
   const [index, setIndex] = useState(0);
   const list = history.filter(s => s.toLowerCase().includes(query.toLowerCase()));
   const selected = Math.max(0, Math.min(index, list.length - 1));
-  const rows = Math.max(1, Math.min(8, Math.floor((height - 180) / 46)));
+  const rows = Math.max(1, Math.min(7, Math.floor((height - 200) / 46)));
   const first = Math.max(0, selected - rows + 1);
-  const w = Math.min(width - 40, 520);
+  const w = Math.min(width - 40, 460);
+  const boxH = 114 + rows * 46;
+  const edge = placement.edge ?? "right";
+  const boxX = edge === "right"
+    ? Math.max(12, width - dockReserve - 12 - w)
+    : edge === "left"
+      ? dockReserve + 12
+      : edge === "free"
+        ? Math.max(12, width - 16 - w)
+        : Math.round((width - w) / 2);
+  const boxY = edge === "top"
+    ? dockReserve + 12
+    : edge === "bottom"
+      ? Math.max(16, height - dockReserve - 12 - boxH)
+      : Math.max(16, height - boxH - 16);
+  const originX = edge === "right" || edge === "free" ? 1 : edge === "left" ? 0 : 0.5;
+  const originY = edge === "top" ? 0 : 1;
   const activeFill = form ? tokens.color.accent + "3F" : tokens.color.surfacePressed;
 
   function choose(text?: string) {
@@ -142,7 +158,7 @@ function Clipboard({width, height, done}: {width: number; height: number; done: 
     setIndex(0);
   });
 
-  return <Rect {...popupReveal(0.5, 0)} x={(width - w) / 2} y={16} width={w} height={114 + rows * 46}
+  return <Rect {...popupReveal(originX, originY)} x={boxX} y={boxY} width={w} height={boxH}
     radius={tokens.radius.panel} fill={tokens.glassFill} blur={tokens.blur || undefined}
     border={tokens.border} shadow={tokens.elevation.popup}
     onWheel={e => setIndex(Math.max(0, Math.min(list.length - 1, selected + Math.sign(e.delta))))}>
