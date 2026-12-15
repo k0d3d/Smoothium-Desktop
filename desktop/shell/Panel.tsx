@@ -191,8 +191,9 @@ export function Panel(props:Props) {
           const hopDist=isLaunching && pulse ? (far ? -4 : 4) : 0;
           const iconScale=(isLaunching || isAttention) && pulse ? 1.09 : 1;
           const iconMotion=theme.reduceMotion ? instant : spring({duration:0.36,bounce:0.28});
-          return <Group key={item ? `id:${item.key}` : key} x={paddingStart+(horizontal ? i*cell : 0)}
-            y={paddingStart+(horizontal ? 0 : i*cell)}>
+          return <Group key={item ? `id:${item.key}` : key}
+            x={horizontal ? group.capStart + i * cell : paddingStart}
+            y={horizontal ? paddingStart : group.capStart + i * cell}>
             {!!divider && <Rect x={horizontal ? step : center} y={horizontal ? center : step} width={horizontal ? 1 : 24}
               height={horizontal ? 24 : 1} fill={color.borderSubtle} interactive={false}/>}
             {(!!item?.ids.length || isLaunching || isAttention) && <Rect

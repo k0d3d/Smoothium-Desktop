@@ -48,7 +48,10 @@ export function panelLayout(width:number,height:number,apps:number,placement:Pla
   const target = Math.max(8,thickness-paddingStart-paddingEnd);
   const cell = target+RAIL.inner;
   const thicknessNow = paddingStart+target+paddingEnd;
-  const length = (count:number) => paddingStart+paddingEnd+target*count+RAIL.inner*(count-1);
+  // Multi-item pill islands have semi-circular end caps; add extra main-axis
+  // cap padding so the first and last app icons clear the curved rim cleanly.
+  const capExtra = (count:number) => count>1 ? Math.max(4,Math.round(thicknessNow*0.16)) : 0;
+  const length = (count:number) => paddingStart+paddingEnd+2*capExtra(count)+target*count+RAIL.inner*(count-1);
   const horizontal = edge==="top" || edge==="bottom" || (edge==="free" && !!placement.horizontal);
   const span = horizontal ? width : height;
   const cross = horizontal ? height : width;
@@ -60,7 +63,7 @@ export function panelLayout(width:number,height:number,apps:number,placement:Pla
     (plugins.length ? length(plugins.length)+RAIL.gap : 0);
   if (fixed()+(apps ? length(apps)+RAIL.gap : 0)>limit) system.splice(0,3);
   const space = limit-fixed()-RAIL.gap;
-  const slots = Math.max(0,Math.floor((space-paddingStart-paddingEnd+RAIL.inner)/cell));
+  const slots = Math.max(0,Math.floor((space-paddingStart-paddingEnd-2*capExtra(2)+RAIL.inner)/cell));
   const visible = apps>slots ? Math.max(0,slots-1) : apps;
   const keys = Array.from({length:visible},(_,i)=>`app:${i}`);
   if (visible<apps) keys.push("overflow");
@@ -80,9 +83,11 @@ export function panelLayout(width:number,height:number,apps:number,placement:Pla
     margin,cross-thicknessNow-margin);
   let at = clamp(requestedAlong ?? start+offset,margin,span-total-margin);
   const groups = sets.map(keys=>{
+    const extra = capExtra(keys.length);
     const size = length(keys.length);
     const group = {keys,x:horizontal ? at : side,y:horizontal ? side : at,
-      width:horizontal ? size : thicknessNow,height:horizontal ? thicknessNow : size};
+      width:horizontal ? size : thicknessNow,height:horizontal ? thicknessNow : size,
+      capStart:paddingStart+extra,capEnd:paddingEnd+extra};
     at+=size+RAIL.gap;
     return group;
   });
@@ -93,9 +98,9 @@ export function panelLayout(width:number,height:number,apps:number,placement:Pla
 export type Rail = ReturnType<typeof panelLayout>;
 
 export function sheet(rail:Rail,key:string,w:number,h:number) {
-  const {horizontal,side,far,width,height,groups,thickness,target,cell,paddingStart}=rail;
+  const {horizontal,side,far,width,height,groups,thickness,target,cell}=rail;
   const group=groups.find(g=>g.keys.includes(key)) ?? groups.find(g=>g.keys.includes("more")) ?? groups.at(-1)!;
-  const center=(horizontal ? group.x : group.y)+paddingStart+target/2+cell*Math.max(0,group.keys.indexOf(key));
+  const center=(horizontal ? group.x : group.y)+group.capStart+target/2+cell*Math.max(0,group.keys.indexOf(key));
   const cross = horizontal ? height : width;
   const room=far ? side-RAIL.sheetGap-RAIL.sheetMargin
     : cross-side-thickness-RAIL.sheetGap-RAIL.sheetMargin;
