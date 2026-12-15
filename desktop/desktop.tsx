@@ -432,6 +432,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
         return <PluginOverview key={`overview:${view}:${output.name}`}
           session={{outputs,workspaces:pluginWorkspaces}}
           overview={{view,output,keyboard:output===overviewOutput,close:()=>finish(),toggle:toggleOverview}}
+          active={output.name===overviewOutput.name}
           fallback={<Overview view={view} output={output} outputs={outputs} keyboard={output===overviewOutput}
             windows={windows} enter={() => setPointerOutput(output.name)}
             preview={(id,x,y,width,height) => setDrag({id,source:output.name,box:{x,y,width,height}})}

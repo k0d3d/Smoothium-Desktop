@@ -14,7 +14,7 @@ import {
   type MonitorScope,
   type Scope,
 } from "../../policy/altscape.js";
-import { layoutOf, scopes } from "./motion.js";
+import { layoutOf, monitorScopes, scopes } from "./motion.js";
 import { AltscapeStage } from "./stage.js";
 
 /**
@@ -42,8 +42,13 @@ export function OverviewProvider(props: OverviewProps) {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const [turn, setTurn] = useState(0);
+  const defaultScope: Scope = scopes.find((s) => s === settings.scope) ?? "all";
+  const [scope, setScope] = useState<Scope>(defaultScope);
+  const defaultMonitor: MonitorScope = settings.monitor === "current" ? "current" : "all";
+  const [monitorScope, setMonitorScope] = useState<MonitorScope>(defaultMonitor);
   const desired = useRef<Layout | undefined>(undefined);
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const saving = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => () => clearTimeout(pending.current), []);
   useEffect(() => {
@@ -51,6 +56,26 @@ export function OverviewProvider(props: OverviewProps) {
     desired.current = undefined;
     setLayout(layoutOf(settings.layout));
   }, [settings.layout]);
+  useEffect(() => {
+    setScope(scopes.find((s) => s === settings.scope) ?? "all");
+    setIndex(0);
+    setTurn(0);
+  }, [settings.scope]);
+  useEffect(() => {
+    setMonitorScope(settings.monitor === "current" ? "current" : "all");
+    setIndex(0);
+    setTurn(0);
+  }, [settings.monitor]);
+
+  function persist(key: string, value: string | number | boolean) {
+    saving.current = saving.current.then(async () => {
+      try {
+        await setSetting(key, value);
+      } catch {
+        notify({ title: "Altscape", body: `Could not save ${key}` });
+      }
+    });
+  }
 
   function change(next: Layout) {
     setLayout(next);
@@ -58,10 +83,7 @@ export function OverviewProvider(props: OverviewProps) {
     clearTimeout(pending.current);
     pending.current = setTimeout(() => {
       if (next === settings.layout) desired.current = undefined;
-      else
-        void setSetting("layout", next).catch(() =>
-          notify({ title: "Altscape", body: "Could not save layout" }),
-        );
+      else persist("layout", next);
     }, 240);
   }
 
@@ -69,17 +91,10 @@ export function OverviewProvider(props: OverviewProps) {
     change(layouts[(layouts.indexOf(layout) + delta + layouts.length) % layouts.length]);
   }
 
-  const workspaceScope: Scope = scopes.find((s) => s === settings.scope) ?? "all";
-  const monitorScope: MonitorScope = settings.monitor === "current" ? "current" : "all";
   const { clients: windows, aspect } = ws.windows();
-  const shown = ordered(
-    windows,
-    ws.stack,
-    ws.active,
-    workspaceScope,
-    monitorScope,
-    output.name,
-  ).filter((w) => matches(w, query));
+  const shown = ordered(windows, ws.stack, ws.active, scope, monitorScope, output.name).filter((w) =>
+    matches(w, query),
+  );
   const n = shown.length;
   const selected = Math.max(0, Math.min(index, n - 1));
   const current = shown[selected];
@@ -151,6 +166,23 @@ export function OverviewProvider(props: OverviewProps) {
     setTurn(0);
   }
 
+  function nextWorkspaceScope() {
+    const next: Scope =
+      typeof scope === "number" ? "all" : scopes[(scopes.indexOf(scope) + 1) % scopes.length];
+    setScope(next);
+    setIndex(0);
+    setTurn(0);
+    if (typeof next === "string") persist("scope", next);
+  }
+
+  function nextMonitorScope() {
+    const next: MonitorScope = monitorScopes[(monitorScopes.indexOf(monitorScope) + 1) % monitorScopes.length];
+    setMonitorScope(next);
+    setIndex(0);
+    setTurn(0);
+    persist("monitor", next);
+  }
+
   useKeyboardGrab(
     !keyboard
       ? null
@@ -169,6 +201,8 @@ export function OverviewProvider(props: OverviewProps) {
           if (key === "Delete") return current && closeWindow(current.id);
           if (key === "bracketleft" || key === "bracketright")
             return cycle(key === "bracketleft" ? -1 : 1);
+          if (key === "F2") return nextWorkspaceScope();
+          if (key === "F3") return nextMonitorScope();
           if (!query && /^[1-9]$/.test(key) && ws.order[Number(key) - 1])
             return visitWorkspace(ws.order[Number(key) - 1]);
           if (key === "BackSpace") return search(Array.from(query).slice(0, -1).join(""));
@@ -203,7 +237,7 @@ export function OverviewProvider(props: OverviewProps) {
         aspect={aspect}
         workspaces={ws}
         layout={layout}
-        scope={workspaceScope}
+        scope={scope}
         monitorScope={monitorScope}
         query={query}
         selected={selected}
@@ -220,6 +254,8 @@ export function OverviewProvider(props: OverviewProps) {
         }}
         onClose={closeOverview}
         onCycleLayout={cycle}
+        onNextScope={nextWorkspaceScope}
+        onNextMonitor={nextMonitorScope}
         onSelectWorkspace={(id) => visitWorkspace(id)}
         onToggleApps={toggle}
       />

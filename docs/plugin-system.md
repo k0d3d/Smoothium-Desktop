@@ -67,8 +67,10 @@ not know which layout will appear. The desktop renders:
 ```
 
 `PluginOverview` reads the plugin context and selects the last enabled component
-that contributes `overview`. `Altscape` contributes its `OverviewProvider`;
-the built-in `Overview` is still a component and still owns `view === "apps"`.
+that contributes `overview`. A provider is mounted only on the output under
+the pointer; the built-in fallback can still span outputs. `Altscape`
+contributes its `OverviewProvider`; the built-in `Overview` is still a
+component and still owns `view === "apps"`.
 The provider receives the resolved workspace session and overview actions:
 
 - `workspaces.order`, `workspaces.active`, `workspaces.stack`

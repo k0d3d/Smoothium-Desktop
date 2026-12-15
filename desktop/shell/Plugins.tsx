@@ -294,14 +294,16 @@ export function PluginHost({children,open,...session}:Session & {
 
 /** Render the last enabled plugin's overview composable for windows mode. The
  * built-in Overview remains the fallback and owns the apps view. */
-export function PluginOverview({session,overview,fallback}:{
+export function PluginOverview({session,overview,fallback,active=true}:{
   session:Pick<Session,"outputs"|"workspaces">;
   overview:Pick<OverviewProps,"view"|"output"|"keyboard"|"close"|"toggle">;
   fallback:ReactNode;
+  active?:boolean;
 }) {
   const plugins=usePlugins();
   const provider=[...plugins].reverse().find(p=>p.contributes.includes("overview") && p.module.overview?.render);
   if (overview.view!=="windows" || !provider) return <>{fallback}</>;
+  if (!active) return null;
   const Provider=provider.module.overview!.render;
   return <Boundary key={"overview:"+provider.id+provider.digest} plugin={provider}>
     <Provider {...ui} outputs={session.outputs} workspaces={session.workspaces}

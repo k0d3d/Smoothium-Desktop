@@ -172,7 +172,10 @@ Plain Alt+Tab still opens Switchboard.
 **Super opens the Desktop Overview in the selected Altscape layout.** The
 Altscape plugin contributes the windows Overview composable; with it enabled,
 pressing Super shows the live window layout chosen in the plugin (Overview,
-Fan, Grid, Columns and the rest) instead of the built-in grid. From there the
+Fan, Grid, Columns and the rest) instead of the built-in grid. The plugin
+Overview mounts only on the output under the pointer; other outputs keep
+showing the desktop. Its header and the switcher header both expose the
+workspace and monitor filter buttons, with F2/F3 shortcuts. From there the
 workspace strip, search, cards and footer work as an overview: click a window
 to focus it, click a workspace to switch, use `[` / `]` to change the overview
 layout (saved to Altscape) or Escape/Super to return to the desktop. **Apps ›**
