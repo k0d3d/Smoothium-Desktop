@@ -322,8 +322,10 @@ function Switcher(props: OverlayProps) {
           onActivate={activate}
           onClose={cancel}
           onCycleLayout={cycle}
-          onNextScope={nextScope}
-          onNextMonitor={nextMonitorScope}
+          onClearQuery={() => {
+            setQuery("");
+            selectIndex(0);
+          }}
           onSelectWorkspace={(id, isEmptyLast) => (isEmptyLast || scope === id ? visit(id) : resetScope(id))}
         />
       )}

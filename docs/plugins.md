@@ -217,13 +217,13 @@ Altscape plugin contributes the windows Overview composable; with it enabled,
 pressing Super shows the live window layout chosen in the plugin (Overview,
 Fan, Grid, Columns and the rest) instead of the built-in grid. The plugin
 Overview mounts only on the output under the pointer; other outputs keep
-showing the desktop. Its header and the switcher header both expose the
-workspace and monitor filter buttons, with F2/F3 shortcuts. From there the
-workspace strip, search, cards and footer work as an overview: click a window
-to focus it, click a workspace to switch, use `[` / `]` to change the overview
-layout (saved to Altscape) or Escape/Super to return to the desktop. **Apps ›**
-or Super+A opens the built-in app-grid Overview. Disable Altscape to restore
-the built-in windows Overview as fallback.
+showing the desktop. Workspace and monitor scope are configured in **Desktop
+Settings → Plugins → Altscape**. From there the workspace strip, search capsule,
+cards and concentric control dock work as an overview: click a window
+to focus it, click a workspace to switch, use `[` / `]` or click the layout pill
+to change the overview layout (saved to Altscape), or Escape/Super to return to
+the desktop. **Apps** or Super+A opens the built-in app-grid Overview. Disable
+Altscape to restore the built-in windows Overview as fallback.
 
 The panel face (two-panel glyph, between the apps and the tray) opens a
 gallery. Choose a layout to save it and open the live switcher, or use
@@ -248,8 +248,6 @@ again to visit. The `+` enters Smoothium's trailing empty workspace.
 | Enter / click | Switch to the selected window |
 | Delete / middle click | Close a window |
 | `[` / `]` | Cycle Grid, Strip, Carousel, Ring, List, Overview, Stack, Dock, Compact, Spread, Columns and Fan |
-| F2 / workspaces button | Cycle all workspaces, this workspace, other workspaces |
-| F3 / monitors button | Toggle all monitors and this monitor |
 | 1–9 with no query | Visit a numbered workspace |
 | Escape | Clear the filter, then cancel |
 

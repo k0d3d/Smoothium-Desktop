@@ -33,10 +33,10 @@ Built-in native window switcher and Desktop Overview plugin with 12 live-preview
 | `Enter` / Click | Activate selected window |
 | `Delete` / Middle click | Close selected window |
 | `[` / `]` | Cycle through all 12 layouts (persists to settings) |
-| `F2` | Cycle workspace scope (`all` → `current` → `other`) |
-| `F3` | Toggle monitor scope (`all` ↔ `current`) |
 | `1`–`9` (when search is empty) | Jump directly to a numbered workspace |
 | `Escape` | Clear search filter first, then close |
+
+Workspace scope (`scope`) and monitor scope (`monitor`) are configured in **Desktop Settings → Plugins → Altscape** (or via `smoothium plugin set altscape scope|monitor ...`).
 
 ## Settings
 

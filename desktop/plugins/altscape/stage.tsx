@@ -42,21 +42,80 @@ import {
   effectOf,
   entranceOf,
   label,
-  monitorScopeName,
   selectionStyle,
   stagePose,
   stageRest,
 } from "./motion.js";
 
-const scopeNames = {
-  all: "All workspaces",
-  current: "This workspace",
-  other: "Other workspaces",
-} as const;
-
 const fallbackWindowIcon =
   "/usr/share/icons/Adwaita/symbolic/apps/preferences-system-windows-symbolic.svg";
 const closeWindowIcon = "/usr/share/icons/Adwaita/symbolic/ui/window-close-symbolic.svg";
+const appsGridIcon = "/usr/share/icons/Adwaita/symbolic/actions/view-app-grid-symbolic.svg";
+
+function ChromePill({
+  x,
+  y,
+  width,
+  height = 34,
+  tokens,
+  reduceMotion,
+  active = false,
+  press,
+  children,
+}: {
+  x: number;
+  y: number;
+  width: number;
+  height?: number;
+  tokens: OverlayProps["tokens"];
+  reduceMotion: boolean;
+  active?: boolean;
+  press: (e?: StagePointerEvent) => void;
+  children: React.ReactNode;
+}) {
+  const { color, easing, hairline, radius } = tokens;
+  const [hover, setHover] = useState(false);
+  const [held, setHeld] = useState(false);
+  const fill = held
+    ? color.surfacePressed
+    : hover
+      ? color.surfaceHover
+      : active
+        ? color.surfaceHover
+        : color.surface;
+  return (
+    <Rect
+      x={x}
+      y={y}
+      width={width}
+      height={height}
+      originX={0.5}
+      originY={0.5}
+      radius={radius.pill}
+      fill={fill}
+      border={active ? { width: 1, color: color.accent } : hairline}
+      cursor="pointer"
+      transform={[scale(held && !reduceMotion ? 0.97 : 1)]}
+      transition={held || reduceMotion ? instant : tween(0.11, easing.snappy)}
+      onPointerEnter={() => setHover(true)}
+      onPointerLeave={() => {
+        setHover(false);
+        setHeld(false);
+      }}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        setHeld(true);
+        press(e);
+      }}
+      onPointerUp={(e) => {
+        e.stopPropagation();
+        setHeld(false);
+      }}
+    >
+      {children}
+    </Rect>
+  );
+}
 
 function CloseBadge({
   x,
@@ -206,8 +265,7 @@ export interface StageProps {
   onActivate: (id?: number) => void;
   onClose: () => void;
   onCycleLayout: (delta: number) => void;
-  onNextScope?: () => void;
-  onNextMonitor?: () => void;
+  onClearQuery?: () => void;
   onSelectWorkspace: (id: number, isEmptyLast: boolean) => void;
   onToggleApps?: () => void;
 }
@@ -223,13 +281,11 @@ export function AltscapeStage(props: StageProps) {
     workspaces: ws,
     layout,
     scope,
-    monitorScope = "all",
     query,
     selected,
     turn,
     settings,
     tokens,
-    Action,
     form,
     reduceMotion,
     onSelect,
@@ -237,8 +293,7 @@ export function AltscapeStage(props: StageProps) {
     onActivate,
     onClose,
     onCycleLayout,
-    onNextScope,
-    onNextMonitor,
+    onClearQuery,
     onSelectWorkspace,
     onToggleApps,
   } = props;
@@ -288,11 +343,13 @@ export function AltscapeStage(props: StageProps) {
   const showTitles = Boolean(settings.titles);
   const canDrag = typeof ws.move === "function";
 
-  const headerW = Math.min(W - space.xxl, 680);
+  const headerW = Math.min(W - space.xxl, 540);
+  const footerW = Math.min(W - space.xxl, 640);
+  const headerH = 46;
   const small = H < 560;
   const tileH = small ? 48 : 68;
   const tileW = Math.min(tileH * 1.72, (W - space.xxl) / Math.max(1, ws.order.length) - space.sm);
-  const topY = 16 + 48 + 12 + tileH;
+  const topY = 16 + headerH + 12 + tileH;
   const footerH = 44;
   const room = {
     x: Math.max(space.xl, W * 0.05),
@@ -379,12 +436,7 @@ export function AltscapeStage(props: StageProps) {
   const scrimFill =
     mode === "overview" ? `${color.base}E6` : fullBlur > 0 ? `${color.base}BF` : `${color.base}DB`;
   const chromeFill = fullBlur > 0 ? color.matte : glassFill;
-  const panelCorner = radius.panel;
   const cardCorner = layout === "compact" || layout === "list" ? radius.control : radius.container;
-  const scopeName =
-    typeof scope === "number" ? `Workspace ${ws.order.indexOf(scope) + 1}` : scopeNames[scope];
-  const monitorName = monitorScopeName(monitorScope);
-  const dualFilters = Boolean(onNextScope && onNextMonitor);
 
   const rank = new Map(ws.stack.map((id, i) => [id, i]));
 
@@ -500,123 +552,91 @@ export function AltscapeStage(props: StageProps) {
         transition={{ default: motions.enter, opacity: motions.scrimIn }}
         exit={stageExit}
       >
-        {/* Top floating search & scope header */}
-        <Rect
-          x={(W - headerW) / 2}
-          y={space.lg}
-          width={headerW}
-          height={48}
-          radius={panelCorner}
-          fill={chromeFill}
-          blur={nestedBlur}
-          border={query ? { width: 1, color: color.accent } : border}
-          shadow={elevation.rail}
-          transition={motions.paint}
-        >
-          <Icon
-            src="/usr/share/icons/Adwaita/symbolic/actions/system-search-symbolic.svg"
-            x={space.lg}
-            y={16}
-            size={16}
-            tint={query ? color.accent : color.textSecondary}
-            interactive={false}
-          />
-          <Text
-            x={42}
-            y={15}
-            width={Math.max(
-              48,
-              headerW - (dualFilters ? 398 : mode === "switcher" ? 316 : 256),
-            )}
-            maxLines={1}
-            {...type.label}
-            color={dropHint ? color.text : query ? color.text : color.textSecondary}
-            interactive={false}
-          >
-            {dropHint || query || "Type to filter windows…"}
-          </Text>
-          <Text
-            x={headerW - (dualFilters ? 344 : mode === "switcher" ? 268 : 204)}
-            y={16}
-            width={88}
-            align="end"
-            font={type.mono}
-            size={12}
-            weight={500}
-            lineHeight={1.2}
-            color={color.textSecondary}
-            interactive={false}
-          >
-            {n} {n === 1 ? "window" : "windows"}
-          </Text>
-          {onNextScope ? (
-            <Action
-              x={headerW - (dualFilters ? 266 : 172)}
-              y={4}
-              width={dualFilters ? 134 : 164}
-              height={40}
-              press={onNextScope}
+        {/* Top floating Spotlight-style search capsule */}
+        {(() => {
+          const countText = query ? `${n} / ${windows.length}` : `${n} ${n === 1 ? "window" : "windows"}`;
+          const countW = Math.max(76, countText.length * 7 + 22);
+          const clearW = query && onClearQuery ? 28 : 0;
+          const queryW = Math.max(60, headerW - 44 - countW - clearW - 22);
+          return (
+            <Rect
+              x={Math.round((W - headerW) / 2)}
+              y={space.lg}
+              width={headerW}
+              height={headerH}
+              radius={radius.pill}
+              fill={chromeFill}
+              blur={nestedBlur}
+              border={dropHint || query ? { width: 1, color: color.accent } : border}
+              shadow={elevation.popup}
+              transition={motions.paint}
             >
+              <Icon
+                src="/usr/share/icons/Adwaita/symbolic/actions/system-search-symbolic.svg"
+                x={18}
+                y={15}
+                size={16}
+                tint={query || dropHint ? color.accent : color.textSecondary}
+                interactive={false}
+              />
               <Text
-                x={dualFilters ? 0 : 8}
-                y={12}
-                width={dualFilters ? 134 : 122}
+                x={44}
+                y={14}
+                width={queryW}
                 maxLines={1}
-                align="center"
-                {...type.caption}
-                color={color.text}
+                {...type.label}
+                color={dropHint || query ? color.text : color.textSecondary}
                 interactive={false}
               >
-                {scopeName}
+                {dropHint || query || "Search windows…"}
               </Text>
-              {!dualFilters && (
+              {query && onClearQuery && (
+                <ChromePill
+                  x={headerW - countW - 38}
+                  y={11}
+                  width={24}
+                  height={24}
+                  tokens={tokens}
+                  reduceMotion={reduceMotion}
+                  press={onClearQuery}
+                >
+                  <Icon
+                    src={closeWindowIcon}
+                    x={6}
+                    y={6}
+                    size={12}
+                    tint={color.textSecondary}
+                    interactive={false}
+                  />
+                </ChromePill>
+              )}
+              <Rect
+                x={headerW - countW - 9}
+                y={9}
+                width={countW}
+                height={28}
+                radius={radius.pill}
+                fill={color.surface}
+                border={hairline}
+                interactive={false}
+              >
                 <Text
-                  x={132}
-                  y={13}
-                  width={26}
-                  align="end"
+                  y={6}
+                  width={countW}
+                  align="center"
                   font={type.mono}
                   size={11}
                   weight={500}
-                  color={color.textMuted}
+                  lineHeight={1.2}
+                  color={query ? color.text : color.textSecondary}
                   interactive={false}
                 >
-                  F2
+                  {countText}
                 </Text>
-              )}
-            </Action>
-          ) : (
-            <Text
-              x={headerW - 108}
-              y={16}
-              width={92}
-              align="end"
-              font={type.mono}
-              size={11}
-              weight={500}
-              color={color.textMuted}
-              interactive={false}
-            >
-              Esc  Close
-            </Text>
-          )}
-          {onNextMonitor && (
-            <Action x={headerW - 124} y={4} width={116} height={40} press={onNextMonitor}>
-              <Text
-                x={0}
-                y={12}
-                width={116}
-                maxLines={1}
-                align="center"
-                {...type.caption}
-                color={color.text}
-                interactive={false}
-              >
-                {monitorName}
-              </Text>
-            </Action>
-          )}
-        </Rect>
+              </Rect>
+            </Rect>
+          );
+        })()}
 
         {/* Live workspace strip frames (magnetic drop targets for dragged windows) */}
         {stripTiles.map(({ id, index: i, box }) => {
@@ -1284,117 +1304,187 @@ export function AltscapeStage(props: StageProps) {
           </Text>
         )}
 
-        {/* Bottom floating control bar with active window app icon */}
-        <Rect
-          x={(W - headerW) / 2}
-          y={H - footerH - space.lg}
-          width={headerW}
-          height={footerH}
-          radius={panelCorner}
-          fill={chromeFill}
-          blur={nestedBlur}
-          border={border}
-          shadow={elevation.rail}
-        >
-          <Action x={space.xs} y={2} width={140} height={40} press={() => onCycleLayout(1)}>
-            <Icon
-              src="/usr/share/icons/Adwaita/symbolic/actions/view-dual-symbolic.svg"
-              x={space.md}
-              y={12}
-              size={16}
-              tint={color.accent}
-              interactive={false}
-            />
-            <Text
-              x={34}
-              y={12}
-              width={96}
-              maxLines={1}
-              {...type.caption}
-              color={color.text}
-              interactive={false}
+        {/* Bottom floating concentric control dock */}
+        {(() => {
+          const layoutPillW = 122;
+          const rightPillW = mode === "overview" && onToggleApps ? 94 : 128;
+          const indexText = current ? `${selected + 1}/${n}` : "";
+          const indexPillW = Math.max(38, indexText.length * 7 + 14);
+          const infoStartX = layoutPillW + 22;
+          const titleX = infoStartX + 28 + indexPillW + 8;
+          const titleW = Math.max(40, footerW - titleX - rightPillW - 18);
+          return (
+            <Rect
+              x={Math.round((W - footerW) / 2)}
+              y={H - footerH - space.lg}
+              width={footerW}
+              height={footerH}
+              radius={radius.pill}
+              fill={chromeFill}
+              blur={nestedBlur}
+              border={border}
+              shadow={elevation.popup}
             >
-              {label(layout)}
-            </Text>
-          </Action>
-
-          {current && (
-            <>
-              {activeIcon ? (
-                <Image
-                  src={activeIcon}
-                  x={154}
-                  y={12}
-                  width={20}
-                  height={20}
-                  fit="contain"
-                  interactive={false}
-                />
-              ) : (
+              <ChromePill
+                x={5}
+                y={5}
+                width={layoutPillW}
+                height={34}
+                tokens={tokens}
+                reduceMotion={reduceMotion}
+                press={(e) => onCycleLayout(e?.button === 273 ? -1 : 1)}
+              >
                 <Icon
-                  src={fallbackWindowIcon}
-                  x={155}
-                  y={13}
-                  size={18}
-                  tint={color.textSecondary}
+                  src="/usr/share/icons/Adwaita/symbolic/actions/view-dual-symbolic.svg"
+                  x={12}
+                  y={9}
+                  size={16}
+                  tint={color.accent}
                   interactive={false}
                 />
-              )}
-              <Text
-                x={182}
-                y={14}
-                width={38}
-                font={type.mono}
-                size={12}
-                weight={500}
-                color={color.textSecondary}
-                interactive={false}
-              >
-                {selected + 1}/{n}
-              </Text>
-              <Text
-                x={224}
-                y={13}
-                width={Math.max(1, headerW - (mode === "switcher" ? 392 : 332))}
-                maxLines={1}
-                {...type.label}
-                color={color.text}
-                interactive={false}
-              >
-                {showTitles ? current.title || current.appId : current.appId}
-              </Text>
-            </>
-          )}
+                <Text
+                  x={34}
+                  y={8}
+                  width={layoutPillW - 44}
+                  maxLines={1}
+                  {...type.caption}
+                  weight={600}
+                  color={color.text}
+                  interactive={false}
+                >
+                  {label(layout)}
+                </Text>
+              </ChromePill>
 
-          {mode === "overview" && onToggleApps ? (
-            <Action x={headerW - 96} y={2} width={92} height={40} press={onToggleApps}>
-              <Text
-                y={12}
-                width={92}
-                align="center"
-                {...type.caption}
-                color={color.text}
+              <Rect
+                x={layoutPillW + 13}
+                y={13}
+                width={1}
+                height={18}
+                fill={color.borderSubtle}
                 interactive={false}
-              >
-                Apps  ›
-              </Text>
-            </Action>
-          ) : (
-            <Text
-              x={headerW - 160}
-              y={15}
-              width={144}
-              align="end"
-              font={type.mono}
-              size={11}
-              weight={500}
-              color={color.textMuted}
-              interactive={false}
-            >
-              Tab Next · ↵ Switch
-            </Text>
-          )}
-        </Rect>
+              />
+
+              {current ? (
+                <>
+                  {activeIcon ? (
+                    <Image
+                      src={activeIcon}
+                      x={infoStartX}
+                      y={12}
+                      width={20}
+                      height={20}
+                      fit="contain"
+                      interactive={false}
+                    />
+                  ) : (
+                    <Icon
+                      src={fallbackWindowIcon}
+                      x={infoStartX + 1}
+                      y={13}
+                      size={18}
+                      tint={color.textSecondary}
+                      interactive={false}
+                    />
+                  )}
+                  <Rect
+                    x={infoStartX + 28}
+                    y={11}
+                    width={indexPillW}
+                    height={22}
+                    radius={radius.pill}
+                    fill={color.surface}
+                    border={hairline}
+                    interactive={false}
+                  >
+                    <Text
+                      y={3}
+                      width={indexPillW}
+                      align="center"
+                      font={type.mono}
+                      size={11}
+                      weight={500}
+                      color={color.textSecondary}
+                      interactive={false}
+                    >
+                      {indexText}
+                    </Text>
+                  </Rect>
+                  <Text
+                    x={titleX}
+                    y={13}
+                    width={titleW}
+                    maxLines={1}
+                    {...type.label}
+                    color={color.text}
+                    interactive={false}
+                  >
+                    {showTitles ? current.title || current.appId : current.appId}
+                  </Text>
+                </>
+              ) : (
+                <Text
+                  x={infoStartX}
+                  y={14}
+                  width={Math.max(40, footerW - infoStartX - rightPillW - 18)}
+                  maxLines={1}
+                  {...type.caption}
+                  color={color.textMuted}
+                  interactive={false}
+                >
+                  Press [ or ] to switch layout
+                </Text>
+              )}
+
+              {mode === "overview" && onToggleApps ? (
+                <ChromePill
+                  x={footerW - rightPillW - 5}
+                  y={5}
+                  width={rightPillW}
+                  height={34}
+                  tokens={tokens}
+                  reduceMotion={reduceMotion}
+                  press={onToggleApps}
+                >
+                  <Icon
+                    src={appsGridIcon}
+                    x={14}
+                    y={10}
+                    size={14}
+                    tint={color.textSecondary}
+                    interactive={false}
+                  />
+                  <Text
+                    x={34}
+                    y={8}
+                    width={rightPillW - 44}
+                    maxLines={1}
+                    {...type.caption}
+                    weight={600}
+                    color={color.text}
+                    interactive={false}
+                  >
+                    Apps
+                  </Text>
+                </ChromePill>
+              ) : (
+                <Text
+                  x={footerW - rightPillW - 10}
+                  y={15}
+                  width={rightPillW}
+                  align="end"
+                  font={type.mono}
+                  size={11}
+                  weight={500}
+                  color={color.textMuted}
+                  interactive={false}
+                >
+                  Tab · ↵ Switch
+                </Text>
+              )}
+            </Rect>
+          );
+        })()}
       </Group>
     </>
   );

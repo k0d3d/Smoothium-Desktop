@@ -14,7 +14,7 @@ import {
   type MonitorScope,
   type Scope,
 } from "../../policy/altscape.js";
-import { layoutOf, monitorScopes, scopes } from "./motion.js";
+import { layoutOf, scopes } from "./motion.js";
 import { AltscapeStage } from "./stage.js";
 
 /**
@@ -166,23 +166,6 @@ export function OverviewProvider(props: OverviewProps) {
     setTurn(0);
   }
 
-  function nextWorkspaceScope() {
-    const next: Scope =
-      typeof scope === "number" ? "all" : scopes[(scopes.indexOf(scope) + 1) % scopes.length];
-    setScope(next);
-    setIndex(0);
-    setTurn(0);
-    if (typeof next === "string") persist("scope", next);
-  }
-
-  function nextMonitorScope() {
-    const next: MonitorScope = monitorScopes[(monitorScopes.indexOf(monitorScope) + 1) % monitorScopes.length];
-    setMonitorScope(next);
-    setIndex(0);
-    setTurn(0);
-    persist("monitor", next);
-  }
-
   useKeyboardGrab(
     !keyboard
       ? null
@@ -201,8 +184,6 @@ export function OverviewProvider(props: OverviewProps) {
           if (key === "Delete") return current && closeWindow(current.id);
           if (key === "bracketleft" || key === "bracketright")
             return cycle(key === "bracketleft" ? -1 : 1);
-          if (key === "F2") return nextWorkspaceScope();
-          if (key === "F3") return nextMonitorScope();
           if (!query && /^[1-9]$/.test(key) && ws.order[Number(key) - 1])
             return visitWorkspace(ws.order[Number(key) - 1]);
           if (key === "BackSpace") return search(Array.from(query).slice(0, -1).join(""));
@@ -254,8 +235,7 @@ export function OverviewProvider(props: OverviewProps) {
         }}
         onClose={closeOverview}
         onCycleLayout={cycle}
-        onNextScope={nextWorkspaceScope}
-        onNextMonitor={nextMonitorScope}
+        onClearQuery={() => search("")}
         onSelectWorkspace={(id) => visitWorkspace(id)}
         onToggleApps={toggle}
       />
