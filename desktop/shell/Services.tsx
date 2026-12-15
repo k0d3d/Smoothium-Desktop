@@ -1,6 +1,8 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Group, Image, Rect, Screen, Shortcut, Text, instant, scale, translate, tween,
   useClipboard, useKeyboardGrab, usePersistentState,
@@ -30,7 +32,7 @@ interface Props {
 
 export interface Indicator {
   key: string; title: string; icon: string; attention: boolean;
-  menu?: boolean; tooltip?: string; status?: string;
+  menu?: boolean; hasMenu?: boolean; tooltip?: string; status?: string;
 }
 export interface TrayMenuItem {
   id: number; label: string; enabled: boolean; submenu: boolean;
@@ -45,43 +47,117 @@ const bellMutedIcon = "/usr/share/icons/Adwaita/symbolic/status/notifications-di
 const closeIcon = "/usr/share/icons/Adwaita/symbolic/ui/window-close-symbolic.svg";
 const hoverMotion = theme.reduceMotion ? instant : tween(0.11, tokens.easing.snappy);
 
-export function useIndicators() {
-  const [items, setItems] = useState<Indicator[]>([]);
-  const [menu, setMenu] = useState<TrayMenu | null>(null);
-  const pipe = useRef<ReturnType<typeof spawn> | null>(null);
-  useEffect(() => {
+interface TrayDaemon {
+  child: ChildProcess | null;
+  version: string;
+  users: number;
+  idle: ReturnType<typeof setTimeout> | null;
+  items: Indicator[];
+  menu: TrayMenu | null;
+  listeners: Set<() => void>;
+  hooked: boolean;
+}
+
+const trayDaemon = ((globalThis as {smoothiumTray?: TrayDaemon}).smoothiumTray ??= {
+  child: null, version: "", users: 0, idle: null, items: [], menu: null,
+  listeners: new Set(), hooked: false,
+});
+
+function trayVersion(): string {
+  try { return createHash("sha1").update(readFileSync(watcher)).digest("hex"); }
+  catch { return ""; }
+}
+
+function notifyTray() {
+  for (const fn of trayDaemon.listeners) fn();
+}
+
+function startTrayDaemon() {
+  const version = trayVersion();
+  if (trayDaemon.child && trayDaemon.version === version) return;
+  const previous = trayDaemon.child;
+  if (previous) {
+    trayDaemon.child = null;
+    previous.stdin?.end();
+    previous.kill();
+  }
+  const launch = () => {
+    if (trayDaemon.users <= 0 || trayDaemon.child) return;
     const child = spawn("/usr/bin/python3", ["-I", watcher], {stdio: ["pipe", "pipe", "inherit"]});
+    trayDaemon.child = child;
+    trayDaemon.version = version;
     child.on("error", () => console.warn("Status notifier unavailable"));
     child.stdin.on("error", () => {});
-    pipe.current = child;
     const lines = createInterface({input: child.stdout});
     lines.on("line", line => {
       let message: any;
       try { message = JSON.parse(line); } catch { return; }
-      if (Array.isArray(message)) { setItems(message); return; }
-      if (message.type === "items") setItems(message.items ?? []);
+      if (Array.isArray(message)) { trayDaemon.items = message; notifyTray(); return; }
+      if (message.type === "items") { trayDaemon.items = message.items ?? []; notifyTray(); }
       else if (message.type === "menu") {
         if (message.unavailable || !(message.items?.length)) {
-          setMenu(null);
+          trayDaemon.menu = null;
           if (message.unavailable) console.warn("Tray item has no DBusMenu; requested its native menu");
-        } else setMenu({key: message.key, items: message.items});
+        } else trayDaemon.menu = {key: message.key, items: message.items};
+        notifyTray();
       } else if (message.type === "notice") {
         notify({title: "System tray", body: String(message.text ?? "Tray action failed")}, {always: true});
       }
     });
-    child.on("exit", () => { if (pipe.current === child) { setItems([]); setMenu(null); } });
-    return () => { pipe.current = null; lines.close(); child.stdin.end(); child.kill(); };
+    child.on("exit", () => {
+      lines.close();
+      if (trayDaemon.child === child) {
+        trayDaemon.child = null;
+        trayDaemon.items = [];
+        trayDaemon.menu = null;
+        notifyTray();
+      }
+    });
+  };
+  if (previous && previous.exitCode === null) previous.once("exit", launch);
+  else launch();
+}
+
+export function useIndicators() {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const listener = () => setTick(n => n + 1);
+    trayDaemon.listeners.add(listener);
+    trayDaemon.users++;
+    if (trayDaemon.idle) { clearTimeout(trayDaemon.idle); trayDaemon.idle = null; }
+    if (!trayDaemon.hooked) {
+      trayDaemon.hooked = true;
+      process.once("exit", () => { trayDaemon.child?.stdin?.end(); trayDaemon.child?.kill(); });
+    }
+    startTrayDaemon();
+    return () => {
+      trayDaemon.listeners.delete(listener);
+      trayDaemon.users = Math.max(0, trayDaemon.users - 1);
+      if (trayDaemon.users === 0) {
+        trayDaemon.idle = setTimeout(() => {
+          trayDaemon.idle = null;
+          if (trayDaemon.users === 0 && trayDaemon.child) {
+            const c = trayDaemon.child;
+            trayDaemon.child = null;
+            c.stdin?.end();
+            c.kill();
+          }
+        }, 2500);
+      }
+    };
   }, []);
   const send = (request: Record<string, unknown>) =>
-    pipe.current?.stdin?.write(JSON.stringify(request) + "\n");
+    trayDaemon.child?.stdin?.write(JSON.stringify(request) + "\n");
   return {
-    items, menu,
+    items: trayDaemon.items,
+    menu: trayDaemon.menu,
+    discover: () => send({action: "discover"}),
     activate: (key: string, menuFlag: boolean, x: number, y: number) =>
       send(menuFlag ? {action: "menu", key, x: Math.round(x), y: Math.round(y)}
         : {action: "activate", key, x: Math.round(x), y: Math.round(y)}),
     openMenu: (key: string, x: number, y: number) =>
       send({action: "menu", key, x: Math.round(x), y: Math.round(y)}),
-    closeMenu: () => setMenu(null),
+    closeMenu: () => { trayDaemon.menu = null; notifyTray(); },
     menuEvent: (key: string, id: number, event = "clicked") =>
       send({action: "menu-event", key, id, event}),
   };

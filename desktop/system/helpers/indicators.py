@@ -2,7 +2,9 @@
 
 The director owns this helper. It publishes live tray items as JSON lines and
 accepts click, scroll and menu commands on stdin. Both flat StatusNotifierItem
-icons and AppIndicator items using com.canonical.dbusmenu are supported.
+icons and AppIndicator / Qt / Electron items using com.canonical.dbusmenu
+(including separate Menu object paths like /MenuBar or /com/canonical/dbusmenu)
+are supported.
 """
 import hashlib
 import json
@@ -18,7 +20,9 @@ from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
 
 WATCHER = "org.kde.StatusNotifierWatcher"
+FDO_WATCHER = "org.freedesktop.StatusNotifierWatcher"
 ITEM = "org.kde.StatusNotifierItem"
+FDO_ITEM = "org.freedesktop.StatusNotifierItem"
 MENU = "com.canonical.dbusmenu"
 PROPS = "org.freedesktop.DBus.Properties"
 PATH = "/StatusNotifierWatcher"
@@ -79,6 +83,26 @@ def write_pixmap(key, suffix, pixels):
         return ""
 
 
+def find_themed_icon(theme_path, icon_name):
+    """Resolve an icon name inside a private SNI IconThemePath (common in Electron/Snap apps)."""
+    if not theme_path or not icon_name:
+        return ""
+    if os.path.isabs(icon_name) and os.path.isfile(icon_name):
+        return icon_name
+    if not os.path.isdir(theme_path):
+        return ""
+    for ext in (".svg", ".png", ""):
+        direct = os.path.join(theme_path, icon_name + ext)
+        if os.path.isfile(direct):
+            return direct
+    for root, _, files in os.walk(theme_path):
+        for ext in (".svg", ".png"):
+            target = icon_name + ext
+            if target in files:
+                return os.path.join(root, target)
+    return ""
+
+
 def unpack_bool(value, fallback=False):
     try:
         return bool(value)
@@ -99,14 +123,63 @@ class Watcher(dbus.service.Object):
     def __init__(self):
         super().__init__(bus, PATH)
         self.items = {}
-        self.menus = {}
+        self.ifaces = {}
+        self.menu_paths = {}
         bus.add_signal_receiver(self.owner_changed, "NameOwnerChanged", "org.freedesktop.DBus",
                                 bus_name="org.freedesktop.DBus")
-        bus.add_signal_receiver(self.changed, dbus_interface=ITEM, sender_keyword="sender",
-                                path_keyword="path", member_keyword="member")
+        for iface in (ITEM, FDO_ITEM):
+            bus.add_signal_receiver(self.changed, dbus_interface=iface, sender_keyword="sender",
+                                    path_keyword="path", member_keyword="member")
         bus.add_signal_receiver(self.properties_changed, dbus_interface=PROPS,
                                 signal_name="PropertiesChanged", sender_keyword="sender",
                                 path_keyword="path")
+        # Announce host availability and asynchronously discover already-running tray apps.
+        GLib.idle_add(self._startup)
+
+    def _startup(self):
+        self.StatusNotifierHostRegistered()
+        self.discover_existing()
+        return False
+
+    def discover_existing(self):
+        """Find SNI apps already on the bus (e.g. Qt/Telegram/Electron started before the shell)."""
+        try:
+            names = list(bus.list_names())
+        except dbus.DBusException:
+            return
+        self_name = bus.get_unique_name()
+        probed = set()
+
+        def probe(owner, path="/StatusNotifierItem"):
+            if not owner or owner == self_name or (owner, path) in probed:
+                return
+            probed.add((owner, path))
+            key = owner + path
+            if key in self.items:
+                return
+
+            def ok(props):
+                if not props or key in self.items:
+                    return
+                self.items[key] = None
+                self.ifaces[key] = ITEM
+                self.StatusNotifierItemRegistered(key)
+                self._apply_props(key, props)
+
+            bus.call_async(owner, path, PROPS, "GetAll", "s", [ITEM],
+                           ok, lambda _err: None, timeout=1)
+
+        # First probe well-known SNI / Ayatana names, then unique bus connections.
+        for name in names:
+            if name.startswith(("org.kde.StatusNotifierItem-", "org.ayatana.NotificationItem-")):
+                try:
+                    owner = bus.get_name_owner(name)
+                except dbus.DBusException:
+                    continue
+                probe(owner, "/StatusNotifierItem")
+        for name in names:
+            if name.startswith(":"):
+                probe(name, "/StatusNotifierItem")
 
     @dbus.service.method(PROPS, in_signature="s", out_signature="a{sv}")
     def GetAll(self, interface):
@@ -125,16 +198,44 @@ class Watcher(dbus.service.Object):
     def StatusNotifierItemUnregistered(self, item):
         pass
 
+    @dbus.service.signal(WATCHER, signature="")
+    def StatusNotifierHostRegistered(self):
+        pass
+
     @dbus.service.method(WATCHER, in_signature="s", sender_keyword="sender")
     def RegisterStatusNotifierItem(self, service, sender=None):
-        path = str(service) if service.startswith("/") else "/StatusNotifierItem"
-        if not service.startswith("/") and bus.get_name_owner(service) != sender:
-            return
-        key = sender + path
+        self._register_item(service, sender)
+
+    @dbus.service.method(FDO_WATCHER, in_signature="s", sender_keyword="sender")
+    def RegisterStatusNotifierItemFdo(self, service, sender=None):
+        self._register_item(service, sender)
+
+    def _register_item(self, service, sender):
+        service = str(service or "")
+        if service.startswith("/"):
+            owner, path = sender, service
+        elif "/" in service:
+            bus_name, rest = service.split("/", 1)
+            path = "/" + rest
+            try:
+                owner = bus.get_name_owner(bus_name) if not bus_name.startswith(":") else bus_name
+            except dbus.DBusException:
+                return
+            if owner != sender:
+                return
+        else:
+            path = "/StatusNotifierItem"
+            try:
+                owner = bus.get_name_owner(service) if not service.startswith(":") else service
+            except dbus.DBusException:
+                return
+            if owner != sender:
+                return
+        key = owner + path
         if key not in self.items:
             self.items[key] = None
             self.StatusNotifierItemRegistered(key)
-        self.refresh(sender, path)
+        self.refresh(owner, path)
 
     @dbus.service.method(WATCHER, in_signature="s")
     def RegisterStatusNotifierHost(self, service):
@@ -148,7 +249,8 @@ class Watcher(dbus.service.Object):
         for key in list(self.items):
             if key.startswith(name + "/"):
                 del self.items[key]
-                self.menus.pop(key, None)
+                self.ifaces.pop(key, None)
+                self.menu_paths.pop(key, None)
                 changed = True
                 self.StatusNotifierItemUnregistered(key)
         if changed:
@@ -167,69 +269,98 @@ class Watcher(dbus.service.Object):
             self.refresh(sender, path)
 
     def properties_changed(self, interface, changed, invalidated, sender, path):
-        if interface == ITEM and sender + path in self.items:
+        if interface in (ITEM, FDO_ITEM) and sender + path in self.items:
             self.refresh(sender, path)
+
+    def _apply_props(self, key, props):
+        if key not in self.items:
+            return
+        status = as_text(props.get("Status"), "Active")
+        if status == "Passive":
+            self.items[key] = None
+            self.publish()
+            return
+        attention = status == "NeedsAttention"
+        icon_name = as_text(
+            (props.get("AttentionIconName") if attention else None) or
+            props.get("IconName") or "", "")
+        theme_path = as_text(props.get("IconThemePath"), "")
+        raw_pixmaps = (
+            props.get("AttentionIconPixmap") if attention else None) or props.get("IconPixmap") or []
+        icon = (
+            write_pixmap(key, "attention" if attention else "normal", raw_pixmaps)
+            or find_themed_icon(theme_path, icon_name)
+            or icon_name
+        )
+        tooltip = ""
+        raw_tooltip = props.get("ToolTip")
+        if raw_tooltip:
+            try:
+                t_title = as_text(raw_tooltip[2], "")
+                t_desc = as_text(raw_tooltip[3], "") if len(raw_tooltip) > 3 else ""
+                tooltip = t_desc or t_title or as_text(raw_tooltip[0], "")
+            except (TypeError, IndexError):
+                pass
+        title = as_text(props.get("Title") or props.get("Id") or "Application", "Application")[:100]
+        menu_path = as_text(props.get("Menu"), "").strip()
+        if menu_path == "/":
+            menu_path = ""
+        self.menu_paths[key] = menu_path
+        item_is_menu = unpack_bool(props.get("ItemIsMenu"), False)
+        self.items[key] = {
+            "key": key,
+            "title": title,
+            "tooltip": (tooltip or title)[:200],
+            "icon": icon[:512],
+            "attention": attention,
+            "menu": item_is_menu,
+            "hasMenu": bool(menu_path) or item_is_menu,
+            "status": status,
+        }
+        self.publish()
 
     def refresh(self, sender, path):
         key = sender + path
+        iface = self.ifaces.get(key, ITEM)
 
         def update(props):
-            if key not in self.items:
-                return
-            status = as_text(props.get("Status"), "Active")
-            if status == "Passive":
-                self.items[key] = None
-                self.publish()
-                return
-            attention = status == "NeedsAttention"
-            icon_name = as_text(
-                (props.get("AttentionIconName") if attention else None) or
-                props.get("IconName") or "", "")
-            raw_pixmaps = (
-                props.get("AttentionIconPixmap") if attention else None) or props.get("IconPixmap") or []
-            icon = write_pixmap(key, "attention" if attention else "normal", raw_pixmaps) or icon_name
-            tooltip = ""
-            raw_tooltip = props.get("ToolTip")
-            if raw_tooltip:
-                try:
-                    tooltip = as_text(raw_tooltip[2] or raw_tooltip[0] or "", "")
-                except (TypeError, IndexError):
-                    pass
-            title = as_text(props.get("Title") or props.get("Id") or "Application", "Application")[:100]
-            self.items[key] = {
-                "key": key,
-                "title": title,
-                "tooltip": (tooltip or title)[:200],
-                "icon": icon[:512],
-                "attention": attention,
-                "menu": unpack_bool(props.get("ItemIsMenu"), False),
-                "status": status,
-            }
-            self.publish()
+            self._apply_props(key, props)
 
-        def failed(error):
-            # A stale item can disappear before GetAll replies.
+        def failed_fdo(error):
             if key in self.items and not str(error).endswith("NoReply"):
                 self.items.pop(key, None)
-                self.menus.pop(key, None)
+                self.ifaces.pop(key, None)
+                self.menu_paths.pop(key, None)
                 self.publish()
 
-        bus.call_async(sender, path, PROPS, "GetAll", "s", [ITEM], update, failed, timeout=2)
+        def failed_kde(error):
+            if iface == ITEM and key in self.items:
+                self.ifaces[key] = FDO_ITEM
+                bus.call_async(sender, path, PROPS, "GetAll", "s", [FDO_ITEM],
+                               update, failed_fdo, timeout=2)
+            else:
+                failed_fdo(error)
+
+        bus.call_async(sender, path, PROPS, "GetAll", "s", [iface], update, failed_kde, timeout=2)
 
     # Commands from the desktop world.
 
     def call_item(self, sender, path, method, signature, args):
-        bus.call_async(sender, path, ITEM, method, signature, args,
+        iface = self.ifaces.get(sender + path, ITEM)
+        bus.call_async(sender, path, iface, method, signature, args,
                        lambda: None, lambda error: None, timeout=2)
+
+    def _menu_object(self, key, fallback_path):
+        return self.menu_paths.get(key) or fallback_path
 
     def open_menu(self, sender, path, key, request):
         x, y = int(request.get("x", 0)), int(request.get("y", 0))
+        menu_path = self._menu_object(key, path)
 
         def got_layout(*reply):
             try:
                 layout = reply[1] if len(reply) > 1 else reply[0]
                 items = []
-                self.menus[key] = {}
 
                 def flatten(node, depth):
                     try:
@@ -290,15 +421,16 @@ class Watcher(dbus.service.Object):
             emit({"type": "menu", "key": key, "items": [], "unavailable": True})
 
         def after_show(*args):
-            bus.call_async(sender, path, MENU, "GetLayout", "iias", [0, -1, []],
+            bus.call_async(sender, menu_path, MENU, "GetLayout", "iias", [0, -1, []],
                            got_layout, failed, timeout=2)
 
-        bus.call_async(sender, path, MENU, "AboutToShow", "i", [0],
+        bus.call_async(sender, menu_path, MENU, "AboutToShow", "i", [0],
                        after_show, lambda error: after_show(), timeout=2)
 
-    def menu_event(self, sender, path, request):
+    def menu_event(self, sender, path, key, request):
         item_id = int(request.get("id", 0))
         event = str(request.get("event", "clicked"))
+        menu_path = self._menu_object(key, path)
 
         def done(*args):
             return
@@ -306,7 +438,7 @@ class Watcher(dbus.service.Object):
         def failed(error):
             emit({"type": "notice", "text": f"Tray action failed: {error}"})
 
-        bus.call_async(sender, path, MENU, "Event", "isvu",
+        bus.call_async(sender, menu_path, MENU, "Event", "isvu",
                        [item_id, event, dbus.Int32(0, variant_level=1), dbus.UInt32(0)],
                        done, failed, timeout=2)
 
@@ -320,6 +452,9 @@ class Watcher(dbus.service.Object):
         except (TypeError, ValueError):
             return True
         action = str(request.get("action", "activate"))
+        if action == "discover":
+            self.discover_existing()
+            return True
         key = request.get("key")
         item = self.items.get(key)
         if not isinstance(item, dict):
@@ -344,7 +479,7 @@ class Watcher(dbus.service.Object):
             elif action == "menu":
                 self.open_menu(sender, path, key, request)
             elif action == "menu-event":
-                self.menu_event(sender, path, request)
+                self.menu_event(sender, path, key, request)
         except (dbus.DBusException, TypeError, ValueError) as error:
             emit({"type": "notice", "text": f"Tray action failed: {error}"})
         return True
@@ -352,6 +487,10 @@ class Watcher(dbus.service.Object):
 
 # A nested preview must not replace the parent desktop's existing watcher.
 if bus.request_name(WATCHER, dbus.bus.NAME_FLAG_DO_NOT_QUEUE) == dbus.bus.REQUEST_NAME_REPLY_PRIMARY_OWNER:
+    try:
+        bus.request_name(FDO_WATCHER, dbus.bus.NAME_FLAG_DO_NOT_QUEUE)
+    except dbus.DBusException:
+        pass
     watcher = Watcher()
     GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP, watcher.command)
     loop.run()
