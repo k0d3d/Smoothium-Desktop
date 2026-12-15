@@ -632,7 +632,7 @@ static void test_properties(void) {
         g_variant_unref(properties);
         g_variant_unref(reply);
     }
-    CHECK(version == 3 && sources == 3 && cursors == 1,
+    CHECK(version == 4 && sources == 3 && cursors == 7,
           "ScreenCast properties: version %u, source types %u, cursor modes %u", version, sources,
           cursors);
 }
@@ -824,7 +824,7 @@ static void test_request_close(void) {
 static void test_bad_selection(void) {
     char session[128];
     create_session(session, sizeof(session));
-    int code = select_sources(session, SCREENCAST_MONITOR, 2);
+    int code = select_sources(session, SCREENCAST_MONITOR, 8);
     spin(20);
     CHECK(code == 2 && !exported(session, SESSION) && was_closed(session),
           "an unsupported cursor mode is refused (response %d) and closes the session", code);
@@ -832,6 +832,16 @@ static void test_bad_selection(void) {
     code = select_sources(session, 4, 1);
     CHECK(code == 2 && !exported(session, SESSION),
           "an unsupported source type is refused (response %d)", code);
+    /* Embedded (2), metadata (4), and mixed source masks with virtual (7) are accepted. */
+    create_session(session, sizeof(session));
+    code = select_sources(session, SCREENCAST_MONITOR | SCREENCAST_WINDOW | 4,
+                          SCREENCAST_CURSOR_EMBEDDED);
+    CHECK(code == 0, "embedded cursor mode and mixed source mask are accepted (response %d)", code);
+    close_object(session, SESSION);
+    create_session(session, sizeof(session));
+    code = select_sources(session, SCREENCAST_MONITOR, SCREENCAST_CURSOR_METADATA);
+    CHECK(code == 0, "metadata cursor mode is accepted (response %d)", code);
+    close_object(session, SESSION);
 }
 
 static void test_shortcuts(void) {

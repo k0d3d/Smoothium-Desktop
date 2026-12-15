@@ -12,6 +12,7 @@
  */
 #include <math.h>
 #include <stdio.h>
+#include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_output.h>
 #include <wlr/util/log.h>
 
@@ -20,22 +21,25 @@
 #include "remote/screencast.h"
 #include "stage/stage.h"
 
-/* Shortest time between captures of one source, and longest a still one goes without a frame. */
-#define SHARE_INTERVAL 0.033
+/* Shortest time between captures of one source (60 fps), and longest a still one goes without a frame. */
+#define SHARE_INTERVAL (1.0 / 60.0)
 #define SHARE_KEEPALIVE 0.25
-#define SHARE_WIDTH 1920
-#define SHARE_HEIGHT 1080
+#define SHARE_WIDTH SCREENCAST_MAX_WIDTH
+#define SHARE_HEIGHT SCREENCAST_MAX_HEIGHT
 
 struct share {
     struct wl_list link;
     uint32_t id;
     /* SCREENCAST_MONITOR and SCREENCAST_WINDOW bits the client accepts. */
     uint32_t types;
+    uint32_t cursor_mode;
     char app[256];
     /* Accepted: what it shows. */
     bool running, streaming;
     struct capture_source source;
     int width, height;
+    int32_t cursor_x, cursor_y;
+    bool cursor_visible;
     /* Where the next capture goes; pushed frames trade it for a spare. */
     uint8_t *pixels;
     bool dirty;
@@ -143,6 +147,7 @@ static int handle_events(int fd, uint32_t mask, void *data) {
             share = xcalloc(1, sizeof *share);
             share->id = event.id;
             share->types = event.sources;
+            share->cursor_mode = event.cursor_mode ? event.cursor_mode : SCREENCAST_CURSOR_HIDDEN;
             snprintf(share->app, sizeof share->app, "%s", event.app);
             wl_list_insert(shares->list.prev, &share->link);
             changed = true;
@@ -290,6 +295,86 @@ static struct box letterboxed(struct window *window, int width, int height) {
     return (struct box){b.x - (expanded - b.width) / 2, b.y, expanded, b.height};
 }
 
+static bool share_cursor_pos(struct server *server, const struct share *share, int32_t *out_x,
+                             int32_t *out_y) {
+    if (!server->cursor || share->source.window || !share->source.output) return false;
+    struct output *o = share->source.output;
+    double rx = share->source.has_region ? share->source.region.x : 0;
+    double ry = share->source.has_region ? share->source.region.y : 0;
+    double rw = share->source.has_region ? share->source.region.width : o->width;
+    double rh = share->source.has_region ? share->source.region.height : o->height;
+    if (rw <= 0 || rh <= 0) return false;
+    double lx = server->cursor->x - (o->offset_x + rx);
+    double ly = server->cursor->y - (o->offset_y + ry);
+    if (lx < 0 || ly < 0 || lx >= rw || ly >= rh) return false;
+    *out_x = (int32_t)lround(lx * share->width / rw);
+    *out_y = (int32_t)lround(ly * share->height / rh);
+    return true;
+}
+
+static const char *embedded_cursor[20] = {
+    "K.............", "KK............", "KWK...........", "KWWK..........",
+    "KWWWK.........", "KWWWWK........", "KWWWWWK.......", "KWWWWWWK......",
+    "KWWWWWWWK.....", "KWWWWWWWWK....", "KWWWWWWWWWK...", "KWWWWWWWWWWK..",
+    "KWWWWWWKKKKKK.", "KWWWKWWK......", "KWWK.KWWK.....", "KWK..KWWK.....",
+    "KK....KWWK....", "K.....KWWK....", ".......KK.....", "..............",
+};
+
+static void blend_cursor(uint8_t *pixels, int width, int height, int32_t cx, int32_t cy,
+                         int scale_px) {
+    int s = MAX(1, MIN(3, scale_px));
+    for (int y = 0; y < 20; y++) {
+        for (int x = 0; x < 14; x++) {
+            char c = embedded_cursor[y][x];
+            if (c == '.') continue;
+            uint8_t r = c == 'W' ? 250 : 16;
+            uint8_t g = c == 'W' ? 250 : 18;
+            uint8_t b = c == 'W' ? 252 : 24;
+            uint8_t a = c == 'W' ? 255 : 235;
+            for (int sy = 0; sy < s; sy++) {
+                int py = cy + y * s + sy;
+                if (py < 0 || py >= height) continue;
+                for (int sx = 0; sx < s; sx++) {
+                    int px = cx + x * s + sx;
+                    if (px < 0 || px >= width) continue;
+                    uint8_t *dst = pixels + ((size_t)py * width + px) * 4;
+                    uint32_t inv = 255 - a;
+                    dst[0] = (uint8_t)((r * a + dst[0] * inv) / 255);
+                    dst[1] = (uint8_t)((g * a + dst[1] * inv) / 255);
+                    dst[2] = (uint8_t)((b * a + dst[2] * inv) / 255);
+                    dst[3] = 255;
+                }
+            }
+        }
+    }
+}
+
+void share_cursor_moved(struct server *server) {
+    struct shares *shares = server->share;
+    if (!shares) return;
+    bool wake = false;
+    struct share *share;
+    wl_list_for_each(share, &shares->list, link) {
+        if (!share->running || !share->streaming ||
+            share->cursor_mode == SCREENCAST_CURSOR_HIDDEN) continue;
+        int32_t cx = 0, cy = 0;
+        bool visible = share_cursor_pos(server, share, &cx, &cy);
+        if (visible == share->cursor_visible && (!visible || (cx == share->cursor_x && cy == share->cursor_y)))
+            continue;
+        share->cursor_x = cx;
+        share->cursor_y = cy;
+        share->cursor_visible = visible;
+        if (share->cursor_mode == SCREENCAST_CURSOR_EMBEDDED) {
+            share->dirty = true;
+            wake = true;
+        } else if (share->cursor_mode == SCREENCAST_CURSOR_METADATA) {
+            screencast_set_cursor(shares->cast, share->id, cx, cy, visible);
+            wake = true;
+        }
+    }
+    if (wake) schedule(shares);
+}
+
 static bool capture(struct server *server, struct share *share) {
     struct box bounds = {0};
     if (share->source.window)
@@ -297,6 +382,13 @@ static bool capture(struct server *server, struct share *share) {
     if (!capture_read(server, &share->source, bounds, share->width, share->height, share->pixels,
                       &share->targets))
         return false;
+    if (share->cursor_mode == SCREENCAST_CURSOR_EMBEDDED) {
+        int32_t cx = 0, cy = 0;
+        if (share_cursor_pos(server, share, &cx, &cy)) {
+            int s = share->source.output ? (int)lround(share->source.output->wlr_output->scale) : 1;
+            blend_cursor(share->pixels, share->width, share->height, cx, cy, s);
+        }
+    }
     /* A shared window keeps drawing even where no output shows it. */
     if (share->source.window) {
         struct timespec when;
@@ -314,6 +406,14 @@ static int tick(void *data) {
     struct share *share, *next;
     wl_list_for_each_safe(share, next, &shares->list, link) {
         if (!share->running || !share->streaming || due_at(share) > time) continue;
+        if (share->cursor_mode == SCREENCAST_CURSOR_METADATA) {
+            int32_t cx = 0, cy = 0;
+            bool vis = share_cursor_pos(server, share, &cx, &cy);
+            share->cursor_x = cx;
+            share->cursor_y = cy;
+            share->cursor_visible = vis;
+            screencast_set_cursor(shares->cast, share->id, cx, cy, vis);
+        }
         if (share->dirty && !(current && capture(server, share))) {
             wlr_log(WLR_ERROR, "screen sharing stopped: share %u could not be captured", share->id);
             close_share(shares, share);

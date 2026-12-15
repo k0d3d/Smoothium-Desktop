@@ -13,6 +13,7 @@
 #include <gio/gio.h>
 #include <glib-unix.h>
 #include <pipewire/pipewire.h>
+#include <spa/buffer/meta.h>
 #include <spa/param/buffers.h>
 #include <spa/param/video/format-utils.h>
 #include <sys/eventfd.h>
@@ -44,6 +45,7 @@ enum command_type {
     COMMAND_CLOSE,
     COMMAND_FRAME,
     COMMAND_REPEAT,
+    COMMAND_CURSOR,
     COMMAND_ACTIVATE,
     COMMAND_DEACTIVATE,
     COMMAND_QUIT
@@ -55,6 +57,7 @@ struct command {
     enum screencast_source source;
     int32_t x, y;
     uint32_t width, height;
+    bool visible;
     /* COMMAND_FRAME: width * height * 4 bytes, tightly packed, from malloc. */
     uint8_t *pixels;
     /* COMMAND_ACTIVATE and COMMAND_DEACTIVATE: the bound shortcut's session path and id. */
@@ -65,10 +68,13 @@ struct session {
     struct screencast *screencast;
     struct session *next;
     gint references;
-    uint32_t id, types;
+    uint32_t id, types, cursor_mode;
     enum screencast_source source;
     uint32_t width, height;
     int32_t x, y;
+    uint32_t video_format;
+    int32_t cursor_x, cursor_y;
+    bool cursor_visible, cursor_sent;
     /* Object path, the frontend that created it, the client it serves, the app. */
     char *path, *sender, *client, *app;
     guint registration, request_registration;
@@ -212,6 +218,7 @@ static void post_event(struct session *session, enum screencast_event_type type)
     event->type = type;
     event->id = session->id;
     event->sources = session->types;
+    event->cursor_mode = session->cursor_mode;
     g_strlcpy(event->app, session->app, sizeof(event->app));
     g_mutex_lock(&screencast->lock);
     g_queue_push_tail(&screencast->events, event);
@@ -456,13 +463,14 @@ static void close_later(struct session *session) {
 static GVariant *get_property(GDBusConnection *bus, const char *sender, const char *path,
                               const char *interface, const char *name, GError **error, void *data) {
     if (!strcmp(name, "version")) {
-        return g_variant_new_uint32(!strcmp(interface, SCREEN_CAST) ? 3 : 1);
+        return g_variant_new_uint32(!strcmp(interface, SCREEN_CAST) ? 4 : 1);
     }
     if (!strcmp(name, "AvailableSourceTypes")) {
         return g_variant_new_uint32(SCREENCAST_MONITOR | SCREENCAST_WINDOW);
     }
-    /* AvailableCursorModes: hidden only. */
-    return g_variant_new_uint32(1);
+    /* AvailableCursorModes: hidden (1), embedded (2), and metadata (4). */
+    return g_variant_new_uint32(SCREENCAST_CURSOR_HIDDEN | SCREENCAST_CURSOR_EMBEDDED |
+                                SCREENCAST_CURSOR_METADATA);
 }
 
 /* Session.Close and Request.Close: either ends the session. */
@@ -537,6 +545,8 @@ static void create_session(struct screencast *screencast, GDBusMethodInvocation 
     session->screencast = screencast;
     session->id = ++screencast->next_id;
     session->types = SCREENCAST_MONITOR;
+    session->cursor_mode = SCREENCAST_CURSOR_HIDDEN;
+    session->video_format = SPA_VIDEO_FORMAT_RGBA;
     session->path = xstrdup(handle);
     session->sender = xstrdup(sender);
     session->client = xstrdup(client);
@@ -562,16 +572,27 @@ static void create_session(struct screencast *screencast, GDBusMethodInvocation 
 
 static void select_sources(struct session *session, GDBusMethodInvocation *invocation,
                            GVariant *options) {
-    uint32_t types = SCREENCAST_MONITOR, cursor_mode = 1;
+    uint32_t types = SCREENCAST_MONITOR, cursor_mode = SCREENCAST_CURSOR_HIDDEN;
     g_variant_lookup(options, "types", "u", &types);
     g_variant_lookup(options, "cursor_mode", "u", &cursor_mode);
     uint32_t known = SCREENCAST_MONITOR | SCREENCAST_WINDOW;
-    if (session->selected || !(types & known) || (types & ~known) || cursor_mode != 1) {
+    uint32_t allowed_cursors =
+        SCREENCAST_CURSOR_HIDDEN | SCREENCAST_CURSOR_EMBEDDED | SCREENCAST_CURSOR_METADATA;
+    types &= known;
+    cursor_mode &= allowed_cursors;
+    if (session->selected || !types || !cursor_mode) {
         respond(invocation, RESPONSE_OTHER);
         close_session(session);
         return;
     }
     session->types = types;
+    if (cursor_mode & SCREENCAST_CURSOR_METADATA) {
+        session->cursor_mode = SCREENCAST_CURSOR_METADATA;
+    } else if (cursor_mode & SCREENCAST_CURSOR_EMBEDDED) {
+        session->cursor_mode = SCREENCAST_CURSOR_EMBEDDED;
+    } else {
+        session->cursor_mode = SCREENCAST_CURSOR_HIDDEN;
+    }
     session->selected = true;
     respond(invocation, RESPONSE_SUCCESS);
 }
@@ -1044,20 +1065,85 @@ static void stream_state_changed(void *data, enum pw_stream_state old, enum pw_s
     }
 }
 
+/* Crisp 14x20 pointer bitmap (RGBA, dark outline + white interior) for SPA_META_Cursor. */
+#define CURSOR_META_W 14
+#define CURSOR_META_H 20
+static const char *cursor_art[CURSOR_META_H] = {
+    "K.............",
+    "KK............",
+    "KWK...........",
+    "KWWK..........",
+    "KWWWK.........",
+    "KWWWWK........",
+    "KWWWWWK.......",
+    "KWWWWWWK......",
+    "KWWWWWWWK.....",
+    "KWWWWWWWWK....",
+    "KWWWWWWWWWK...",
+    "KWWWWWWWWWWK..",
+    "KWWWWWWKKKKKK.",
+    "KWWWKWWK......",
+    "KWWK.KWWK.....",
+    "KWK..KWWK.....",
+    "KK....KWWK....",
+    "K.....KWWK....",
+    ".......KK.....",
+    "..............",
+};
+
+static void fill_cursor_bitmap(uint8_t *dst) {
+    for (int y = 0; y < CURSOR_META_H; y++) {
+        for (int x = 0; x < CURSOR_META_W; x++) {
+            uint8_t *p = dst + (y * CURSOR_META_W + x) * 4;
+            char c = cursor_art[y][x];
+            if (c == 'W') {
+                p[0] = 250; p[1] = 250; p[2] = 252; p[3] = 255;
+            } else if (c == 'K') {
+                p[0] = 16; p[1] = 18; p[2] = 24; p[3] = 235;
+            } else {
+                p[0] = p[1] = p[2] = p[3] = 0;
+            }
+        }
+    }
+}
+
 static void stream_param_changed(void *data, uint32_t id, const struct spa_pod *param) {
     struct session *session = data;
     if (!param || id != SPA_PARAM_Format) {
         return;
     }
-    uint8_t storage[256];
+    struct spa_video_info_raw parsed = {0};
+    if (spa_format_video_raw_parse(param, &parsed) >= 0 && parsed.format != 0) {
+        session->video_format = parsed.format;
+    }
+    uint8_t storage[512];
     struct spa_pod_builder builder = SPA_POD_BUILDER_INIT(storage, sizeof(storage));
-    const struct spa_pod *buffers = spa_pod_builder_add_object(
+    const struct spa_pod *params[2];
+    uint32_t n_params = 0;
+    params[n_params++] = spa_pod_builder_add_object(
         &builder, SPA_TYPE_OBJECT_ParamBuffers, SPA_PARAM_Buffers, SPA_PARAM_BUFFERS_buffers,
         SPA_POD_CHOICE_RANGE_Int(4, 2, 8), SPA_PARAM_BUFFERS_blocks, SPA_POD_Int(1),
         SPA_PARAM_BUFFERS_size, SPA_POD_Int(session->width * session->height * 4),
         SPA_PARAM_BUFFERS_stride, SPA_POD_Int(session->width * 4), SPA_PARAM_BUFFERS_dataType,
         SPA_POD_CHOICE_FLAGS_Int(1 << SPA_DATA_MemFd));
-    pw_stream_update_params(session->stream, &buffers, 1);
+    if (session->cursor_mode == SCREENCAST_CURSOR_METADATA) {
+        uint32_t cursor_size = (uint32_t)(sizeof(struct spa_meta_cursor) +
+                                          sizeof(struct spa_meta_bitmap) +
+                                          CURSOR_META_W * CURSOR_META_H * 4);
+        params[n_params++] = spa_pod_builder_add_object(
+            &builder, SPA_TYPE_OBJECT_ParamMeta, SPA_PARAM_Meta, SPA_PARAM_META_type,
+            SPA_POD_Id(SPA_META_Cursor), SPA_PARAM_META_size, SPA_POD_Int(cursor_size));
+    }
+    pw_stream_update_params(session->stream, params, n_params);
+}
+
+static void copy_rgba_to_bgra(uint8_t *dst, const uint8_t *src, size_t pixels) {
+    for (size_t i = 0; i < pixels; i++) {
+        dst[i * 4 + 0] = src[i * 4 + 2];
+        dst[i * 4 + 1] = src[i * 4 + 1];
+        dst[i * 4 + 2] = src[i * 4 + 0];
+        dst[i * 4 + 3] = src[i * 4 + 3];
+    }
 }
 
 static void stream_process(void *data) {
@@ -1067,14 +1153,49 @@ static void stream_process(void *data) {
         return;
     }
     struct spa_data *plane = buffer->buffer->n_datas ? &buffer->buffer->datas[0] : NULL;
-    size_t size = (size_t)session->width * session->height * 4;
+    size_t count = (size_t)session->width * session->height;
+    size_t size = count * 4;
     if (plane && plane->data && plane->chunk && plane->maxsize >= size && session->pixels) {
-        memcpy(plane->data, session->pixels, size);
+        if (session->video_format == SPA_VIDEO_FORMAT_BGRA ||
+            session->video_format == SPA_VIDEO_FORMAT_BGRx) {
+            copy_rgba_to_bgra(plane->data, session->pixels, count);
+        } else {
+            memcpy(plane->data, session->pixels, size);
+        }
         plane->chunk->offset = 0;
         plane->chunk->stride = session->width * 4;
         plane->chunk->size = size;
     } else if (plane && plane->chunk) {
         plane->chunk->size = 0;
+    }
+    if (session->cursor_mode == SCREENCAST_CURSOR_METADATA) {
+        struct spa_meta_cursor *mc = spa_buffer_find_meta_data(
+            buffer->buffer, SPA_META_Cursor, sizeof(struct spa_meta_cursor));
+        if (mc) {
+            mc->id = 1;
+            mc->flags = 0;
+            mc->position.x = session->cursor_x;
+            mc->position.y = session->cursor_y;
+            mc->hotspot.x = 1;
+            mc->hotspot.y = 1;
+            mc->bitmap_offset = sizeof(struct spa_meta_cursor);
+            struct spa_meta_bitmap *mb = SPA_PTROFF(mc, mc->bitmap_offset, struct spa_meta_bitmap);
+            if (session->cursor_visible) {
+                mb->format = SPA_VIDEO_FORMAT_RGBA;
+                mb->size.width = CURSOR_META_W;
+                mb->size.height = CURSOR_META_H;
+                mb->stride = CURSOR_META_W * 4;
+                mb->offset = sizeof(struct spa_meta_bitmap);
+                fill_cursor_bitmap(SPA_PTROFF(mb, mb->offset, uint8_t));
+            } else {
+                mb->format = SPA_VIDEO_FORMAT_RGBA;
+                mb->size.width = 0;
+                mb->size.height = 0;
+                mb->stride = 0;
+                mb->offset = 0;
+            }
+            session->cursor_sent = true;
+        }
     }
     pw_stream_queue_buffer(session->stream, buffer);
 }
@@ -1114,13 +1235,23 @@ static void accept_session(struct session *session, const struct command *comman
     pw_stream_add_listener(session->stream, &session->listener, &stream_events, session);
     uint8_t storage[512];
     struct spa_pod_builder builder = SPA_POD_BUILDER_INIT(storage, sizeof(storage));
-    struct spa_video_info_raw video = {
-        .format = SPA_VIDEO_FORMAT_RGBA,
-        .size = SPA_RECTANGLE(session->width, session->height),
-        .framerate = SPA_FRACTION(30, 1),
-    };
-    const struct spa_pod *format =
-        spa_format_video_raw_build(&builder, SPA_PARAM_EnumFormat, &video);
+    struct spa_rectangle size_rect = SPA_RECTANGLE(session->width, session->height);
+    struct spa_fraction fps_zero = SPA_FRACTION(0, 1);
+    struct spa_fraction fps_def = SPA_FRACTION(60, 1);
+    struct spa_fraction fps_min = SPA_FRACTION(1, 1);
+    struct spa_fraction fps_max = SPA_FRACTION(60, 1);
+    const struct spa_pod *format = spa_pod_builder_add_object(
+        &builder, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat,
+        SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video),
+        SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw),
+        SPA_FORMAT_VIDEO_format,
+        SPA_POD_CHOICE_ENUM_Id(5, SPA_VIDEO_FORMAT_RGBA, SPA_VIDEO_FORMAT_RGBA,
+                               SPA_VIDEO_FORMAT_RGBx, SPA_VIDEO_FORMAT_BGRA,
+                               SPA_VIDEO_FORMAT_BGRx),
+        SPA_FORMAT_VIDEO_size, SPA_POD_Rectangle(&size_rect),
+        SPA_FORMAT_VIDEO_framerate, SPA_POD_Fraction(&fps_zero),
+        SPA_FORMAT_VIDEO_maxFramerate,
+        SPA_POD_CHOICE_RANGE_Fraction(&fps_def, &fps_min, &fps_max));
     if (pw_stream_connect(session->stream, PW_DIRECTION_OUTPUT, PW_ID_ANY,
                           PW_STREAM_FLAG_DRIVER | PW_STREAM_FLAG_MAP_BUFFERS, &format, 1) < 0) {
         close_session(session);
@@ -1174,6 +1305,11 @@ static void run_command(struct screencast *screencast, struct command *command) 
         if (session->stream) {
             pw_stream_trigger_process(session->stream);
         }
+        break;
+    case COMMAND_CURSOR:
+        session->cursor_x = command->x;
+        session->cursor_y = command->y;
+        session->cursor_visible = command->visible;
         break;
     case COMMAND_QUIT: break;
     }
@@ -1327,6 +1463,19 @@ static void enqueue(struct screencast *screencast, struct command *command) {
     g_mutex_lock(&screencast->lock);
     /* A newer frame replaces one the bridge has not taken yet, and a repeat is moot
      * behind either. */
+    if (command->type == COMMAND_CURSOR) {
+        for (GList *link = screencast->commands.head; link; link = link->next) {
+            struct command *queued = link->data;
+            if (queued->type == COMMAND_CURSOR && queued->id == command->id) {
+                queued->x = command->x;
+                queued->y = command->y;
+                queued->visible = command->visible;
+                g_mutex_unlock(&screencast->lock);
+                free_command(command);
+                return;
+            }
+        }
+    }
     if (command->type == COMMAND_FRAME || command->type == COMMAND_REPEAT) {
         for (GList *link = screencast->commands.head; link; link = link->next) {
             struct command *queued = link->data;
@@ -1482,6 +1631,17 @@ void screencast_repeat_frame(struct screencast *screencast, uint32_t id) {
     struct command *command = xcalloc(1, sizeof(*command));
     command->type = COMMAND_REPEAT;
     command->id = id;
+    enqueue(screencast, command);
+}
+
+void screencast_set_cursor(struct screencast *screencast, uint32_t id, int32_t x, int32_t y,
+                           bool visible) {
+    struct command *command = xcalloc(1, sizeof(*command));
+    command->type = COMMAND_CURSOR;
+    command->id = id;
+    command->x = x;
+    command->y = y;
+    command->visible = visible;
     enqueue(screencast, command);
 }
 

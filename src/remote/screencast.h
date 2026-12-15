@@ -42,6 +42,13 @@ enum screencast_source {
     SCREENCAST_WINDOW = 2,
 };
 
+/* Portal cursor modes (org.freedesktop.portal.ScreenCast AvailableCursorModes). */
+enum screencast_cursor_mode {
+    SCREENCAST_CURSOR_HIDDEN = 1,
+    SCREENCAST_CURSOR_EMBEDDED = 2,
+    SCREENCAST_CURSOR_METADATA = 4,
+};
+
 enum screencast_event_type {
     /* A client asks to share one of `sources`: screencast_accept or screencast_close it. */
     SCREENCAST_EVENT_REQUEST,
@@ -58,6 +65,8 @@ struct screencast_event {
     uint32_t id;
     /* SCREENCAST_MONITOR and/or SCREENCAST_WINDOW: what the client accepts. */
     uint32_t sources;
+    /* One of enum screencast_cursor_mode selected by the client. */
+    uint32_t cursor_mode;
     /* The requesting application's id as the portal knows it; often empty. */
     char app[256];
 };
@@ -106,6 +115,9 @@ void screencast_push_frame(struct screencast *screencast, uint32_t id, uint8_t *
                            uint32_t width, uint32_t height);
 /* Send share ID's last frame again, which keeps a still stream alive without a copy. */
 void screencast_repeat_frame(struct screencast *screencast, uint32_t id);
+/* Update cursor metadata (position in stream pixels and visibility) for share ID. */
+void screencast_set_cursor(struct screencast *screencast, uint32_t id, int32_t x, int32_t y,
+                           bool visible);
 
 /*
  * Match a key press to the portal's bound shortcuts and emit Activated. KEYSYMS

@@ -103,6 +103,7 @@ void share_output_presented(struct server *server, struct output *output,
 void share_output_removed(struct server *server, struct output *output);
 void share_window_changed(struct server *server, struct window *window);
 void share_window_gone(struct server *server, struct window *window);
+void share_cursor_moved(struct server *server);
 
 /* remote.c */
 /* Stream the first output (or SMOOTHIUM_REMOTE_OUTPUT) to viewers at LISTEN: PORT or ADDRESS:PORT. */

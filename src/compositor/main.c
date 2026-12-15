@@ -34,6 +34,7 @@
 #include <wlr/types/wlr_data_control_v1.h>
 #include <wlr/types/wlr_data_device.h>
 #include <wlr/types/wlr_export_dmabuf_v1.h>
+#include <wlr/types/wlr_ext_image_capture_source_v1.h>
 #include <wlr/types/wlr_ext_image_copy_capture_v1.h>
 #include <wlr/types/wlr_fractional_scale_v1.h>
 #include <wlr/types/wlr_idle_inhibit_v1.h>
@@ -489,6 +490,7 @@ static bool server_start(struct server *server, const struct options *options) {
     if (server->screen_sharing) {
         wlr_screencopy_manager_v1_create(server->wl_display);
         wlr_ext_image_copy_capture_manager_v1_create(server->wl_display, 1);
+        wlr_ext_output_image_capture_source_manager_v1_create(server->wl_display, 1);
     }
     server->relative_pointer = wlr_relative_pointer_manager_v1_create(server->wl_display);
     server->pointer_constraints = wlr_pointer_constraints_v1_create(server->wl_display);

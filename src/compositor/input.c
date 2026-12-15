@@ -2623,6 +2623,7 @@ static void after_motion(struct server *server) {
                 server->cursor->y, now_seconds(), motion_event_ms);
     motion_event_ms = 0;
     pointer_moved(server);
+    share_cursor_moved(server);
     /* Only the output under the pointer (and the one it just left) sees pointer motion. */
     struct input *in = input_of(server);
     struct output *cur = output_at(server, server->cursor->x, server->cursor->y);
