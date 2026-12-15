@@ -207,3 +207,37 @@ test("moving a window to the trailing empty workspace keeps active and appends a
   assert.equal(moved.owner[2], 2);
   assert.deepEqual(moved.order, [1, 2, 3]);
 });
+
+test("restore places top-level windows with rounded geometry, modes, home monitor, and target workspace", () => {
+  const s = displays(initial, [1, 2, 3], ["left", "right"], { 3: 1 });
+  // Restoring window 1 to workspace index 1 on right monitor with floating box + maximized
+  const restored = reduce(s, {
+    type: "restore",
+    id: 1,
+    workspaceIndex: 1,
+    output: "right",
+    outputs: ["left", "right"],
+    box: { x: 100.4, y: 80.6, width: 820.2, height: 610.8 },
+    maximized: true,
+  });
+  assert.equal(restored.owner[1], restored.order[1]);
+  assert.equal(restored.owner[3], restored.order[1]); // child dialog moves with family
+  assert.equal(restored.monitor[1], "right");
+  assert.equal(restored.home[1], "right");
+  assert.deepEqual(restored.boxes[1], { x: 100, y: 81, width: 820, height: 611 });
+  assert.deepEqual(restored.modes[1], { maximized: true });
+  // Disconnected output preserves home without moving off current connected output
+  const offline = reduce(restored, {
+    type: "restore",
+    id: 2,
+    output: "HDMI-1",
+    outputs: ["left", "right"],
+    pinned: 1,
+  });
+  assert.equal(offline.home[2], "HDMI-1");
+  assert.equal(offline.monitor[2], "left");
+  assert.equal(offline.pinned[2], 1);
+  // Transient dialog itself is ignored by restore
+  const ignored = reduce(offline, { type: "restore", id: 3, output: "left", box: { x: 0, y: 0, width: 100, height: 100 } });
+  assert.equal(ignored, offline);
+});

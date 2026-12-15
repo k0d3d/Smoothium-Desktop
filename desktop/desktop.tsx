@@ -254,24 +254,41 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   }
   const pluginTarget = outputs.find(o=>o.name===pointerOutput) ?? primary;
   const pluginWorkspaces = {
-    active:state.active,order:state.order,stack:state.stack,activate:finish,
+    active:state.active,order:state.order,stack:state.stack,instance,standalone,activate:finish,
     visit:(id:number)=>{if(state.order.includes(id)) switchBy(state.order.indexOf(id)-index);},
     move:(id:number,workspace:number,output?:string)=>{
       if(state.order.includes(workspace)) dispatch({type:"move",id,workspace,output});
+    },
+    restore:(id:number,spec:{
+      workspaceIndex?:number; output?:string;
+      box?:{x:number;y:number;width?:number;height?:number};
+      maximized?:boolean; fullscreen?:boolean; pinned?:0|1; tiled?:boolean;
+    })=>{
+      dispatch({type:"restore",id,outputs:outputs.map(o=>o.name),...spec});
     },
     windows:()=>{
       // Same output-local frames as the desktop, projected onto the whole monitor map.
       const x=Math.min(...outputs.map(o=>o.x)), y=Math.min(...outputs.map(o=>o.y));
       const width=Math.max(...outputs.map(o=>o.x+o.width))-x;
       const height=Math.max(...outputs.map(o=>o.y+o.height))-y;
-      const clients=state.order.flatMap(workspace=>outputs.flatMap(output=>{
+      const clients=state.order.flatMap((workspace,workspaceIndex)=>outputs.flatMap(output=>{
         const area=output.workArea;
         const placements=arrange(state,windows,area,output.name,workspace,!baseline);
         return windows.flatMap(w=>{
           if(!placements[w.id]) return [];
-          const {box}=frame(state,w.id,placements[w.id],area,output);
-          return [{...w,workspace,monitor:output.name,frame:{x:(output.x+box.x-x)/width,y:(output.y+box.y-y)/height,
-            width:box.width/width,height:box.height/height}}];
+          const placement=placements[w.id];
+          const {box,tiled}=frame(state,w.id,placement,area,output);
+          const mode=state.modes[w.id];
+          const savedBox=state.boxes[w.id];
+          return [{
+            ...w,workspace,workspaceIndex,monitor:output.name,
+            home:state.home?.[w.id] || output.name,
+            box,restoreBox:savedBox ? {...savedBox} : undefined,
+            tiled,pinned:state.pinned?.[w.id],
+            maximized:!!mode?.maximized,fullscreen:!!mode?.fullscreen,
+            frame:{x:(output.x+box.x-x)/width,y:(output.y+box.y-y)/height,
+              width:box.width/width,height:box.height/height},
+          }];
         });
       }));
       return {clients,aspect:width/height};

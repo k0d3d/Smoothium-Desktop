@@ -20,11 +20,35 @@ import { Action, Row } from "./PanelParts.js";
 
 type Settings = Record<string,string|number|boolean>;
 type Listener = (key:string)=>void|Promise<void>;
+export interface WindowSnapshot extends WindowInfo {
+  workspace:number;
+  workspaceIndex:number;
+  monitor:string;
+  home:string;
+  frame:Rectangle;
+  box:Rectangle;
+  restoreBox?:{x:number;y:number;width?:number;height?:number};
+  tiled:boolean;
+  pinned?:0|1;
+  maximized:boolean;
+  fullscreen:boolean;
+}
+export interface RestoreSpec {
+  workspaceIndex?:number;
+  output?:string;
+  box?:{x:number;y:number;width?:number;height?:number};
+  maximized?:boolean;
+  fullscreen?:boolean;
+  pinned?:0|1;
+  tiled?:boolean;
+}
 type Workspaces = {
   active:number; order:readonly number[]; stack:readonly number[];
-  windows:()=>{clients:(WindowInfo & {workspace:number;monitor:string;frame:Rectangle})[];aspect:number};
+  instance?:string|null; standalone?:boolean;
+  windows:()=>{clients:WindowSnapshot[];aspect:number};
   activate:(id:number)=>void; visit:(id:number)=>void;
   move?:(id:number,workspace:number,output?:string)=>void;
+  restore?:(id:number,spec:RestoreSpec)=>void;
 };
 type Session = {
   outputs:OutputInfo[]; target:OutputInfo; blocked:boolean;
@@ -34,6 +58,12 @@ const ui = {form, tokens, Action, notify, reduceMotion:theme.reduceMotion};
 type SurfaceProps = typeof ui & {
   settings:Settings; invoke:Listener; size:number;
   workspaces?:Workspaces; setHeight?:(height:number)=>void;
+  setSetting?:(key:string,value:Settings[string])=>Promise<void>;
+};
+export type ServiceProps = Pick<Session,"outputs"|"workspaces"> & {
+  settings:Settings; notify:typeof notify;
+  subscribe:(handler:Listener)=>()=>void;
+  setSetting:(key:string,value:Settings[string])=>Promise<void>;
 };
 export type OverlayProps = Session & typeof ui & {
   settings:Settings; subscribe:(handler:Listener)=>()=>void;
@@ -49,6 +79,7 @@ export interface DesktopPlugin {
   api:1;
   nativeShortcuts?:boolean;
   render?:ComponentType<OverlayProps>;
+  service?:{render:ComponentType<ServiceProps>};
   overview?:{render:ComponentType<OverviewProps>};
   face?:{render:ComponentType<SurfaceProps>};
   sheet?:{render:ComponentType<SurfaceProps>; height?:number};
@@ -104,14 +135,17 @@ async function load(p:Manifest):Promise<DesktopPlugin> {
     throw Error("Missing overlay");
   if (p.contributes.includes("overview") && typeof mod.overview?.render!=="function")
     throw Error("Missing overview");
+  if (p.contributes.includes("service") && typeof mod.service?.render!=="function")
+    throw Error("Missing service");
   if (mod.overview && !p.contributes.includes("overview")) throw Error("Undeclared overview");
+  if (mod.service && !p.contributes.includes("service")) throw Error("Undeclared service");
   if (mod.actions && !p.contributes.includes("actions")) throw Error("Undeclared actions");
   if (mod.sheet && (typeof mod.sheet.render!=="function" ||
       mod.sheet.height!==undefined && (!Number.isFinite(mod.sheet.height) || mod.sheet.height<1)))
     throw Error("Invalid plugin sheet");
   if (mod.actions && Object.values(mod.actions).some(action=>typeof action!=="function"))
     throw Error("Invalid plugin action");
-  if (!p.contributes.includes("overlay") && Object.keys(p.shortcuts).some(k=>!Object.hasOwn(mod.actions ?? {},k)))
+  if (!p.contributes.includes("overlay") && !p.contributes.includes("service") && Object.keys(p.shortcuts).some(k=>!Object.hasOwn(mod.actions ?? {},k)))
     throw Error("Shortcut has no action");
   return mod;
 }
@@ -273,10 +307,19 @@ export function PluginHost({children,open,...session}:Session & {
     return ()=>{ stopped=true; clearTimeout(timer); watcher?.close(); };
   },[]);
   const overlays=overlayStack(plugins.filter(p=>p.contributes.includes("overlay") && p.module.render));
+  const services=plugins.filter(p=>p.contributes.includes("service") && p.module.service?.render);
   return <Context.Provider value={plugins}>
     <WorkspacesContext.Provider value={session.workspaces}>
       {children}
     </WorkspacesContext.Provider>
+    {services.map(p=>{
+      const Service=p.module.service!.render;
+      return <Boundary key={"service:"+p.id+p.digest} plugin={p}>
+        <Service outputs={session.outputs} workspaces={session.workspaces}
+          settings={p.values} notify={notify} subscribe={p.subscribe}
+          setSetting={(key,value)=>updateSetting(p,key,value)}/>
+      </Boundary>;
+    })}
     {plugins.map(p=>p.contributes.includes("shortcuts") &&
       <Boundary key={"shortcut:"+p.id+p.digest} plugin={p}>
         {p.module.nativeShortcuts
@@ -333,7 +376,8 @@ export function PluginBody({plugin:p,close,setHeight}:{plugin:Loaded;close:()=>v
   const workspaces=useContext(WorkspacesContext);
   const actions=Object.keys(p.module.actions ?? p.widget.actions ?? {});
   return <Boundary plugin={p}>{Body ?
-    <Body {...ui} settings={p.values} invoke={p.invoke} size={344} workspaces={workspaces} setHeight={setHeight}/> : <>
+    <Body {...ui} settings={p.values} invoke={p.invoke} size={344} workspaces={workspaces} setHeight={setHeight}
+      setSetting={(key,value)=>updateSetting(p,key,value)}/> : <>
     <Text width={344} y={8} maxLines={2} {...tokens.type.body} color={tokens.color.text}>
       {expand(p,p.widget.sheet ?? p.name)}
     </Text>

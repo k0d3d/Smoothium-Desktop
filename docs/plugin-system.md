@@ -47,6 +47,7 @@ these slots:
 | `shortcuts` | Manifest action IDs and chords | Native modules with `nativeShortcuts: true` bind chords through SDK `Shortcut`; declarative/portal modules use the GlobalShortcuts backend. |
 | `overlay` | `render` component receiving `OverlayProps` | Every enabled overlay mounts in paint order. `overlayLayer` orders layers: `modal` below `capture`; within a layer order follows enablement. The host isolates render failures in a boundary. |
 | `overview` | `overview.render` component receiving `OverviewProps` | The last enabled provider is selected for the windows-mode Desktop Overview. The built-in `Overview` remains the fallback when no provider is mounted and owns the apps-grid view. |
+| `service` | `service.render` headless component receiving `ServiceProps` | Every enabled background service mounts inside `PluginHost` with access to `outputs`, `workspaces` (including window snapshots and `restore()`), `settings`, `setSetting`, `subscribe` and `notify`, isolated in an error boundary with no scene/z-order footprint. |
 
 The slot is the contract. A contribution point has one value shape, one host
 resolver, one fallback where appropriate and tests for dispatch. Adding a new

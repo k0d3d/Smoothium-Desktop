@@ -12,8 +12,8 @@ The desktop is assembled from components, not special cases. Built-in
 surfaces are default components and plugins mount into declared slots through
 `PluginHost`; a contribution is chosen by slot, not by checking a plugin ID in
 `desktop.tsx`. The implemented slots are `panel` (face + sheet),
-`quick-settings`, `actions`, `shortcuts`, `overlay` (ordered by `overlayLayer`)
-and `overview`. For example, Super only sets the desktop's `view` state; the
+`quick-settings`, `actions`, `shortcuts`, `overlay` (ordered by `overlayLayer`),
+`overview` and `service`. For example, Super only sets the desktop's `view` state; the
 host mounts the last enabled `overview` provider, falling back to the built-in
 `Overview` component and keeping the apps view. Altscape contributes that
 Overview component and the desktop knows nothing about its layouts. The same
@@ -262,3 +262,22 @@ Remote Input plugin off to revoke access.
 The plugin consists of [`desktop/plugins/kdeconnect`](../desktop/plugins/kdeconnect)
 (`plugin.json`, `index.tsx`) and the GSConnect bridge helper. It has no
 Quickshell, KDE Plasma or Hyprland dependency.
+
+## Window Session
+
+The built-in **Window Session** plugin (`window-session`) remembers per-app
+window geometry (size, position, monitor, tiled/pinned side, maximized and
+fullscreen states) and snapshots the open session to
+`$XDG_DATA_HOME/smoothium/window-session.json` so apps can be restored and
+optionally relaunched on login.
+
+It contributes `service` (headless background observer/restorer), `panel` (face
+and interactive session sheet) and `actions` (`save`, `relaunch`). When a new
+top-level window opens, it applies the matching queued session slot or the
+remembered geometry through `workspaces.restore()`. Enabling **Relaunch apps on
+login** (in the panel sheet or **Desktop Settings → Plugins → Window Session**)
+re-launches included saved `.desktop` applications once per fresh standalone
+login session (tracked by compositor instance ID so hot reloads never re-launch
+apps), skips apps that are already running, and lets you mark individual apps
+as **Login** or **Skip** right from the sheet. The panel icon can be hidden in
+**Desktop Settings → Plugins** while the background service keeps running.

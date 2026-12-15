@@ -35,7 +35,19 @@ type Action =
   | { type: "tile"; id: number }
   | { type: "switch"; delta: number; move?: number }
   | { type: "raise"; id: number }
-  | { type: "place"; id: number; box: Box };
+  | { type: "place"; id: number; box: Box }
+  | {
+      type: "restore";
+      id: number;
+      workspaceIndex?: number;
+      output?: string;
+      outputs?: readonly string[];
+      box?: Box;
+      maximized?: boolean;
+      fullscreen?: boolean;
+      pinned?: 0 | 1;
+      tiled?: boolean;
+    };
 
 function normalize(state: State): State {
   const occupied = new Set(Object.values(state.owner));
@@ -185,6 +197,69 @@ export function reduce(state: State, action: Action): State {
     case "raise":
       if (!state.owner[action.id] || state.stack.at(-1) === action.id) return state;
       return { ...state, stack: [...state.stack.filter(id => id !== action.id), action.id] };
+    case "restore": {
+      const { id } = action;
+      if (!state.owner[id] || state.root[id] !== id) return state;
+      let order = [...state.order];
+      let nextId = state.nextId;
+      let owner = state.owner;
+      if (action.workspaceIndex !== undefined && Number.isFinite(action.workspaceIndex)) {
+        const targetIndex = Math.max(0, Math.min(15, Math.floor(action.workspaceIndex)));
+        while (order.length <= targetIndex) order.push(nextId++);
+        owner = familyMove(state, id, owner, order[targetIndex]);
+      }
+      let monitor = state.monitor;
+      let home = state.home ?? {};
+      if (action.output) {
+        home = familyMove(state, id, home, action.output);
+        if (!action.outputs || action.outputs.includes(action.output)) {
+          monitor = familyMove(state, id, monitor, action.output);
+        }
+      }
+      const boxes = { ...state.boxes };
+      const modes = { ...state.modes };
+      const pinned = { ...state.pinned };
+      delete boxes[id];
+      delete modes[id];
+      delete pinned[id];
+      const hasBox = action.box && Number.isFinite(action.box.x) && Number.isFinite(action.box.y);
+      if (action.pinned === 0 || action.pinned === 1) {
+        const ws = owner[id];
+        const out = monitor[id];
+        for (const other of state.stack) {
+          if (other !== id && owner[other] === ws && monitor[other] === out && pinned[other] === action.pinned) {
+            delete pinned[other];
+          }
+        }
+        pinned[id] = action.pinned;
+      } else if (!action.tiled && hasBox) {
+        const rounded: Box = { x: Math.round(action.box!.x), y: Math.round(action.box!.y) };
+        if (action.box!.width !== undefined && Number.isFinite(action.box!.width) && action.box!.width > 0) {
+          rounded.width = Math.round(action.box!.width);
+        }
+        if (action.box!.height !== undefined && Number.isFinite(action.box!.height) && action.box!.height > 0) {
+          rounded.height = Math.round(action.box!.height);
+        }
+        boxes[id] = rounded;
+      } else if (hasBox && (action.maximized || action.fullscreen)) {
+        // Preserve the floating restore geometry under maximized/fullscreen.
+        const rounded: Box = { x: Math.round(action.box!.x), y: Math.round(action.box!.y) };
+        if (action.box!.width !== undefined && Number.isFinite(action.box!.width) && action.box!.width > 0) {
+          rounded.width = Math.round(action.box!.width);
+        }
+        if (action.box!.height !== undefined && Number.isFinite(action.box!.height) && action.box!.height > 0) {
+          rounded.height = Math.round(action.box!.height);
+        }
+        boxes[id] = rounded;
+      }
+      if (action.maximized || action.fullscreen) {
+        modes[id] = {
+          ...(action.maximized ? { maximized: true } : {}),
+          ...(action.fullscreen ? { fullscreen: true } : {}),
+        };
+      }
+      return normalize({ ...state, order, nextId, owner, monitor, home, boxes, modes, pinned });
+    }
   }
 }
 

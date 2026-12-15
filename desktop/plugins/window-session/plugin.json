@@ -1,0 +1,43 @@
+{
+  "id": "window-session",
+  "name": "Window Session",
+  "version": "1.0.0",
+  "api": 1,
+  "entry": "index.tsx",
+  "contributes": ["panel", "service", "actions"],
+  "permissions": ["native", "notifications"],
+  "settings": {
+    "remember-geometry": {
+      "label": "Remember window size & position",
+      "type": "boolean",
+      "default": true
+    },
+    "remember-monitor": {
+      "label": "Remember window monitor",
+      "type": "boolean",
+      "default": true
+    },
+    "remember-workspace": {
+      "label": "Remember window workspace on open",
+      "type": "boolean",
+      "default": false
+    },
+    "relaunch-on-login": {
+      "label": "Relaunch saved apps on login",
+      "type": "boolean",
+      "default": false
+    },
+    "auto-save-session": {
+      "label": "Auto-save open session",
+      "type": "boolean",
+      "default": true
+    },
+    "relaunch-delay": {
+      "label": "Login relaunch delay (seconds)",
+      "type": "integer",
+      "default": 2,
+      "min": 0,
+      "max": 30
+    }
+  }
+}
