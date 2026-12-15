@@ -27,7 +27,7 @@ def read(path):
 
 
 def state():
-    result = {"enabled":["screenshot","altscape","kdeconnect","window-session"],"settings":{},"sources":{},"grants":{},"hiddenPanel":[]}
+    result = {"enabled":["screenshot","altscape","kdeconnect","window-session","clipboard"],"settings":{},"sources":{},"grants":{},"hiddenPanel":[]}
     if profile.exists():
         result.update(read(profile))
     return result

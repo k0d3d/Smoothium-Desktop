@@ -175,6 +175,7 @@ background service.
 | **Altscape** | `altscape` | Enabled | `panel`, `overview`, `overlay` (`modal`), `actions`, `shortcuts` | [README](../desktop/plugins/altscape/README.md) |
 | **KDE Connect** | `kdeconnect` | Enabled | `panel` | [README](../desktop/plugins/kdeconnect/README.md) |
 | **Window Session** | `window-session` | Enabled | `panel`, `service`, `actions` | [README](../desktop/plugins/window-session/README.md) |
+| **Clipboard History** | `clipboard` | Enabled | `panel`, `service`, `overlay` (`modal`), `actions`, `shortcuts` | [README](../desktop/plugins/clipboard/README.md) |
 | **Workspace Indicator** | `workspaces` | Disabled | `panel` | [README](../desktop/plugins/workspaces/README.md) |
 
 ## Screenshot
@@ -248,6 +249,10 @@ again to visit. The `+` enters Smoothium's trailing empty workspace.
 | Enter / click | Switch to the selected window |
 | Delete / middle click | Close a window |
 | `[` / `]` | Cycle Grid, Strip, Carousel, Ring, List, Overview, Stack, Dock, Compact, Spread, Columns and Fan |
+| F2 / workspaces button | Cycle workspace scope; the switcher and Overview headers show the active scope |
+| F3 / monitors button | Toggle all monitors and this monitor |
+| Mouse wheel in Overview | Switch to the next or previous workspace |
+| Super + mouse wheel | Switch workspaces from any surface |
 | 1–9 with no query | Visit a numbered workspace |
 | Escape | Clear the filter, then cancel |
 
@@ -342,6 +347,25 @@ service keeps running.
 Pure matching, snapshot and relaunch logic lives in
 [`desktop/policy/windowSession.ts`](../desktop/policy/windowSession.ts), covered
 by `desktop/policy/windowSession.test.mjs`.
+
+## Clipboard History
+
+The built-in **Clipboard History** plugin (`clipboard`,
+[README](../desktop/plugins/clipboard/README.md)) provides searchable text and
+image clipboard history with live thumbnail previews and `Super+Shift+V` quick
+access. It contributes `service` (tracks text from Smoothium's clipboard stream
+and watches Wayland clipboard selections via `wl-paste --watch` to capture
+copied PNG, JPEG and WebP images), `overlay` (`Super+Shift+V` with **All / Text
+/ Images** tabs, live search, keyboard navigation, and `Delete` removal),
+`panel` (face + compact recent-items sheet), `actions` and `shortcuts`.
+
+Images are cached under `$XDG_DATA_HOME/smoothium/clipboard/` with SHA-256
+deduplication and automatic cleanup on eviction or clear. Settings: `max-items`
+(`10`–`200`, default `40`), `capture-images` (default `true`) and
+`max-image-mb` (`1`–`50`, default `10`). Pure deduplication, PNG header parsing
+and filtering live in
+[`desktop/policy/clipboardHistory.ts`](../desktop/policy/clipboardHistory.ts),
+covered by `desktop/policy/clipboardHistory.test.mjs`.
 
 ## Workspace Indicator
 

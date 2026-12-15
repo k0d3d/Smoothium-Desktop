@@ -268,11 +268,11 @@ export function Panel(props:Props) {
       const menu=tray.menu, current=menu ? tray.items.find(item=>item.key===menu.key) : undefined;
       const rowH=58, rowGap=6, rowStep=rowH+rowGap;
       const listH=tray.items.length ? tray.items.length*rowStep-rowGap : 68;
-      const footerY=listH+14;
       const bodyHeight=menu ? 8+menu.items.reduce((n,item)=>n+(item.separator?12:38),0)
-        : footerY+44;
+        : listH;
+      const singleLine=(s?:string)=>(s ?? "").replace(/\s*\n+\s*/g," · ").replace(/\s+/g," ").trim();
       return <Sheet {...common}
-        title={menu ? current?.title ?? "App menu" : tray.items.length ? `System tray` : "System tray"}
+        title={menu ? singleLine(current?.title) || "App menu" : "System tray"}
         back={menu ? ()=>tray.closeMenu() : undefined}
         action={!menu && tray.items.length ? <Group>
           <Rect x={-36} y={10} width={28} height={20} radius={radius.pill}
@@ -282,7 +282,7 @@ export function Panel(props:Props) {
           </Rect>
           <Action press={close}><SymbolIcon name="ui/window-close" size={16}/></Action>
         </Group> : undefined}
-        bodyHeight={Math.max(96,bodyHeight)}>
+        bodyHeight={Math.max(76,bodyHeight)}>
         {menu ? <>
           {!menu.items.length && <Rect width={344} height={64} radius={radius.container} fill={color.surface}
             border={hairline} interactive={false}>
@@ -299,13 +299,13 @@ export function Panel(props:Props) {
                 fill={color.borderSubtle} interactive={false}/>;
               if (item.submenu) return <Text key={item.id} x={12+item.depth*14} y={top+11} width={320-item.depth*14}
                 maxLines={1} {...type.caption} weight={600} color={color.textSecondary} interactive={false}>
-                {item.label}
+                {singleLine(item.label)}
               </Text>;
               return <Action key={item.id} x={item.depth*14} y={top} width={344-item.depth*14} height={36}
                 disabled={!item.enabled}
                 press={()=>{if (!item.enabled) return; tray.menuEvent(menu.key,item.id); close();}}>
                 <Text x={12} y={9} width={320-item.depth*14} maxLines={1} {...type.label}
-                  color={item.enabled ? color.text : color.textMuted} interactive={false}>{item.label || "—"}</Text>
+                  color={item.enabled ? color.text : color.textMuted} interactive={false}>{singleLine(item.label) || "—"}</Text>
               </Action>;
             });
           })()}
@@ -321,12 +321,14 @@ export function Panel(props:Props) {
           </Rect>}
           {tray.items.map((item,i)=>{
             const hasMenu=!!(item.hasMenu || item.menu);
+            const cleanTitle=singleLine(item.title) || item.key;
+            const cleanTip=singleLine(item.tooltip);
             const subtitle=item.attention
               ? "Needs attention"
-              : (item.tooltip && item.tooltip!==item.title)
-                ? item.tooltip
+              : (cleanTip && cleanTip!==cleanTitle)
+                ? cleanTip
                 : hasMenu ? "Click to open · Menu available" : "Running in background";
-            return <Group key={item.key} y={i*rowStep} width={344} height={rowH}>
+            return <Group key={item.key} y={i*rowStep} width={344} height={rowH} clip>
               <Action width={344} height={rowH} press={e=>{
                 const right=e?.button===273;
                 const x=e?.screenX ?? 0, y=e?.screenY ?? 0;
@@ -336,10 +338,10 @@ export function Panel(props:Props) {
                 <Rect x={10} y={11} width={36} height={36} radius={radius.control}
                   fill={color.surfaceHover} border={item.attention ? {width:1,color:color.warning} : hairline}
                   interactive={false}>
-                  <Artwork icon={item.icon} name={item.title} target={36} iconSize={22} tintSymbolic/>
+                  <Artwork icon={item.icon} name={cleanTitle} target={36} iconSize={22} tintSymbolic/>
                 </Rect>
                 <Text x={56} y={10} width={hasMenu ? 236 : 272} maxLines={1}
-                  {...type.label} weight={600} color={color.text} interactive={false}>{item.title}</Text>
+                  {...type.label} weight={600} color={color.text} interactive={false}>{cleanTitle}</Text>
                 <Text x={56} y={30} width={hasMenu ? 236 : 272} maxLines={1}
                   {...type.caption} color={item.attention ? color.warning : color.textSecondary}
                   interactive={false}>{subtitle}</Text>
@@ -356,17 +358,6 @@ export function Panel(props:Props) {
               </Group>}
             </Group>;
           })}
-          <Rect y={listH+6} width={344} height={1} fill={color.borderSubtle} interactive={false}/>
-          <Action y={footerY} width={344} height={44} press={()=>open("clipboard")}>
-            <SymbolIcon name="actions/edit-paste" size={16} x={6} target={44}/>
-            <Text x={44} y={13} width={170} maxLines={1} {...type.label}
-              color={color.text} interactive={false}>Clipboard history</Text>
-            <Rect x={222} y={10} width={110} height={24} radius={radius.micro}
-              fill={color.surfacePressed} border={hairline} interactive={false}>
-              <Text y={4} width={110} align="center" {...type.micro} font={type.mono}
-                color={color.textSecondary} interactive={false}>Super+Shift+V</Text>
-            </Rect>
-          </Action>
         </>}
       </Sheet>;
     })()}

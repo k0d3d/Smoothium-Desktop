@@ -1,0 +1,33 @@
+{
+  "id": "clipboard",
+  "name": "Clipboard History",
+  "version": "1.0.0",
+  "api": 1,
+  "entry": "index.tsx",
+  "contributes": ["panel", "service", "overlay", "actions", "shortcuts"],
+  "permissions": ["native", "clipboard.write", "input.shortcuts"],
+  "settings": {
+    "max-items": {
+      "label": "Maximum history items",
+      "type": "integer",
+      "default": 40,
+      "min": 10,
+      "max": 200
+    },
+    "capture-images": {
+      "label": "Capture copied images",
+      "type": "boolean",
+      "default": true
+    },
+    "max-image-mb": {
+      "label": "Max image size (MB)",
+      "type": "integer",
+      "default": 10,
+      "min": 1,
+      "max": 50
+    }
+  },
+  "shortcuts": {
+    "toggle": ["Open clipboard history", "LOGO+SHIFT+v"]
+  }
+}

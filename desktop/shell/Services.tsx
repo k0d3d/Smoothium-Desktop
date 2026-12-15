@@ -5,7 +5,7 @@ import { createInterface } from "node:readline";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Group, Image, Rect, Screen, Shortcut, Text, instant, scale, translate, tween,
-  useClipboard, useKeyboardGrab, usePersistentState,
+  usePersistentState,
   type OutputInfo, type StagePointerEvent, type WindowInfo,
 } from "smoothium";
 import { FocusScope, Icon, ScrollView } from "smoothium/ui";
@@ -19,7 +19,7 @@ import {
   setQuiet, useHistory, useNotices, useNoticeTimings, type LiveTiming, type Notice,
 } from "../system/notifications.js";
 import watcher from "../system/helpers/indicators.py?url";
-import { baseline, dockReserve, form, placement, session, theme } from "../settings.js";
+import { dockReserve, form, placement, session, theme } from "../settings.js";
 import * as tokens from "../ui/tokens.js";
 import { popupReveal } from "../ui/motion.js";
 
@@ -194,87 +194,6 @@ function cardHeight(notice: Notice, live: boolean): number {
   if (hasProgress) h += 14;
   if (hasActions) h += 38;
   return h;
-}
-
-function Clipboard({width, height, done}: {width: number; height: number; done: () => void}) {
-  const {history, copy, clear} = useClipboard();
-  const [query, setQuery] = useState("");
-  const [index, setIndex] = useState(0);
-  const list = history.filter(s => s.toLowerCase().includes(query.toLowerCase()));
-  const selected = Math.max(0, Math.min(index, list.length - 1));
-  const rows = Math.max(1, Math.min(7, Math.floor((height - 200) / 46)));
-  const first = Math.max(0, selected - rows + 1);
-  const w = Math.min(width - 40, 460);
-  const boxH = 114 + rows * 46;
-  const edge = placement.edge ?? "right";
-  const boxX = edge === "right"
-    ? Math.max(12, width - dockReserve - 12 - w)
-    : edge === "left"
-      ? dockReserve + 12
-      : edge === "free"
-        ? Math.max(12, width - 16 - w)
-        : Math.round((width - w) / 2);
-  const boxY = edge === "top"
-    ? dockReserve + 12
-    : edge === "bottom"
-      ? Math.max(16, height - dockReserve - 12 - boxH)
-      : Math.max(16, height - boxH - 16);
-  const originX = edge === "right" || edge === "free" ? 1 : edge === "left" ? 0 : 0.5;
-  const originY = edge === "top" ? 0 : 1;
-  const activeFill = form ? tokens.color.accent + "3F" : tokens.color.surfacePressed;
-
-  function choose(text?: string) {
-    if (text === undefined) return;
-    copy(text);
-    done();
-  }
-  useKeyboardGrab(({key, text, pressed, modifiers}) => {
-    if (!pressed) return;
-    if (key === "Return") return choose(list[selected]);
-    if (key === "Escape") return done();
-    if (key === "Up" || key === "Down") return setIndex(Math.max(0, Math.min(list.length - 1, selected + (key === "Up" ? -1 : 1))));
-    if (key === "BackSpace") setQuery(Array.from(query).slice(0, -1).join(""));
-    else if (text && text >= " " && !modifiers.some(m => m !== "shift")) setQuery(query + text);
-    else return;
-    setIndex(0);
-  });
-
-  return <Rect {...popupReveal(originX, originY)} x={boxX} y={boxY} width={w} height={boxH}
-    radius={tokens.radius.panel} fill={tokens.glassFill} blur={tokens.blur || undefined}
-    border={tokens.border} shadow={tokens.elevation.popup}
-    onWheel={e => setIndex(Math.max(0, Math.min(list.length - 1, selected + Math.sign(e.delta))))}>
-    <Text x={18} y={14} {...tokens.type.title} color={tokens.color.text}>Clipboard history</Text>
-    <Rect x={w - 112} y={10} width={96} height={28} radius={tokens.radius.control}
-      fill={tokens.color.surface} border={tokens.hairline} cursor="pointer"
-      onPointerDown={() => { clear(); setIndex(0); }}>
-      <Text y={6} width={96} align="center" {...tokens.type.caption} color={tokens.color.textSecondary}
-        interactive={false}>Clear history</Text>
-    </Rect>
-    <Rect x={12} y={46} width={w - 24} height={36} radius={tokens.radius.control}
-      fill={tokens.color.surface} border={tokens.hairline}>
-      <Text x={12} y={9} {...tokens.type.body}
-        color={query ? tokens.color.text : tokens.color.textSecondary} width={w - 52} maxLines={1}>
-        {query || "Type to filter · Enter to copy"}
-      </Text>
-    </Rect>
-    {!list.length && <Text y={109} width={w} align="center" {...tokens.type.body} color={tokens.color.textSecondary}>
-      {query ? "No matches" : "No text copied this session"}
-    </Text>}
-    {list.slice(first, first + rows).map((s, i) => {
-      const isSelected = i + first === selected;
-      return <Rect key={i} x={12} y={94 + i * 46} width={w - 24} height={42}
-        radius={tokens.radius.control}
-        fill={isSelected ? activeFill : tokens.color.surface}
-        border={isSelected ? {width: 1, color: tokens.color.accent} : tokens.hairline}
-        cursor="pointer"
-        onPointerDown={() => choose(s)}>
-        <Text x={12} y={12} {...tokens.type.body} width={w - 48} maxLines={1}
-          color={tokens.color.text} interactive={false}>
-          {s.slice(0, 250).replace(/\s+/g, " ")}
-        </Text>
-      </Rect>;
-    })}
-  </Rect>;
 }
 
 function ActionChip({x, y, width, label, onPress}: {
@@ -704,10 +623,6 @@ export function Services({output, popup, open, active, fullscreen, windows, acti
     {visible && <>
       <Shortcut keys="Super+v" onPress={() => toggle("notices")} />
       <Shortcut keys="Super+m" onPress={() => toggle("notices")} />
-      {!baseline && <Shortcut keys="Super+Shift+v" onPress={() => toggle("clipboard")} />}
-      {popup === "clipboard" && <FocusScope trap onEscape={() => open(null)}>
-        <Clipboard width={width} height={height} done={() => open(null)} />
-      </FocusScope>}
 
       {/* Peeking stack deck when additional live groups are queued */}
       {overflowCount > 0 && placedToasts.length > 0 && <>
