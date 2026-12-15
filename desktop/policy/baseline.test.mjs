@@ -9,7 +9,7 @@ test("baseline overrides captured extras but preserves theme and lock policy", a
     session:{stayAwake:true,lockOnSleep:true},theme:{glass:true,accent:"#abcdef"}});
   process.env.DESKTOP_CONFIG = "/nonexistent/smoothium/desktop.json";
   const s = await import("../settings.ts?baseline-panel");
-  assert.equal(s.dockReserve, 62);
+  assert.equal(s.dockReserve, 66);
   assert.equal(s.panel.cpu || s.panel.windowButtons || s.session.stayAwake || s.switcher.trackUsage, false);
   assert.equal(s.panel.edge, "top");
   assert.equal(s.panel.size, 56);

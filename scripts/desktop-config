@@ -17,6 +17,7 @@ limits = {
     "panel.offset": (-32768,32768), "panel.x": (0,32768), "panel.y": (0,32768),
     "panel.size": (24,96), "panel.iconSize": (12,48),
     "panel.paddingStart": (0,24), "panel.paddingEnd": (0,24), "panel.margin": (0,64),
+    "panel.windowGap": (0,64),
     "tiling.innerGap": (0,96), "tiling.outerGap": (0,96), "tiling.edge": (1,100),
     "dock.iconSize": (16,48), "dock.opacity": (0,100), "panel.opacity": (0,100),
     "panel.indicatorOpacity": (0,255), "panel.refreshSeconds": (1,60),
@@ -31,7 +32,7 @@ def panel_defaults(profile):
     profile["theme"].setdefault("language","lens")
     profile["panel"] = dict({"edge":"right","align":"center","offset":0,"x":16,"y":16,
                              "horizontal":False,"rtl":False, "size":48,"iconSize":32,
-                             "paddingStart":4,"paddingEnd":4,"margin":4}, **profile["panel"])
+                             "paddingStart":4,"paddingEnd":4,"margin":4,"windowGap":4}, **profile["panel"])
 
 def write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -192,7 +193,8 @@ def edit(data, template):
             "align":"Panel alignment","offset":"Offset along edge (px)",
             "horizontal":"Horizontal when free","rtl":"Right-to-left reading order",
             "size":"Panel size (px)","iconSize":"Icon size (px)",
-            "paddingStart":"Left spacing (px)","paddingEnd":"Right spacing (px)",
+            "paddingStart":"Inner left spacing (px)","paddingEnd":"Inner right spacing (px)",
+            "windowGap":"Window gap (px)",
             "margin":"Screen edge gap (px)","x":"Free X position (px)","y":"Free Y position (px)",
         }
         rows = {}
@@ -202,7 +204,7 @@ def edit(data, template):
             for name,value in fields.items():
                 if group=="dock" and name!="visible" or group=="panel" and name not in (
                         "edge","align","offset","x","y","horizontal","rtl","size","iconSize",
-                        "paddingStart","paddingEnd","margin"):
+                        "paddingStart","paddingEnd","margin","windowGap"):
                     continue
                 title = labels.get(name,re.sub(r"([A-Z])",r" \1",name).capitalize())
                 if group+"."+name in choices:
@@ -233,8 +235,9 @@ def edit(data, template):
             edge = controls["panel","edge"][0]()
             horizontal = edge in ("top","bottom") or (
                 edge=="free" and ("panel","horizontal") in controls and controls["panel","horizontal"][0]())
-            rows["panel","paddingStart"].set_title("Top spacing (px)" if horizontal else "Left spacing (px)")
-            rows["panel","paddingEnd"].set_title("Bottom spacing (px)" if horizontal else "Right spacing (px)")
+            rows["panel","paddingStart"].set_title("Inner top spacing (px)" if horizontal else "Inner left spacing (px)")
+            rows["panel","paddingEnd"].set_title("Inner bottom spacing (px)" if horizontal else "Inner right spacing (px)")
+            rows["panel","windowGap"].set_sensitive(edge!="free")
         if ("panel","edge") in rows:
             rows["panel","edge"].connect("notify::selected", update_labels)
         if ("panel","horizontal") in rows:

@@ -125,7 +125,7 @@ test("dock metrics agree with the settings they are derived from", () => {
   assert.equal(tokens.dock.iconSize, tokens.icons.dock);
   assert.equal(tokens.dock.railWidth, tokens.dock.width + 8);
   assert.equal(tokens.dock.inset, 4);
-  assert.equal(tokens.dock.reserve, tokens.dock.railWidth + 4);
+  assert.equal(tokens.dock.reserve, tokens.dock.railWidth + 8);
   assert.equal(tokens.dock.width, tokens.dock.iconSize + 8);
   assert.equal(tokens.blur, 32);
   assert.equal(tokens.glassFill, tokens.color.glass);

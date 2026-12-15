@@ -27,7 +27,7 @@ test("without a profile the fallbacks are the design defaults", async () => {
   assert.equal(settings.dockWidth, 40);
   assert.equal(settings.dockRailWidth, 48);
   assert.equal(settings.dockInset, 4);
-  assert.equal(settings.dockReserve, 52);
+  assert.equal(settings.dockReserve, 56);
 });
 
 test("a partial profile keeps the new theme defaults", async () => {
@@ -60,7 +60,7 @@ test("reserved work area matches the slim rail geometry", async () => {
   assert.equal(s.dockWidth, RAIL.size - RAIL.paddingStart - RAIL.paddingEnd);
   assert.equal(s.dockRailWidth, RAIL.size);
   assert.equal(s.dockInset, RAIL.margin);
-  assert.equal(s.dockReserve, RAIL.size + RAIL.margin);
+  assert.equal(s.dockReserve, RAIL.size + RAIL.margin + 4);
 });
 
 test("legacy dock preferences do not shrink the panel", async () => {
@@ -69,12 +69,12 @@ test("legacy dock preferences do not shrink the panel", async () => {
   assert.equal(shown.dockWidth, 40);
   assert.equal(shown.dockRailWidth, 48);
   assert.equal(shown.dockInset, 4);
-  assert.equal(shown.dockReserve, 52);
+  assert.equal(shown.dockReserve, 56);
   profile({dock: {visible: false, iconSize: 24}});
   const hidden = await import("./settings.ts?dock-hidden");
   assert.equal(hidden.dockWidth, 40);
   assert.equal(hidden.dockRailWidth, 48);
-  assert.equal(hidden.dockReserve, 52);
+  assert.equal(hidden.dockReserve, 56);
 });
 
 test("panel geometry comes from the profile file so a saved change can reload", async () => {
@@ -82,7 +82,7 @@ test("panel geometry comes from the profile file so a saved change can reload", 
   const file = join(dir, "desktop.json");
   try {
     writeFileSync(file, JSON.stringify({panel: {edge: "top", size: 56, iconSize: 24,
-      paddingStart: 8, paddingEnd: 4, margin: 6}}));
+      paddingStart: 8, paddingEnd: 4, margin: 6, windowGap: 10}}));
     process.env.DESKTOP_BASELINE = "0";
     delete process.env.DESKTOP_OPTIONS;
     process.env.DESKTOP_CONFIG = file;
@@ -96,7 +96,7 @@ test("panel geometry comes from the profile file so a saved change can reload", 
     assert.equal(settings.dockWidth, 44);
     assert.equal(settings.dockRailWidth, 56);
     assert.equal(settings.dockInset, 6);
-    assert.equal(settings.dockReserve, 62);
+    assert.equal(settings.dockReserve, 72);
     assert.equal(settings.dockIconSize, 24);
   } finally {
     delete process.env.DESKTOP_OPTIONS;

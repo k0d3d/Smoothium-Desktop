@@ -70,8 +70,8 @@ Horizontal. Panel geometry is configurable under `panel`: `size` is the island
 thickness (default 48), `iconSize` the app artwork size (default 32),
 `paddingStart` and `paddingEnd` are independent left/right inner spacing
 (top/bottom when the panel is horizontal), and `margin` is the gap from the
-output edge (default 4). The padding labels switch to Top/Bottom spacing when a
-top, bottom or horizontal free panel is selected.
+output edge (default 4). **Window gap** (`windowGap`, default 4) leaves space
+between the panel and maximized windows, on whichever edge the panel occupies.
 
 Opening Desktop Settings again presents the same window, keeping unsaved edits.
 Increasing icon size or spacing grows the panel only when needed. Reducing panel
@@ -80,8 +80,8 @@ icon reaches 12px. The screen-edge gap is independent.
 
 Saving writes the validated profile atomically; the running world watches that
 file and reloads in place, so panel, theme and placement changes apply without
-restarting the compositor or logging out. Edge panels reserve `size + margin`
-logical pixels (52px by default); free placement reserves none. Glass and
+restarting the compositor or logging out. Edge panels reserve `size + margin + windowGap`
+logical pixels (56px by default); free placement reserves none. Glass and
 Reduce motion are independent.
 
 ## Run

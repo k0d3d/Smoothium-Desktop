@@ -39,7 +39,8 @@
 ### Changed
 
 - The floating panel is slimmer: 48px islands with equal 4px inner margins and
-  a 4px gap from the output edge. Its reserved edge area is now 52px, and
+  a 4px gap from the output edge. A separate Window gap leaves 4px between
+  maximized windows and the panel by default. The total reserve is 56px, and
   anchored sheets follow the closer rail. Desktop Settings exposes panel size,
   icon size, independent left/right spacing (top/bottom when horizontal) and
   the screen-edge gap; saving reloads the running world in place without a

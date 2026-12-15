@@ -9,7 +9,7 @@ const defaults = {
     glass:true, uiFont:"Inter", monoFont:"JetBrains Mono", reduceMotion:false},
   panel: {edge:"right" as import("./policy/panelLayout.js").Placement["edge"], align:"center" as const,
     offset:0, x:16, y:16, horizontal:false, rtl:false,
-    size:48, iconSize:32, paddingStart:4, paddingEnd:4, margin:4,
+    size:48, iconSize:32, paddingStart:4, paddingEnd:4, margin:4, windowGap:4,
     activities:true, windowButtons:false, workspaceDots:true, opacity:100, opaqueMaximized:true, indicatorOpacity:255,
     batteryPercent:true, weekday:true, date:true, cpu:false, memory:false, refreshSeconds:5, bluetoothBattery:false},
   switcher: {trackUsage:true, previewMs:400, visitMs:2000},
@@ -83,7 +83,7 @@ export const dockWidth = Math.max(8, panel.size-panel.paddingStart-panel.padding
 export const dockIconSize = panel.iconSize;
 export const dockInset = panel.margin;
 export const dockRailWidth = panel.size;
-export const dockReserve = dockRailWidth+dockInset;
+export const dockReserve = dockRailWidth+dockInset+panel.windowGap;
 
 // Saving the profile from Desktop Settings reloads the world in place. The
 // runtime provides __smoothiumReload before the first build; raw unit tests and

@@ -51,6 +51,7 @@ class Profile(unittest.TestCase):
             self.assertEqual(data["panel"]["paddingStart"], 4)
             self.assertEqual(data["panel"]["paddingEnd"], 4)
             self.assertEqual(data["panel"]["margin"], 4)
+            self.assertEqual(data["panel"]["windowGap"], 4)
             self.assertEqual(file.stat().st_mode & 0o077, 0)
             data["tiling"]["innerGap"] = 7
             file.write_text(json.dumps(data))
@@ -73,7 +74,7 @@ class Profile(unittest.TestCase):
             # gains the defaults, and capture merges them into the file.
             for key in ("glass", "uiFont", "monoFont", "reduceMotion"):
                 del data["theme"][key]
-            for key in ("size", "iconSize", "paddingStart", "paddingEnd", "margin"):
+            for key in ("size", "iconSize", "paddingStart", "paddingEnd", "margin", "windowGap"):
                 del data["panel"][key]
             file.write_text(json.dumps(data))
             self.assertEqual(run("check").returncode, 0, run("check").stderr)
@@ -85,6 +86,7 @@ class Profile(unittest.TestCase):
             self.assertEqual(shown["panel"]["size"], 48)
             self.assertEqual(shown["panel"]["paddingStart"], 4)
             self.assertEqual(shown["panel"]["margin"], 4)
+            self.assertEqual(shown["panel"]["windowGap"], 4)
             self.assertEqual(run("capture").returncode, 0)
             self.assertEqual(json.loads(file.read_text())["theme"]["uiFont"], "Inter")
             data = json.loads(file.read_text())
