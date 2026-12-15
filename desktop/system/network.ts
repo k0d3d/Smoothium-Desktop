@@ -351,7 +351,11 @@ const network = keptSource<Network>("network", { ready: false, managed: false, l
     stop();
     clearInterval(timer);
   };
-});
+}, (kept) => ({
+  ...kept,
+  adapters: Array.isArray(kept.adapters) ? kept.adapters : [],
+  activeAdapter: kept.activeAdapter ?? kept.wifi?.device ?? null,
+}));
 
 /** What the machine is connected by, current while something shows it. */
 export function useNetwork(): Network {

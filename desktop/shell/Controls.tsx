@@ -77,8 +77,9 @@ export function useStatus() {
   const volume = useVolume();
   const wifi = network.wifi;
   const link = network.links[0];
-  const wifiConnected = link?.kind === "wifi" || network.adapters.some(a => a.connected);
-  const activeAdapter = network.adapters.find(a => a.device === network.activeAdapter) ?? network.adapters[0];
+  const adapters = network.adapters ?? [];
+  const wifiConnected = link?.kind === "wifi" || adapters.some(a => a.connected);
+  const activeAdapter = adapters.find(a => a.device === network.activeAdapter) ?? adapters[0];
   const icons: Record<string, string> = {
     wifi:
       link?.kind === "ethernet"
@@ -170,7 +171,7 @@ export function Controls({ status, open, lock, onScreenshot, ...common }: Props)
 
   // Multi-NIC Network / Wi-Fi sheet
   if (page === "wifi") {
-    const adapters = network.adapters;
+    const adapters = network.adapters ?? [];
     const activeDev = network.activeAdapter ?? adapters[0]?.device ?? null;
     const activeCard = adapters.find(a => a.device === activeDev) ?? adapters[0];
     const radioOn = !!wifi?.enabled;
@@ -598,9 +599,10 @@ export function Controls({ status, open, lock, onScreenshot, ...common }: Props)
 
   // Redesigned Quick Controls home sheet
   const connectedBt = devices.devices.find(d => d.connected);
-  const activeWifiCard = network.adapters.find(a => a.connected) ?? network.adapters.find(a => a.enabled);
+  const adapters = network.adapters ?? [];
+  const activeWifiCard = adapters.find(a => a.connected) ?? adapters.find(a => a.enabled);
   const wifiSubtitle = link
-    ? network.adapters.length > 1 && activeWifiCard
+    ? adapters.length > 1 && activeWifiCard
       ? `${link.name} · ${busTag(activeWifiCard.bus)}`
       : link.name
     : wifi?.enabled
