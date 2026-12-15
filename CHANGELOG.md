@@ -33,9 +33,12 @@
 
 ### Changed
 
-- The floating panel is slimmer: 52px islands with equal 6px margins around
-  their 40px targets, placed 8px from the output edge. Its reserved edge area is
-  now 60px, and anchored sheets follow the closer rail.
+- The floating panel is slimmer: 48px islands with equal 4px inner margins and
+  a 4px gap from the output edge. Its reserved edge area is now 52px, and
+  anchored sheets follow the closer rail. Desktop Settings exposes panel size,
+  icon size, independent left/right spacing (top/bottom when horizontal) and
+  the screen-edge gap; saving reloads the running world in place without a
+  logout, applying theme, placement and panel geometry changes immediately.
 - The desktop no longer binds `Super+Shift+S`/`R` to Enquadre commands:
   applications use the `GlobalShortcuts` portal for their own triggers. Print
   keeps Smoothium's native capture.
@@ -99,6 +102,11 @@
   sharing and mixed refresh remain open.
 - `tests/baseline-smoke.sh` puts a stand-in `enquadre` on `PATH` and checks that
   Super+Shift+S and Super+Shift+R launch `--screen` and `--capture`.
+- On 2026-12-15, saving a new panel size, edge and spacing in the profile
+  reloaded the running world (`loaded desktop.tsx (reload 1)`) and redrew the
+  panel from a right rail to a top panel without restarting the compositor.
+  The live session shortcut fix also required clearing a stale Enquadre tray
+  process from the previous session that held `tray.lock`.
 - `tests/test-screencast.c` binds a global shortcut with the portal's request
   and session handles, matches a simulated key press, checks `Activated` and
   `Deactivated`, and checks that typing keys, Num Lock triggers, unknown keys

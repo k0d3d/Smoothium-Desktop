@@ -193,10 +193,16 @@ export async function run(options: RunOptions): Promise<void> {
     if (options.watch ?? true) watcher.track([...new Set([entry, ...inputs])]);
   }
 
+  // A world may reload itself in place after a setting changes.
+  (globalThis as typeof globalThis & {__smoothiumReload?: () => void}).__smoothiumReload = () => {
+    void build();
+  };
+
   let stopping = false;
   async function shutdown() {
     if (stopping) return;
     stopping = true;
+    delete (globalThis as typeof globalThis & {__smoothiumReload?: () => void}).__smoothiumReload;
     // Unmounting first lets the world's effects stop what they started.
     session.stop();
     session.store.flushPersistent();

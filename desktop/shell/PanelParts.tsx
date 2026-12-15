@@ -1,13 +1,17 @@
 import { useState, type ReactNode } from "react";
 import { Group, instant, Rect, scale, Text, translate, tween, type StagePointerEvent } from "smoothium";
 import { FocusScope, Icon, ScrollView, Slider, useFocusable } from "smoothium/ui";
-import { form, theme } from "../settings.js";
+import { form, panel as panelSettings, theme } from "../settings.js";
 import { border, blur, color, easing, elevation, glassFill, type } from "../ui/tokens.js";
 import { sheet, type Rail } from "../policy/panelLayout.js";
 
-export function SymbolIcon({name,size=form ? 24 : 22,x=0,y=0}:{name:string;size?:number;x?:number;y?:number}) {
+const symbolSize = Math.max(14, Math.round(panelSettings.iconSize * (form ? 0.75 : 0.69)));
+
+export function SymbolIcon({name,size=symbolSize,x=0,y=0,target=40}:{
+  name:string;size?:number;x?:number;y?:number;target?:number;
+}) {
   return <Icon src={`/usr/share/icons/Adwaita/symbolic/${name}-symbolic.svg`} size={size}
-    x={x+(40-size)/2} y={y+(40-size)/2} tint={color.text} interactive={false}/>;
+    x={x+(target-size)/2} y={y+(target-size)/2} tint={color.text} interactive={false}/>;
 }
 
 export function Action({x=0,y=0,width=40,height=40,active=false,plain=false,press,children,enter,leave}:{
@@ -22,7 +26,7 @@ export function Action({x=0,y=0,width=40,height=40,active=false,plain=false,pres
       return true;
     }
   }});
-  const round=width===40;
+  const round=width===height && width<=56;
   const inset=round && !form ? 2 : 0;
   const lit=active && (round || form);
   const fill=lit ? theme.accent+(hover || held ? "80" : form ? "5C" : "4D") :

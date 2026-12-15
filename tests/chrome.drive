@@ -1,10 +1,10 @@
 extent 1024 768
-move 976 570
+move 996 546
 click left
 sleep 400
 key Escape
 sleep 250
-move 976 618
+move 996 594
 click left
 sleep 300
 move 736 708
@@ -16,7 +16,7 @@ chord super+Return
 sleep 800
 chord super+Return
 sleep 800
-move 976 274
+move 996 282
 click left
 sleep 450
 move 740 246

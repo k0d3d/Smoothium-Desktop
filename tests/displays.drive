@@ -1,7 +1,7 @@
 extent 1024 768
 chord super+s
 sleep 400
-move 780 556
+move 808 538
 click left
 sleep 500
 move 650 125

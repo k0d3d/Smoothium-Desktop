@@ -1,8 +1,8 @@
 extent 1024 768
-move 976 570
+move 996 546
 click left
 sleep 400
-move 630 708
+move 630 690
 click left
 sleep 3200
 spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/preferences.json"

@@ -3,8 +3,8 @@ import { Group, Image, launch, Mirror, Rect, Shortcut, Text, usePersistentState,
 import { settingsCommand } from "../policy/activities.js";
 import { FocusScope } from "smoothium/ui";
 import { cycle, entries, favorites, monthDays, type Entry } from "../policy/dockModel.js";
-import { panelLayout, RAIL, sheet } from "../policy/panelLayout.js";
-import { dock, form, placement } from "../settings.js";
+import { panelLayout, sheet } from "../policy/panelLayout.js";
+import { dock, form, panel, placement } from "../settings.js";
 import { iconFile, launchApplication, useApplications } from "../system/applications.js";
 import { useTime } from "../system/clock.js";
 import { useHistory } from "../system/notifications.js";
@@ -22,10 +22,13 @@ interface Props {
   popup:string|null; open:(page:string|null)=>void; lock:()=>void; onScreenshot:()=>void;
 }
 
-function Artwork({icon,name}:{icon?:string;name:string}) {
+function Artwork({icon,name,target=40,iconSize=panel.iconSize}:{icon?:string;name:string;target?:number;iconSize?:number}) {
   const src=icon && iconFile(icon);
-  return src ? <Image src={src} x={4} y={4} width={32} height={32} fit="contain" interactive={false}/> :
-    <Text width={40} y={11} {...type.title} align="center" color={color.text} interactive={false}>
+  const size=Math.min(iconSize,target);
+  return src ? <Image src={src} x={(target-size)/2} y={(target-size)/2} width={size} height={size}
+    fit="contain" interactive={false}/> :
+    <Text width={target} y={Math.round((target-16)/2)} size={Math.max(11,Math.min(15,Math.round(iconSize*0.46)))}
+      weight={600} align="center" color={color.text} interactive={false}>
       {name.slice(0,2).toUpperCase()}</Text>;
 }
 
@@ -72,8 +75,8 @@ export function Panel(props:Props) {
   const [clock24,setClock24]=usePersistentState("desktop.clock24",true);
   const unread=useHistory().length;
   const time=`${String(clock24 ? now.getHours() : now.getHours()%12 || 12).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`;
-  const rail=panelLayout(width,height,items.length,placement);
-  const {horizontal,far}=rail;
+  const rail=panelLayout(width,height,items.length,placement,panel);
+  const {horizontal,far,target,thickness,paddingStart,paddingEnd,cell}=rail;
   const [hover,setHover]=useState("");
   const [tip,setTip]=useState("");
   const [source,setSource]=useState("");
@@ -116,24 +119,26 @@ export function Panel(props:Props) {
     {primary && interactive && <Shortcut keys="Super+F10" onPress={()=>{close();setKeyboard(!keyboard);}}/>}
     <FocusScope trap={keyboard && interactive} autoFocus={keyboard && interactive} onEscape={()=>setKeyboard(false)}>
       {rail.groups.map(group=><Rect key={group.keys[0]} x={group.x} y={group.y} width={group.width} height={group.height}
-        radius={form ? 24 : Math.round(rail.thickness/2)} fill={glassFill} blur={blur || undefined} border={border} shadow={elevation.rail}
+        radius={form ? Math.min(24,Math.round(thickness/2)) : Math.round(thickness/2)} fill={glassFill} blur={blur || undefined} border={border} shadow={elevation.rail}
         onPointerEnter={props.enter}>
         {group.keys.map((key,i)=>{
           const item=appFor(key);
           const active=item?.ids.includes(focused ?? -1);
           const divider=item && pinned.length && item===items[pinned.length];
           const mark=active ? 12 : 4;
-          const lane=far ? RAIL.item+(rail.padding-4)/2 : -(rail.padding+4)/2;
-          const step=horizontal && placement.rtl ? 44 : -4;
-          return <Group key={item ? `id:${item.key}` : key} x={rail.padding+(horizontal ? i*RAIL.cell : 0)}
-            y={rail.padding+(horizontal ? 0 : i*RAIL.cell)}>
-            {!!divider && <Rect x={horizontal ? step : 8} y={horizontal ? 8 : step} width={horizontal ? 1 : 24}
+          const lane=far ? target+paddingEnd-5 : 1-paddingStart;
+          const step=horizontal && placement.rtl ? cell-4 : -4;
+          const center=Math.round((target-24)/2);
+          return <Group key={item ? `id:${item.key}` : key} x={paddingStart+(horizontal ? i*cell : 0)}
+            y={paddingStart+(horizontal ? 0 : i*cell)}>
+            {!!divider && <Rect x={horizontal ? step : center} y={horizontal ? center : step} width={horizontal ? 1 : 24}
               height={horizontal ? 24 : 1} fill={color.borderSubtle} interactive={false}/>}
-            {!!item?.ids.length && <Rect x={horizontal ? 20-mark/2 : lane} y={horizontal ? lane : 20-mark/2}
+            {!!item?.ids.length && <Rect x={horizontal ? target/2-mark/2 : lane} y={horizontal ? lane : target/2-mark/2}
               width={horizontal ? mark : 4} height={horizontal ? 4 : mark} radius={2}
               fill={active ? color.accent : color.textSecondary} interactive={false}/>}
-            <Rect width={RAIL.item} height={RAIL.item} onWheel={key==="spaces" ? e=>props.switchBy(Math.sign(e.delta)) : undefined}>
-              <Action plain active={!!popup && anchor===key && !item} enter={()=>setHover(key)} leave={()=>setHover("")}
+            <Rect width={target} height={target} onWheel={key==="spaces" ? e=>props.switchBy(Math.sign(e.delta)) : undefined}>
+              <Action width={target} height={target} plain active={!!popup && anchor===key && !item}
+                enter={()=>setHover(key)} leave={()=>setHover("")}
                 press={e=>{
                   setKeyboard(false);
                   setSource(key);
@@ -141,26 +146,29 @@ export function Panel(props:Props) {
                   else if (key==="calendar" && e?.button===273) open("notices");
                   else selectKey(key);
                 }}>
-                {item ? <Artwork icon={item.app?.icon} name={item.name}/> :
+                {item ? <Artwork icon={item.app?.icon} name={item.name} target={target} iconSize={rail.iconSize}/> :
                   key==="calendar" || key==="overflow" || (key==="spaces" && spaces>4) ?
-                    <Text y={12} x={-4} width={48} align="center" {...type.label} font={type.mono} color={color.text} interactive={false}>
+                    <Text y={Math.round((target-16)/2)} x={Math.round(target/2-24)} width={48} align="center" {...type.label}
+                      font={type.mono} color={color.text} interactive={false}>
                       {key==="calendar" ? time : key==="overflow" ? `+${overflow.length}` : `${index+1}/${spaces}`}</Text> :
                   key==="spaces" ? Array.from({length:spaces},(_,j)=>
-                    <Rect key={j} x={20-(spaces*8+6)/2+j*8+(j>index ? 8 : 0)} y={17} width={j===index ? 14 : 6}
-                      height={6} radius={3} fill={j===index ? color.text : color.textSecondary} interactive={false}/>) :
-                  key==="quick" ? [0,1,2].map(j=><Group key={j} x={10} y={12+j*7}>
+                    <Rect key={j} x={target/2-(spaces*8+6)/2+j*8+(j>index ? 8 : 0)} y={target/2-3}
+                      width={j===index ? 14 : 6} height={6} radius={3}
+                      fill={j===index ? color.text : color.textSecondary} interactive={false}/>) :
+                  key==="quick" ? [0,1,2].map(j=><Group key={j} x={Math.round(target/2-10)} y={Math.round(target/2-8)+j*7}>
                     <Rect width={20} height={2} radius={1} fill={color.text} interactive={false}/>
                     <Rect x={j===1 ? 12 : 3} y={-2} width={5} height={6} radius={2} fill={color.text} interactive={false}/>
                   </Group>) :
-                  key==="tray" ? <Group x={12} y={13}>
+                  key==="tray" ? <Group x={Math.round((target-16)/2)} y={Math.floor((target-13)/2)}>
                     <Rect width={16} height={13} radius={3} border={{width:1.6,color:color.text}} interactive={false}/>
                     <Rect x={1} y={7} width={14} height={1.5} fill={color.text} interactive={false}/>
                     <Rect x={6} y={7} width={4} height={3} radius={1} fill={color.text} interactive={false}/>
                   </Group> :
-                  <SymbolIcon name={key==="apps" ? "actions/view-app-grid" : status.icons[key] ?? "actions/view-more-horizontal"}
-                    size={key==="apps" ? 24 : undefined}/>}
-                {key==="calendar" && !!unread && <Rect x={18} y={33} width={4} height={4} radius={2} fill={color.accent} interactive={false}/>}
-                {key==="tray" && tray.items.some(i=>i.attention) && <Rect x={26} y={7} width={8} height={8} radius={4}
+                  <SymbolIcon target={target} name={key==="apps" ? "actions/view-app-grid" : status.icons[key] ?? "actions/view-more-horizontal"}
+                    size={key==="apps" ? Math.round(panel.iconSize*0.75) : undefined}/>}
+                {key==="calendar" && !!unread && <Rect x={Math.round(target/2-2)} y={target-7} width={4} height={4} radius={2}
+                  fill={color.accent} interactive={false}/>}
+                {key==="tray" && tray.items.some(i=>i.attention) && <Rect x={target-14} y={Math.round(target*0.175)} width={8} height={8} radius={4}
                   fill={color.warning} interactive={false}/>}
               </Action>
             </Rect>

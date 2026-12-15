@@ -5,17 +5,17 @@ import {panelLayout, sheet} from "./panelLayout.ts";
 test("four islands centre as one and the sheet clears the rim",()=>{
   const rail = panelLayout(1920,1080,4);
   assert.deepEqual(rail.groups.map(g=>[g.x,g.y,g.height]),[
-    [1860,226,100],[1860,338,196],[1860,546,52],[1860,610,244]]);
+    [1868,234,96],[1868,342,192],[1868,546,48],[1868,606,240]]);
   const box = sheet(rail,"quick",392,480);
-  assert.equal(box.x+box.width,1848);
-  assert.equal(box.y,540);
-  assert.equal(panelLayout(1280,720,4).groups[0].y,46);
+  assert.equal(box.x+box.width,1856);
+  assert.equal(box.y,534);
+  assert.equal(panelLayout(1280,720,4).groups[0].y,54);
 });
 
 test("pressure keeps a whole clock, an overflow path and the safe frame",()=>{
   for (let h=160;h<=1200;h+=7) {
     const rail=panelLayout(1024,h,30);
-    assert.ok(rail.groups.every(g=>g.y>=8 && g.y+g.height<=h-8));
+    assert.ok(rail.groups.every(g=>g.y>=4 && g.y+g.height<=h-4));
     const keys=rail.groups.flatMap(g=>g.keys);
     assert.ok(keys.includes("calendar"));
     assert.ok(keys.includes("more") || keys.includes("overflow"));
@@ -24,26 +24,44 @@ test("pressure keeps a whole clock, an overflow path and the safe frame",()=>{
 
 test("horizontal and free placements flip toward available space",()=>{
   const top=panelLayout(1280,720,4,{edge:"top",align:"end"});
-  assert.equal(top.groups[0].x,644);
-  assert.equal(sheet(top,"quick",392,440).y,72);
+  assert.equal(top.groups[0].x,664);
+  assert.equal(sheet(top,"quick",392,440).y,64);
   const free=panelLayout(1280,720,4,{edge:"free",x:40,y:10});
-  assert.equal(sheet(free,"apps",392,440).x,104);
+  assert.equal(sheet(free,"apps",392,440).x,100);
 });
 
 test("short displays fold radios into Quick before overflowing apps",()=>{
   const rail=panelLayout(1024,576,10);
-  assert.equal(rail.visible,4);
-  assert.deepEqual(rail.groups[1].keys,["app:0","app:1","app:2","app:3","overflow"]);
+  assert.equal(rail.visible,5);
+  assert.deepEqual(rail.groups[1].keys,["app:0","app:1","app:2","app:3","app:4","overflow"]);
   assert.deepEqual(rail.groups[3].keys,["quick","calendar"]);
 });
 
 test("slim rail has equal inner margins and sits closer to the edge",()=>{
   const rail=panelLayout(1920,1080,4);
   const group=rail.groups[0];
-  assert.equal(rail.thickness,52);
-  assert.equal(rail.padding,6);
-  assert.equal(rail.clearance,8);
-  assert.equal(1920-(group.x+group.width),8);
-  const cellX=group.x+rail.padding;
-  assert.equal(cellX-group.x,group.x+group.width-(cellX+40));
+  assert.equal(rail.thickness,48);
+  assert.equal(rail.paddingStart,4);
+  assert.equal(rail.paddingEnd,4);
+  assert.equal(rail.margin,4);
+  assert.equal(1920-(group.x+group.width),4);
+  const cellX=group.x+rail.paddingStart;
+  assert.equal(cellX-group.x,group.x+group.width-(cellX+rail.target));
+});
+
+test("panel size, icon size and horizontal top/bottom spacing come from settings",()=>{
+  const metrics={size:56,iconSize:24,paddingStart:8,paddingEnd:4,margin:6};
+  const side=panelLayout(1920,1080,1,{edge:"right"},metrics);
+  const g=side.groups[1];
+  assert.equal(g.width,56);
+  assert.equal(g.x+56,1920-6);
+  assert.equal(g.x+8+side.target+4,g.x+56);
+  const top=panelLayout(1280,720,1,{edge:"top"},metrics);
+  const t=top.groups[1];
+  assert.equal(t.height,56);
+  assert.equal(t.y,6);
+  assert.equal(top.horizontal,true);
+  assert.equal(t.y+8+top.target+4,t.y+56);
+  assert.equal(side.target,44);
+  assert.equal(top.target,44);
 });

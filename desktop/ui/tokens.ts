@@ -12,7 +12,7 @@
 
 import { spring } from "smoothium";
 import type { Color, CubicBezier, Motion, Shadow } from "smoothium";
-import { dockInset, dockRailWidth, dockReserve, dockWidth, theme } from "../settings.js";
+import { dockIconSize, dockInset, dockRailWidth, dockReserve, dockWidth, theme } from "../settings.js";
 
 /* Colors. Text never reaches pure white: #FFFFFFEB is the strongest it gets. */
 
@@ -191,7 +191,7 @@ export const glassFill: Color = theme.glass ? color.glass : color.matte;
    the work area it keeps free. */
 
 export const dock = {
-  iconSize: 32,
+  iconSize: dockIconSize,
   width: dockWidth,
   railWidth: dockRailWidth,
   inset: dockInset,

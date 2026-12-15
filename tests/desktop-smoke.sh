@@ -13,8 +13,8 @@ const full = state("full.json");
 assert.deepEqual(full.modes[full.stack.at(-1)], {maximized:true, fullscreen:true});
 const detached = state("detached.json");
 const box = detached.boxes[detached.stack.at(-1)];
-// Right rail reserves 60px. Two outer gaps and one divider leave 916px.
-assert.equal(box.width, 916 - Math.round(916*.33));
+// Right rail reserves 52px. Two outer gaps and one divider leave 924px.
+assert.equal(box.width, 924 - Math.round(924*.33));
 assert.equal(box.height, 768 - 2*16);
 assert.ok(box.x < 354);
 const resized = state("resize.json");

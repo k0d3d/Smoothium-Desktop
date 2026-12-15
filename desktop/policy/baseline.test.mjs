@@ -4,11 +4,17 @@ import {initial, reduce, arrange} from "./workspaces.ts";
 
 test("baseline overrides captured extras but preserves theme and lock policy", async () => {
   process.env.DESKTOP_BASELINE = "1";
-  process.env.DESKTOP_OPTIONS = JSON.stringify({dock:{visible:true}, panel:{cpu:true,windowButtons:true},
+  process.env.DESKTOP_OPTIONS = JSON.stringify({dock:{visible:true}, panel:{cpu:true,windowButtons:true,
+    edge:"top", size:56, paddingStart:8, margin:6},
     session:{stayAwake:true,lockOnSleep:true},theme:{glass:true,accent:"#abcdef"}});
-  const s = await import("../settings.ts");
-  assert.equal(s.dockReserve, 60);
+  process.env.DESKTOP_CONFIG = "/nonexistent/smoothium/desktop.json";
+  const s = await import("../settings.ts?baseline-panel");
+  assert.equal(s.dockReserve, 62);
   assert.equal(s.panel.cpu || s.panel.windowButtons || s.session.stayAwake || s.switcher.trackUsage, false);
+  assert.equal(s.panel.edge, "top");
+  assert.equal(s.panel.size, 56);
+  assert.equal(s.panel.paddingStart, 8);
+  assert.equal(s.panel.margin, 6);
   assert.equal(s.session.lockOnSleep,true);
   assert.equal(s.theme.accent,"#abcdef");
 });

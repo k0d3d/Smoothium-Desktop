@@ -46,11 +46,20 @@ running app to focus it or choose a window. Right-click for previews and
 pinning, Shift-click to cycle, middle-click to launch. Right-click the clock
 for notifications. `Super+S` opens Quick controls.
 
-In `scripts/desktop-config edit`, choose Lens or Form under Theme and set the
-panel edge, alignment and offset. Free placement uses X, Y and Horizontal.
-Glass and Reduce motion are independent. Restart Smoothium to load the saved
-profile. Edge panels reserve 60 logical pixels: a 52px island with equal 6px
-inner margins, 8px from the output edge. Free placement reserves none.
+In `scripts/desktop-config edit` (Desktop Settings), choose Lens or Form under
+Theme and set the panel edge, alignment and offset. Free placement uses X, Y and
+Horizontal. Panel geometry is configurable under `panel`: `size` is the island
+thickness (default 48), `iconSize` the app artwork size (default 32),
+`paddingStart` and `paddingEnd` are independent left/right inner spacing
+(top/bottom when the panel is horizontal), and `margin` is the gap from the
+output edge (default 4). The padding labels switch to Top/Bottom spacing when a
+top, bottom or horizontal free panel is selected.
+
+Saving writes the validated profile atomically; the running world watches that
+file and reloads in place, so panel, theme and placement changes apply without
+restarting the compositor or logging out. Edge panels reserve `size + margin`
+logical pixels (52px by default); free placement reserves none. Glass and
+Reduce motion are independent.
 
 ## Run
 
@@ -74,8 +83,8 @@ launcher under `/usr/local/bin` and point the entry there, then restart
 `gdm.service` after installing or editing
 `packaging/smoothium-desktop.desktop`.
 
-`SMOOTHIUM_WORLD` selects another world. `DESKTOP_OPTIONS` overrides the
-profile JSON for a single run.
+`SMOOTHIUM_WORLD` selects another world. When no profile file exists,
+`DESKTOP_OPTIONS` supplies the profile JSON for a run.
 
 ## Test
 

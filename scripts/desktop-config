@@ -16,6 +16,8 @@ config = Path(os.getenv("DESKTOP_CONFIG", Path(os.getenv("XDG_CONFIG_HOME", Path
 defaults = snapshot/"defaults.json"
 limits = {
     "panel.offset": (-32768,32768), "panel.x": (0,32768), "panel.y": (0,32768),
+    "panel.size": (24,96), "panel.iconSize": (12,48),
+    "panel.paddingStart": (0,24), "panel.paddingEnd": (0,24), "panel.margin": (0,64),
     "tiling.innerGap": (0,96), "tiling.outerGap": (0,96), "tiling.edge": (1,100),
     "dock.iconSize": (16,48), "dock.opacity": (0,100), "panel.opacity": (0,100),
     "panel.indicatorOpacity": (0,255), "panel.refreshSeconds": (1,60),
@@ -29,7 +31,8 @@ choices = {"theme.language": ("lens","form"), "panel.edge": ("right","left","top
 def panel_defaults(profile):
     profile["theme"].setdefault("language","lens")
     profile["panel"] = dict({"edge":"right","align":"center","offset":0,"x":16,"y":16,
-                             "horizontal":False,"rtl":False}, **profile["panel"])
+                             "horizontal":False,"rtl":False, "size":48,"iconSize":32,
+                             "paddingStart":4,"paddingEnd":4,"margin":4}, **profile["panel"])
 
 def write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -133,6 +136,10 @@ def validate(data, template):
                 raise ValueError(f"{key}: expected #RRGGBB")
             if isinstance(value,list) and not (1<=len(value)<=32 and all(type(x) in (int,float) and .05<=x<=.95 for x in value)):
                 raise ValueError(f"{key}: enter a JSON list of fractions from 0.05 to 0.95")
+    if "panel" in data:
+        p=data["panel"]
+        if p["size"] < p["iconSize"]+p["paddingStart"]+p["paddingEnd"]:
+            raise ValueError("panel.size: must fit icon size plus left/top and right/bottom spacing")
 
 def edit(data, template):
     import gi
@@ -141,7 +148,7 @@ def edit(data, template):
     from gi.repository import Gtk, Adw
     app = Adw.Application(application_id="dev.smoothium.DesktopPreferences")
     def activate(app):
-        win = Adw.ApplicationWindow(application=app,title="Desktop Preferences",default_width=580,default_height=720)
+        win = Adw.ApplicationWindow(application=app,title="Desktop Settings",default_width=580,default_height=720)
         layout = Adw.ToolbarView()
         header = Adw.HeaderBar()
         save = Gtk.Button(label="Save",css_classes=["suggested-action"])
@@ -152,7 +159,7 @@ def edit(data, template):
         page = Adw.PreferencesPage()
         layout.set_content(page)
         win.set_content(layout)
-        status = Gtk.Label(label="Restart Smoothium after saving. Reset restores the captured values.",wrap=True)
+        status = Gtk.Label(label="Changes apply immediately when saved. Reset restores the captured values.",wrap=True)
         layout.add_bottom_bar(status)
         controls = {}
         labels = {
@@ -167,13 +174,20 @@ def edit(data, template):
             "visitMs":"Minimum focus time (ms)","previewMs":"Preview delay (ms)",
             "idleSeconds":"Idle lock (seconds, 0 disables)","stayAwake":"Stay awake (pauses idle lock)",
             "notificationsRight":"Align banners to the right","lockOnSleep":"Lock on suspend",
+            "align":"Panel alignment","offset":"Offset along edge (px)",
+            "horizontal":"Horizontal when free","rtl":"Right-to-left reading order",
+            "size":"Panel size (px)","iconSize":"Icon size (px)",
+            "paddingStart":"Left spacing (px)","paddingEnd":"Right spacing (px)",
+            "margin":"Screen edge gap (px)","x":"Free X position (px)","y":"Free Y position (px)",
         }
+        rows = {}
         for group,fields in data.items():
             section = Adw.PreferencesGroup(title=group.title())
             page.add(section)
             for name,value in fields.items():
                 if group=="dock" and name!="visible" or group=="panel" and name not in (
-                        "edge","align","offset","x","y","horizontal","rtl"):
+                        "edge","align","offset","x","y","horizontal","rtl","size","iconSize",
+                        "paddingStart","paddingEnd","margin"):
                     continue
                 title = labels.get(name,re.sub(r"([A-Z])",r" \1",name).capitalize())
                 if group+"."+name in choices:
@@ -197,6 +211,20 @@ def edit(data, template):
                 section.add(row)
                 setter(value)
                 controls[group,name] = get,setter
+                rows[group,name] = row
+        def update_labels(*_):
+            if ("panel","paddingStart") not in rows or ("panel","edge") not in controls:
+                return
+            edge = controls["panel","edge"][0]()
+            horizontal = edge in ("top","bottom") or (
+                edge=="free" and ("panel","horizontal") in controls and controls["panel","horizontal"][0]())
+            rows["panel","paddingStart"].set_title("Top spacing (px)" if horizontal else "Left spacing (px)")
+            rows["panel","paddingEnd"].set_title("Bottom spacing (px)" if horizontal else "Right spacing (px)")
+        if ("panel","edge") in rows:
+            rows["panel","edge"].connect("notify::selected", update_labels)
+        if ("panel","horizontal") in rows:
+            rows["panel","horizontal"].connect("notify::active", update_labels)
+        update_labels()
         def restore(_):
             for (group,name),(_,setter) in controls.items():
                 setter(template[group][name])
@@ -207,7 +235,7 @@ def edit(data, template):
                              for k in fields} for g,fields in template.items()}
                 validate(result,template)
                 write(config,result)
-                status.set_label("Saved. Restart Smoothium to apply.")
+                status.set_label("Saved. Applied to the desktop.")
             except (ValueError,OSError) as error:
                 status.set_label(str(error))
         reset.connect("clicked",restore)
