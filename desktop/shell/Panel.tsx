@@ -239,13 +239,13 @@ export function Panel(props:Props) {
                     <Artwork icon={item.app?.icon} name={item.name} target={target} iconSize={rail.iconSize}/>
                   </Group> :
                   key==="calendar" && !horizontal ? (() => {
-                    const fs = target <= 32 ? 11 : 12;
+                    const fs = target <= 32 ? 10 : 11;
                     return <Group width={target} height={target} interactive={false}>
-                      <Text y={Math.round(target/2 - fs - 1)} width={target} align="center"
+                      <Text y={Math.round(target/2 - fs)} width={target} align="center"
                         font={type.mono} size={fs} weight={700} lineHeight={1} color={color.text} interactive={false}>
                         {hours}
                       </Text>
-                      <Text y={Math.round(target/2 + 1)} width={target} align="center"
+                      <Text y={Math.round(target/2)} width={target} align="center"
                         font={type.mono} size={fs} weight={500} lineHeight={1} color={color.textSecondary} interactive={false}>
                         {minutes}
                       </Text>
@@ -271,8 +271,8 @@ export function Panel(props:Props) {
                   <SymbolIcon target={target} name={key==="apps" ? "actions/view-app-grid" : status.icons[key] ?? "actions/view-more-horizontal"}/>}
                 {key==="calendar" && !!unread && <Rect
                   x={horizontal ? Math.round(target/2-2) : target-6}
-                  y={horizontal ? target-6 : 3}
-                  width={5} height={5} radius={radius.pill}
+                  y={horizontal ? target-5 : 4}
+                  width={4} height={4} radius={radius.pill}
                   fill={color.accent} interactive={false}/>}
                 {key==="tray" && trayAttention && <Rect
                   x={target-12} y={Math.round(target*0.16)} width={7} height={7} radius={radius.pill}

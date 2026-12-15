@@ -239,7 +239,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   const popupOutput = outputs.find(o => o.name === chromeOutput) ?? activeOutput;
   const utilityOutput = activeUtility ? (outputs.find(o => o.name === activeUtility.output) ?? primary) : null;
   const overviewOutput = outputs.find(o => o.name === pointerOutput) ?? activeOutput;
-  const servicesOutput = popupOutput ?? primary;
+  const servicesOutput = overviewOutput ?? primary;
   const servicesFront = state.stack.findLast(id => state.owner[id] === state.active &&
     state.monitor[id] === servicesOutput.name);
   const servicesFullscreen = servicesFront !== undefined && state.modes[state.root[servicesFront]]?.fullscreen;
@@ -422,7 +422,8 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       {/* Popups own Escape through FocusScope/keyboard grabs, so a capture overlay above them takes it first. */}
       <Shortcut keys="Print" onPress={() => void captureScreen()} />
       <Services output={servicesOutput} active={view==="desktop" && !trigger && !sharingPrompt}
-        fullscreen={!!servicesFullscreen} popup={popup} open={(name)=>openOn(servicesOutput.name,name)} />
+        fullscreen={!!servicesFullscreen} popup={popup} windows={windows} activate={finish}
+        open={(name)=>openOn(servicesOutput.name,name)} />
       <Osd output={overviewOutput} active={!busy} />
       {!busy && <SharePicker shares={shares} output={primary} />}
       {!sharingPrompt && <>

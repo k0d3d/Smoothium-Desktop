@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import {
   Group, Image, Rect, Screen, Shortcut, Text, instant, scale, translate, tween,
   useClipboard, useKeyboardGrab, usePersistentState,
-  type OutputInfo, type StagePointerEvent,
+  type OutputInfo, type StagePointerEvent, type WindowInfo,
 } from "smoothium";
 import { FocusScope, Icon, ScrollView } from "smoothium/ui";
 
+import { launchApplication, useApplications, type ApplicationInfo } from "../system/applications.js";
 import {
   absorb, clearHistory, dismiss, dismissAll, forget, hold, invoke, notify, setFullscreen,
   setQuiet, useHistory, useNotices, type Notice,
@@ -23,6 +24,8 @@ interface Props {
   open: (name: string | null) => void;
   active: boolean;
   fullscreen: boolean;
+  windows: readonly WindowInfo[];
+  activate: (id?: number) => void;
 }
 
 export interface Indicator {
@@ -196,8 +199,53 @@ function ActionChip({x, y, width, label, onPress}: {
   </Rect>;
 }
 
-function NoticeCard({notice, x, y, width: w = 364, remove, live, slideFrom = 0}: {
-  notice: Notice; x: number; y: number; width?: number; remove: () => void; live?: number; slideFrom?: number;
+function norm(value?: string): string {
+  return (value ?? "").trim().toLowerCase().replace(/\.desktop$/, "");
+}
+
+function focusNoticeTarget(
+  notice: Notice,
+  windows: readonly WindowInfo[],
+  apps: readonly ApplicationInfo[],
+  activate: (id?: number) => void,
+): boolean {
+  const hints = [norm(notice.desktop), norm(notice.app)].filter(Boolean);
+  if (!hints.length) return false;
+
+  const matchedApp = apps.find(a => {
+    const ids = [norm(a.id), norm(a.wmClass), norm(a.name)].filter(Boolean);
+    return hints.some(h => ids.some(id => id === h || id.endsWith(`.${h}`) || h.endsWith(`.${id}`)));
+  });
+  const winTokens = new Set<string>(hints);
+  if (matchedApp) {
+    for (const v of [norm(matchedApp.id), norm(matchedApp.wmClass), norm(matchedApp.name)]) {
+      if (v) winTokens.add(v);
+    }
+  }
+
+  const matchedWin = windows.find(w => {
+    const appId = norm(w.appId);
+    const title = norm(w.title);
+    for (const t of winTokens) {
+      if (appId === t || appId.endsWith(`.${t}`) || t.endsWith(`.${appId}`)) return true;
+      if (t.length >= 3 && (appId.includes(t) || title.includes(t))) return true;
+    }
+    return false;
+  });
+  if (matchedWin) {
+    activate(matchedWin.id);
+    return true;
+  }
+  if (matchedApp) {
+    launchApplication(matchedApp.id);
+    return true;
+  }
+  return false;
+}
+
+function NoticeCard({notice, x, y, width: w = 364, remove, onOpen, onAction, live, slideFrom = 0}: {
+  notice: Notice; x: number; y: number; width?: number; remove: () => void;
+  onOpen: () => void; onAction?: (key: string) => void; live?: number; slideFrom?: number;
 }) {
   const [hover, setHover] = useState(false);
   const [closeHover, setCloseHover] = useState(false);
@@ -215,14 +263,9 @@ function NoticeCard({notice, x, y, width: w = 364, remove, live, slideFrom = 0}:
   const progressY = hasBody ? 74 : 52;
   const actionsY = h - 36;
 
-  const activate = () => {
-    if (notice.hasDefault && live !== undefined) invoke(live, "default");
-    else if (live !== undefined) dismiss(live);
-  };
-
   const anim = isToast && !theme.reduceMotion ? {
     initial: {opacity: 0, transform: [translate(slideFrom, slideFrom === 0 ? 8 : 0), scale(0.97)]},
-    transition: tween(0.2, tokens.easing.snappy),
+    transition: tween(0.22, tokens.easing.snappy),
     exit: {opacity: 0, transform: [translate(slideFrom, 0), scale(0.97)], transition: tween(0.14, tokens.easing.exit)},
   } : {};
 
@@ -234,7 +277,7 @@ function NoticeCard({notice, x, y, width: w = 364, remove, live, slideFrom = 0}:
     cursor="pointer" clip
     onPointerEnter={() => { setHover(true); if (isToast) hold(true); }}
     onPointerLeave={() => { setHover(false); setCloseHover(false); if (isToast) hold(false); }}
-    onPointerDown={(e: StagePointerEvent) => e.button === 273 ? remove() : activate()}>
+    onPointerDown={(e: StagePointerEvent) => e.button === 273 ? remove() : onOpen()}>
 
     {/* Left urgency accent bar */}
     {urgencyColor && <Rect x={0} y={10} width={3} height={h - 20} radius={2}
@@ -299,13 +342,14 @@ function NoticeCard({notice, x, y, width: w = 364, remove, live, slideFrom = 0}:
       const areaW = w - 28;
       const btnW = actions.length === 1 ? areaW : Math.floor((areaW - gap) / 2);
       return <ActionChip key={a.key} x={14 + i * (btnW + gap)} y={actionsY} width={btnW}
-        label={a.label} onPress={() => invoke(live!, a.key)} />;
+        label={a.label} onPress={() => onAction ? onAction(a.key) : invoke(live!, a.key)} />;
     })}
   </Rect>;
 }
 
-export function Services({output, popup, open, active, fullscreen}: Props) {
+export function Services({output, popup, open, active, fullscreen, windows, activate}: Props) {
   const {width, height} = output;
+  const apps = useApplications();
   const [quiet, changeQuiet] = usePersistentState("desktop.quiet", false);
   const notices = useNotices();
   const history = useHistory();
@@ -320,28 +364,51 @@ export function Services({output, popup, open, active, fullscreen}: Props) {
   const pos: NoticePosition = session.notificationsPosition ||
     (session.notificationsRight ? "top-right" : "bottom-right");
 
+  function openLiveNotice(notice: Notice) {
+    if (notice.hasDefault) {
+      invoke(notice.id, "default");
+      focusNoticeTarget(notice, windows, apps, activate);
+    } else if (notice.actions && notice.actions.length === 1) {
+      invoke(notice.id, notice.actions[0]!.key);
+      focusNoticeTarget(notice, windows, apps, activate);
+    } else {
+      focusNoticeTarget(notice, windows, apps, activate);
+      dismiss(notice.id);
+    }
+  }
+
+  function openHistoryNotice(notice: Notice) {
+    open(null);
+    focusNoticeTarget(notice, windows, apps, activate);
+  }
+
   const toastW = Math.min(364, width - 32);
   const toastLayout = noticeAnchor(pos, width, toastW);
   const slideFrom = toastLayout.isRight ? 18 : toastLayout.isLeft ? -18 : 0;
 
-  // Stack live toasts neatly from the configured corner/edge without overlapping.
+  // Stack up to 3 live toasts cleanly from the configured corner/edge, plus a peeking
+  // "+N more" stack deck when additional notifications arrive.
   const toastGap = 10;
+  const maxVisibleToasts = 3;
   const placedToasts: {notice: Notice; y: number}[] = [];
-  if (!popup && notices.length) {
+  const overflowCount = popup !== "notices" ? Math.max(0, notices.length - maxVisibleToasts) : 0;
+  let stackPillY = 0;
+  if (popup !== "notices" && notices.length) {
     let cursorY = toastLayout.isBottom ? height - toastLayout.bottomPad : toastLayout.topPad;
-    for (const n of notices.slice(0, 4)) {
+    for (const n of notices.slice(0, maxVisibleToasts)) {
       const h = cardHeight(n, true);
       if (toastLayout.isBottom) {
         cursorY -= h;
-        if (cursorY < 16) break;
+        if (cursorY < 48) break;
         placedToasts.push({notice: n, y: cursorY});
         cursorY -= toastGap;
       } else {
-        if (cursorY + h > height - 16) break;
+        if (cursorY + h > height - 48) break;
         placedToasts.push({notice: n, y: cursorY});
         cursorY += h + toastGap;
       }
     }
+    stackPillY = toastLayout.isBottom ? cursorY - 26 : cursorY;
   }
 
   // Notification Center anchored near the configured corner (default: bottom-right near the panel).
@@ -372,10 +439,29 @@ export function Services({output, popup, open, active, fullscreen}: Props) {
         <Clipboard width={width} height={height} done={() => open(null)} />
       </FocusScope>}
 
-      {/* Live toast banners */}
+      {/* Peeking stack deck when 4+ live notifications are queued */}
+      {overflowCount > 0 && placedToasts.length > 0 && <>
+        <Rect x={toastLayout.x + 12} y={toastLayout.isBottom ? stackPillY + 18 : stackPillY - 4}
+          width={toastW - 24} height={14} radius={tokens.radius.control}
+          fill={tokens.color.matte} border={tokens.hairline} opacity={0.72} interactive={false} />
+        <Rect x={toastLayout.x + Math.round((toastW - 136) / 2)} y={stackPillY} width={136} height={26}
+          radius={tokens.radius.pill} fill={tokens.glassFill} blur={tokens.blur || undefined}
+          border={tokens.border} shadow={tokens.elevation.popup} cursor="pointer"
+          onPointerDown={() => open("notices")}>
+          <Text y={5} width={136} align="center" {...tokens.type.micro} font={tokens.type.mono}
+            color={tokens.color.text} interactive={false}>
+            +{overflowCount} more
+          </Text>
+        </Rect>
+      </>}
+
+      {/* Live stacked toast banners */}
       {placedToasts.map(({notice, y}) => (
         <NoticeCard key={notice.id} x={toastLayout.x} y={y} width={toastW}
-          notice={notice} live={notice.id} slideFrom={slideFrom} remove={() => dismiss(notice.id)} />
+          notice={notice} live={notice.id} slideFrom={slideFrom}
+          onOpen={() => openLiveNotice(notice)}
+          onAction={key => { invoke(notice.id, key); focusNoticeTarget(notice, windows, apps, activate); }}
+          remove={() => dismiss(notice.id)} />
       ))}
 
       {/* Redesigned Notification Center */}
@@ -449,7 +535,7 @@ export function Services({output, popup, open, active, fullscreen}: Props) {
                 <Group width={listW} height={Math.max(scrollViewport, historyCursor)}>
                   {placedHistory.map(({notice, y}) => (
                     <NoticeCard key={notice.id} notice={notice} x={0} y={y} width={listW}
-                      remove={() => forget(notice.id)} />
+                      onOpen={() => openHistoryNotice(notice)} remove={() => forget(notice.id)} />
                   ))}
                 </Group>
               </ScrollView>
