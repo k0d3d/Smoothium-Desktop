@@ -10,6 +10,9 @@ export XDG_CURRENT_DESKTOP=smoothium XDG_SESSION_TYPE=wayland
 # own children inherit them from its environment.
 export XCURSOR_SIZE="${XCURSOR_SIZE:-24}" XCOMPOSEFILE="${XCOMPOSEFILE:-$HOME/.XCompose}"
 data=$(cd "$(dirname "$0")/../data" && pwd)
+apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+mkdir -p "$apps"
+cp "$data/org.smoothium.Screenshot.desktop" "$apps/"
 config="${XDG_CONFIG_HOME:-$HOME/.config}/xdg-desktop-portal"
 mkdir -p "$config"
 [ -e "$config/smoothium-portals.conf" ] || cp "$data/smoothium-portals.conf" "$config/"
@@ -41,6 +44,8 @@ systemctl --user restart xdg-desktop-portal-gtk.service xdg-desktop-portal.servi
 if [ "${DESKTOP_LOGIN_SESSION:-}" = 1 ] && [ "${DESKTOP_AUTOSTART:-1}" != 0 ]; then
     for entry in "$HOME/.config/autostart"/*.desktop; do
         [ -f "$entry" ] || continue
+        # Avoid two portal clients competing for the same screenshot shortcuts.
+        if [ "${SMOOTHIUM_SCREENSHOT:-1}" != 0 ] && [ "${entry##*/}" = enquadre.desktop ]; then continue; fi
         grep -qiE '^(Hidden=true|X-GNOME-Autostart-enabled=false)' "$entry" && continue
         setsid gio launch "$entry" > /dev/null 2>&1 &
     done

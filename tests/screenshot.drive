@@ -1,0 +1,54 @@
+extent 2048 768
+spawn /usr/libexec/xdg-desktop-portal --replace > "$SMOOTHIUM_TEST_SCRATCH/portal.log" 2>&1
+sleep 2200
+chord super+shift+r
+sleep 550
+move 500 300
+down left
+glide 100 100 300
+up left
+sleep 650
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/toolbar.png"
+sleep 300
+move 190 335
+click left
+sleep 650
+spawn wl-paste -t image/png > "$SMOOTHIUM_TEST_SCRATCH/copy.png"
+sleep 500
+chord super+shift+r
+sleep 500
+move 100 100
+down left
+glide 500 300 300
+up left
+sleep 450
+key s
+sleep 650
+chord super+shift+r
+sleep 500
+move 1124 400
+down left
+glide 1524 570 300
+up left
+sleep 450
+key o
+sleep 950
+spawn wl-paste -t image/png > "$SMOOTHIUM_TEST_SCRATCH/unchanged.png"
+spawn grim -o HEADLESS-2 "$SMOOTHIUM_TEST_SCRATCH/retry.png"
+sleep 200
+move 1124 100
+down left
+glide 1524 300 300
+up left
+sleep 450
+move 1384 335
+spawn grim -o HEADLESS-2 "$SMOOTHIUM_TEST_SCRATCH/redrag.png"
+sleep 200
+click left
+sleep 1500
+spawn wl-paste -n -t text/plain > "$SMOOTHIUM_TEST_SCRATCH/text"
+sleep 300
+chord super+shift+s
+sleep 900
+spawn wl-paste -t image/png > "$SMOOTHIUM_TEST_SCRATCH/screen.png"
+sleep 300

@@ -10,6 +10,7 @@ import {
   type StageResizeEvent,
 } from "smoothium";
 import { Overview } from "./shell/Overview.js";
+import screenshotPlugin from "./plugins/screenshot/index.js";
 import { dragTarget, vertical, type View } from "./policy/activities.js";
 import { baseline, placement, dockReserve, theme } from "./settings.js";
 import { color, elevation } from "./ui/tokens.js";
@@ -454,6 +455,10 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
             else switchBy(swipeDelta(x,y,cancelled));
           }} />}
       </>}
+      {process.env.SMOOTHIUM_SCREENSHOT !== "0" && <screenshotPlugin.render
+        outputs={outputs} target={outputs.find(o=>o.name===pointerOutput) ?? primary}
+        blocked={sharingPrompt || !!trigger || view!=="desktop"}
+        dismiss={()=>{ superTap.current=false; open(null); }} />}
     </>
   );
 }

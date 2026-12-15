@@ -4,6 +4,11 @@
 
 ### Added
 
+- Native screenshot plugin: Super+Shift+R opens a region selector with Copy,
+  Save and local OCR-to-clipboard actions. Super+Shift+S copies the current
+  display. Both use GlobalShortcuts; the Smoothium session skips Enquadre
+  autostart while the bundled plugin is enabled.
+
 - A floating panel replaces the desktop top bar and full-height dock. Navigation,
   applications, tray and controls share a centred stack with Lens and Form
   treatments. The new Sound sheet selects PipeWire input and output routes,

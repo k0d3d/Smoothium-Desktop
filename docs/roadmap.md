@@ -8,17 +8,14 @@
 
 1. **Window ownership:** verify GTK title-bar and Super drags in both directions, including maximized windows and dialogs. Keep positions local to the owning monitor; convert through layout coordinates only during transfer. No stale previews on release, workspace changes, cancellation or unplug.
 2. **Activities:** each monitor shows its own windows. Test local and remote thumbnail drops, monitor-only drops, keyboard navigation, focus, empty workspace pruning and repeated back-and-forth moves.
-3. **Capture:** Super+Shift+S runs `enquadre --screen` (the monitor under the
-   pointer to the clipboard at once); Super+Shift+R runs `enquadre --capture`
-   (its frozen selector, then the editor). Print keeps Smoothium's native
-   capture. Enquadre's selector is a layer-shell overlay now, so it lands on
-   the requested output above the panel. Verify both on the two physical
-   displays. The session exports ScreenCast, not a general Screenshot portal;
-   Enquadre captures through wlr-screencopy.
+3. **Capture:** The native screenshot plugin uses GlobalShortcuts for
+   Super+Shift+S (copy output) and Super+Shift+R (region toolbar).
+   Verify selection, PNG paste, saving and OCR text paste on both physical
+   displays. Print keeps the full-output save-and-copy action.
 4. **Motion and theme:** check interrupted transitions, reduced motion, text clarity, preview sizing and glass contrast with light and dark content. Measure frame pacing on both monitors.
 5. **Exit:** repeat the above in daily use. Restore optional features individually only after owner confirmation.
 
-`sh tests/baseline-smoke.sh` in the Smoothium checkout exercises a real GTK header bar, Super drag, a reverse Activities transfer and a remote workspace drop on two virtual outputs. A stand-in `enquadre` records the commands the two capture shortcuts run. Physical validation is still required.
+`sh tests/baseline-smoke.sh` in the Smoothium checkout exercises a real GTK header bar, Super drag, a reverse Activities transfer and a remote workspace drop on two virtual outputs. `sh tests/screenshot-smoke.sh` exercises region actions through the real portal frontend on a private bus. Physical validation is still required.
 
 ## Physical-seat backlog
 
@@ -98,11 +95,9 @@ set changes in `desktop/desktop.tsx`. It is unit-tested but not yet accepted.
   `org.freedesktop.portal.GlobalShortcuts` and check it fires from a focused
   client, repeats once, emits `Deactivated`, does not fire while the session is
   locked, and disappears when the application exits. `tests/test-screencast.c`
-  covers the backend against a stand-in frontend. The real portal frontend and
-  Enquadre's `--portal-shortcuts` client now bind and launch both capture keys
-  against a headless Smoothium backend on a private bus; check the same on the
-  physical seat after logging into the updated compositor. Enquadre's capture
-  keys are portal bindings, not desktop command bindings.
+  covers the backend against a stand-in frontend. The native screenshot plugin
+  binds both capture keys through the real frontend in `tests/screenshot-smoke.sh`.
+  Check both actions on the physical seat after login and unlock.
 - [ ] **Layer surfaces.** Run Enquadre, slurp and Flameshot on the seat: the
   selector should cover the requested output, sit above the panel, take pointer
   and keyboard input, and disappear while locked. `tests/layer-shell-smoke.sh`
@@ -431,7 +426,7 @@ The owner asked for a real design language other agents can implement, then a fe
 - Top bar and popovers on every output; the clipboard/bell tray and the open popover follow the output you clicked. Overview opens on the pointer output.
 - Glass Quick Settings, calendar, notifications, clipboard, Displays, Share picker, dock previews and Switchboard surfaces with radius 20 / padding 12 / inner 8; iconography on every Quick Settings row and media transport; accent rationed to active rims, focus, the workspace thumb and the running dot.
 - Inter for UI and JetBrains Mono for telemetry, with Cantarell/FiraCode fallbacks; window controls use symbolic close/restore; the bar shows the installed app name, not the raw app id.
-- Design board at `desktop/design.tsx` (`sh tests/design-smoke.sh`), headless capture via `DESKTOP_SHOT`, and screenshots via Print or Quick Settings → Screenshot (saved to `~/Pictures/Screenshots`, copied to the clipboard). Super+Shift+S and Super+Shift+R run Enquadre's screen and selector captures instead.
+- Design board at `desktop/design.tsx` (`sh tests/design-smoke.sh`), headless capture via `DESKTOP_SHOT`, and screenshots via Print or Quick Settings → Screenshot (saved to `~/Pictures/Screenshots`, copied to the clipboard). See [screenshot plugin](../desktop/README.md#screenshot-plugin) for the portal actions.
 - 54 unit tests, TypeScript and the full headless suite pass, including the two-monitor overview, edge workspace, lock, recovery and design-board smokes.
 
 **Review findings**

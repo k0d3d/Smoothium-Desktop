@@ -15,12 +15,30 @@ preferences.
 | Path | What lives there |
 | --- | --- |
 | `desktop.tsx` | World entry: input, window policy wiring, screen chrome, capture, shims |
+| `plugins/screenshot/` | Bundled native region selector, local OCR, clipboard and PNG export |
 | `settings.ts` | Profile merge, baseline gate, built-in defaults and dock reserve |
 | `policy/` | Pure reducers and their tests: workspaces, overview/search, displays, dock order, idle, sharing, switching |
 | `shell/` | Surfaces: Panel, Dock, Overview, Switchboard, Session, Services, Displays, SharePicker, Authorization, Vitals |
 | `system/` | Vendored platform modules (applications, notifications, polkit, network, sound, power, media) and Python helpers |
 | `ui/` | Design tokens, primitives, motion and the token contract test |
 | `design.tsx` | Design board: every token, type role and primitive on one page |
+
+### Screenshot plugin
+
+Press **Super+Shift+R** and drag on one display. Release to keep the selection
+and toolbar open. Drag again to replace it, or **Esc** to cancel.
+
+- **Copy** (`C` or Enter) puts the selected PNG on the Wayland clipboard.
+- **Save** (`S`) writes a private PNG in `Pictures/Screenshots` (honors `XDG_PICTURES_DIR`).
+- **OCR** (`O`) copies recognized text. Recognition runs locally using Tesseract;
+  install `tesseract-ocr` and `tesseract-ocr-eng` for English. Set
+  `SMOOTHIUM_OCR_LANG` to an installed language or combination such as `eng+deu`.
+
+**Super+Shift+S** copies the current output. Print and Quick Settings still save
+and copy the full output. The bundled plugin registers both chords through
+GlobalShortcuts. Set `SMOOTHIUM_SCREENSHOT=0` before login to disable it and
+allow `enquadre.desktop` to autostart instead. The plugin is mounted directly
+by the desktop; no general third-party plugin loader is required.
 
 `policy/` modules are plain TypeScript with no Smoothium imports, so they run
 under `node --test` and can be reasoned about without a compositor.
