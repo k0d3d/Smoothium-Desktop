@@ -31,20 +31,41 @@ key Return
 sleep 700
 spawn wl-paste -t image/png > "$SMOOTHIUM_TEST_SCRATCH/region.png"
 sleep 300
+# Click outside Settings and launch another window: Settings must stay open!
+move 36 36
+click left
+sleep 250
+chord super+Return
+sleep 700
 move 190 392
 click left
-sleep 1600
+sleep 1200
 spawn grim "$SMOOTHIUM_TEST_SCRATCH/plugins.png"
 sleep 250
-move 738 394
+# Open Altscape detail page and inspect its dedicated configuration view.
+move 452 306
+click left
+sleep 500
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/altscape-detail.png"
+sleep 250
+# Return to Plugins list via the back button, then open Screenshot detail view.
+move 380 94
+click left
+sleep 400
+move 452 246
+click left
+sleep 500
+move 764 278
 click left
 chord ctrl+a
 type fra
 key Return
 sleep 700
-move 848 236
+move 848 182
 click left
 sleep 1100
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/screenshot-detail.png"
+sleep 200
 spawn sdk/bin/smoothium.mjs plugin list --json > "$SMOOTHIUM_TEST_SCRATCH/plugins.json"
 sleep 250
 move 190 196

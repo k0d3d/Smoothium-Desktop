@@ -138,5 +138,14 @@ class Plugins(unittest.TestCase):
         self.cli("update","sample",ok=False)
         self.assertEqual(self.catalog()["sample"]["version"],"1.0")
 
+    def test_setting_choices_validation(self):
+        self.manifest["settings"]["mode"] = {"type":"string","default":"grid","choices":["grid","list"]}
+        self.install()
+        self.cli("set","sample","mode","list")
+        self.assertEqual(self.catalog()["sample"]["values"]["mode"],"list")
+        self.cli("set","sample","mode","unknown",ok=False)
+        self.assertEqual(self.catalog()["sample"]["values"]["mode"],"list")
+        self.assertEqual(self.catalog()["altscape"]["settings"]["scope"]["choices"],["all","current","other"])
+
 if __name__ == "__main__":
     unittest.main()

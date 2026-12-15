@@ -56,6 +56,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   const focused = useFocusedWindow();
   const [state, dispatch] = usePersistentReducer("desktop.v1", reduce, initial);
   const [popup, open] = useState<string | null>(null);
+  const [utility, setUtility] = useState<{kind: "settings" | "displays"; output: string} | null>(null);
   const [chromeOutput, setChromeOutput] = useState("");
   const [pointerOutput, setPointerOutput] = useState("");
   const [view, setView] = useState<View>("desktop");
@@ -234,12 +235,18 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
 
   if (!primary || instance !== state.instance || !state.modes) return null;
   const popupOutput = outputs.find(o => o.name === chromeOutput) ?? activeOutput;
+  const utilityOutput = utility ? (outputs.find(o => o.name === utility.output) ?? primary) : null;
   const overviewOutput = outputs.find(o => o.name === pointerOutput) ?? activeOutput;
   const servicesOutput = popupOutput ?? primary;
   const servicesFront = state.stack.findLast(id => state.owner[id] === state.active &&
     state.monitor[id] === servicesOutput.name);
   const servicesFullscreen = servicesFront !== undefined && state.modes[state.root[servicesFront]]?.fullscreen;
   function openOn(output: string, name: string | null) {
+    if (name === "settings" || name === "displays") {
+      open(null);
+      setUtility({kind: name, output});
+      return;
+    }
     if (name) setChromeOutput(output);
     open(name);
   }
@@ -369,11 +376,11 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
           })}
           {view === "desktop" && drag && drag.source !== output.name && <Mirror window={drag.id} {...drag.box}
             x={drag.box.x-output.x} y={drag.box.y-output.y} radius={theme.radius} />}
-          {identify > 0 && <Rect width={output.width} height={output.height} fill="#0c0c14e6" interactive={false}>
+          {identify > 0 && <Rect width={output.width} height={output.height} fill={color.base} opacity={0.9} interactive={false}>
             <Text y={output.height / 2 - 76} width={output.width} align="center" size={54} weight={700}
               color={theme.accent} interactive={false}>{output.name}</Text>
             <Text y={output.height / 2 + 6} width={output.width} align="center" size={20}
-              color="white" interactive={false}>{output.description || output.model}</Text>
+              color={color.text} interactive={false}>{output.description || output.model}</Text>
           </Rect>}
           {edgeHint?.output === output.name && <Rect
             x={edgeHint.side < 0 ? 0 : output.width - 4} y={0} width={4} height={output.height}
@@ -382,6 +389,14 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
             fill={theme.accent+"44"} border={{width:2,color:theme.accent}} />}
         </Screen>
       ))}
+      {utility && utilityOutput && (
+        <Screen key={`utility:${utility.kind}`} output={utilityOutput.name}>
+          {utility.kind === "displays" && <Displays outputs={all} primary={utilityOutput} primaryName={primaryName}
+            saved={displays} onPrimary={setPrimaryName} onChange={changeDisplay}
+            onIdentify={() => setIdentify(Date.now())} close={() => setUtility(null)} />}
+          {utility.kind === "settings" && <Settings output={utilityOutput} close={() => setUtility(null)} />}
+        </Screen>
+      )}
       {outputs.map(output => {
         const frontWindow = state.stack.findLast(id => state.owner[id] === state.active && state.monitor[id] === output.name);
         const hidden = frontWindow !== undefined && state.modes[state.root[frontWindow]]?.fullscreen;
@@ -397,10 +412,6 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
             activate={id=>{open(null);finish(id);}}
             open={(key)=>openOn(output.name,key)}
             onScreenshot={() => { open(null); setTimeout(() => void captureScreen(), 150); }} />
-          {chrome && popup === "displays" && <Displays outputs={all} primary={output} primaryName={primaryName}
-            saved={displays} onPrimary={setPrimaryName} onChange={changeDisplay}
-            onIdentify={() => setIdentify(Date.now())} close={() => open(null)} />}
-          {chrome && popup === "settings" && <Settings output={output} close={() => open(null)} />}
           </>}
         </Screen>;
       })}

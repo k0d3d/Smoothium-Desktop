@@ -19,22 +19,63 @@
     "layout": {
       "label": "Layout",
       "type": "string",
-      "default": "overview"
+      "default": "overview",
+      "choices": [
+        "grid",
+        "strip",
+        "carousel",
+        "ring",
+        "list",
+        "overview",
+        "stack",
+        "dock",
+        "compact",
+        "spread",
+        "columns",
+        "fan"
+      ]
     },
     "motion": {
       "label": "Selection effect",
       "type": "string",
-      "default": "lift"
+      "default": "lift",
+      "choices": [
+        "lift",
+        "grow",
+        "bounce",
+        "glow",
+        "spotlight",
+        "outline",
+        "none"
+      ]
     },
     "opening": {
       "label": "Opening effect",
       "type": "string",
-      "default": "zoom"
+      "default": "zoom",
+      "choices": [
+        "zoom",
+        "fade",
+        "slide",
+        "rise",
+        "drop",
+        "unfold",
+        "none"
+      ]
     },
     "closing": {
       "label": "Closing effect",
       "type": "string",
-      "default": "fade"
+      "default": "fade",
+      "choices": [
+        "zoom",
+        "fade",
+        "slide",
+        "rise",
+        "drop",
+        "unfold",
+        "none"
+      ]
     },
     "speed": {
       "label": "Animation duration (ms)",
@@ -51,7 +92,12 @@
     "scope": {
       "label": "Show windows from",
       "type": "string",
-      "default": "all"
+      "default": "all",
+      "choices": [
+        "all",
+        "current",
+        "other"
+      ]
     },
     "preview": {
       "label": "Preview width",

@@ -12,7 +12,7 @@ export XDG_CURRENT_DESKTOP=smoothium XDG_DESKTOP_PORTAL_DIR="$tmp" XDG_DATA_HOME
 mkdir "$tmp/applications"
 cp data/smoothium.portal "$tmp/"
 cp data/org.smoothium.Plugins.desktop "$tmp/applications/"
-result=$(tests/headless.sh desktop/desktop.tsx tests/settings.drive 19)
+result=$(tests/headless.sh desktop/desktop.tsx tests/settings.drive 23)
 echo "$result"
 dir=${result##* }
 /usr/bin/python3 - "$dir" <<'PY'
@@ -34,6 +34,6 @@ assert "TypeError" not in log and "failed" not in log
 plugins = {p["id"]:p for p in json.loads((d/"plugins.json").read_text())}
 assert not plugins["screenshot"]["enabled"], "plugin toggle did not disable Screenshot"
 assert plugins["screenshot"]["values"]["language"]=="fra", "OCR language was not saved verbatim"
-for shot in ("desktop.png","plugins.png"):
+for shot in ("desktop.png","plugins.png","altscape-detail.png","screenshot-detail.png"):
     assert (d/shot).stat().st_size > 10000, shot
 PY

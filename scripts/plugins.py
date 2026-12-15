@@ -51,7 +51,10 @@ def valid_value(field, value):
         return type(value) is int and field.get("min",0)<=value<=field.get("max",100)
     if kind=="boolean":
         return type(value) is bool
-    return kind=="string" and isinstance(value,str) and len(value)<=256
+    if kind=="string" and isinstance(value,str) and len(value)<=256:
+        choices = field.get("choices")
+        return choices is None or value in choices
+    return False
 
 
 def inspect(directory, system=False):
@@ -84,8 +87,12 @@ def inspect(directory, system=False):
     settings = manifest.get("settings",{})
     require(isinstance(settings,dict), "invalid settings")
     for key,field in settings.items():
-        require(identifier.fullmatch(key) and isinstance(field,dict) and valid_value(field,field.get("default")),
-                f"invalid setting: {key}")
+        require(identifier.fullmatch(key) and isinstance(field,dict), f"invalid setting: {key}")
+        if "choices" in field:
+            choices = field["choices"]
+            require(field.get("type")=="string" and isinstance(choices,list) and len(choices)>=1 and
+                    all(isinstance(c,str) and 0<len(c)<=64 for c in choices), "invalid setting choices")
+        require(valid_value(field,field.get("default")), f"invalid setting: {key}")
         require(isinstance(field.get("label",key),str), "invalid setting label")
         if field["type"]=="integer":
             require(all(type(n) is int and abs(n)<=2147483647 for n in (field.get("min",0),field.get("max",100))),
@@ -291,6 +298,12 @@ def preferences(window):
             row=Adw.SpinRow.new_with_range(field.get("min",0),field.get("max",100),1)
             row.set_value(value)
             row.connect("notify::value",lambda row,_:commit(round(row.get_value())))
+        elif field.get("choices"):
+            choices=field["choices"]
+            row=Adw.ComboRow(model=Gtk.StringList.new(choices))
+            if value in choices:
+                row.set_selected(choices.index(value))
+            row.connect("notify::selected",lambda row,_:commit(choices[row.get_selected()]))
         else:
             row=Adw.EntryRow(show_apply_button=True)
             row.set_text(value)

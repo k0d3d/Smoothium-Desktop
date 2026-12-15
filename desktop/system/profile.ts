@@ -38,7 +38,7 @@ export interface PluginRow {
   bound?: string[]; unbound?: string[];
   values: Record<string, string | number | boolean>;
   settings: Record<string, {label: string; type: string; default: string | number | boolean;
-                            min?: number; max?: number}>;
+                            min?: number; max?: number; choices?: string[]}>;
   shortcuts: Record<string, [string, string]>;
 }
 
