@@ -6,9 +6,21 @@
  * appearing or its signal changing.
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
 import { useEffect, useSyncExternalStore } from "react";
 import { launch } from "smoothium";
+import {
+  emptyAdapterPrefs,
+  formatAdapterLabel,
+  parseAdapterPrefs,
+  pickPrimaryAdapter,
+  setAdapterPref,
+  type AdapterBus,
+  type AdapterPrefs,
+  type WifiAdapter,
+} from "../policy/networkAdapters.js";
 import { debounced, follow, Source } from "./source.js";
 import { call, type Outcome } from "./exec.js";
 import { isDisplayAwake } from "./displays.js";
@@ -38,18 +50,24 @@ export interface Network {
   managed: boolean;
   /** Wired links first. */
   links: Link[];
-  /** The Wi-Fi adapter, or null without one. */
+  /** The primary Wi-Fi adapter, or null without one. */
   wifi: {
     device: string;
     enabled: boolean;
     /** Bars of signal of the network it is connected to, 1..4; 0 when not connected. */
     level: number;
   } | null;
+  /** All Wi-Fi adapters detected on the machine (USB, PCI, etc.). */
+  adapters: WifiAdapter[];
+  /** Currently selected adapter for scanning/connecting in the Network sheet. */
+  activeAdapter: string | null;
   /** False when a link is up but the internet is not reachable through it (a captive portal, no route). */
   online: boolean;
   /** NetworkManager's word for it: "portal" wants a sign-in, "limited" reaches only the local network. */
   connectivity: "full" | "limited" | "portal" | "none" | "unknown";
 }
+
+export type { WifiAdapter };
 
 export interface AccessPoint {
   ssid: string;
@@ -133,17 +151,66 @@ function linkQuality(device: string): number | null {
   }
 }
 
+const adapterPrefsDir = join(process.env.XDG_DATA_HOME || join(homedir(), ".local/share"), "smoothium");
+const adapterPrefsPath = join(adapterPrefsDir, "network-adapters.json");
+
+function loadAdapterPrefs(): AdapterPrefs {
+  try {
+    if (!existsSync(adapterPrefsPath)) return emptyAdapterPrefs();
+    return parseAdapterPrefs(readFileSync(adapterPrefsPath, "utf8"));
+  } catch {
+    return emptyAdapterPrefs();
+  }
+}
+
+function saveAdapterPrefs(prefs: AdapterPrefs): void {
+  try {
+    mkdirSync(adapterPrefsDir, { recursive: true, mode: 0o700 });
+    const temp = `${adapterPrefsPath}.${process.pid}.tmp`;
+    writeFileSync(temp, JSON.stringify(prefs, null, 2), { mode: 0o600 });
+    renameSync(temp, adapterPrefsPath);
+  } catch (error) {
+    console.warn("[network] failed to save adapter preferences:", error);
+  }
+}
+
+let adapterPrefs: AdapterPrefs = loadAdapterPrefs();
+let reconciledAdapters = false;
+
+function inspectAdapterHardware(device: string): { bus: AdapterBus; driver: string } {
+  let bus: AdapterBus = "other";
+  let driver = "";
+  try {
+    const sub = basename(readlinkSync(`/sys/class/net/${device}/device/subsystem`));
+    if (sub === "usb") bus = "usb";
+    else if (sub === "pci") bus = "pci";
+  } catch {
+    if (device.startsWith("wlx")) bus = "usb";
+    else if (device.startsWith("wlp")) bus = "pci";
+  }
+  try {
+    driver = basename(readlinkSync(`/sys/class/net/${device}/device/driver`));
+  } catch {
+    // Unknown driver name.
+  }
+  return { bus, driver };
+}
+
 async function readNetwork(): Promise<Network> {
   const [devices, radio, general] = await Promise.all([
     call("nmcli", ["-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", "status"]),
     call("nmcli", ["-t", "-f", "WIFI", "radio"]),
     call("nmcli", ["-t", "-f", "CONNECTIVITY", "general", "status"]),
   ]);
-  if (!devices.ok) return { ready: true, managed: false, links: [], wifi: null, online: false, connectivity: "unknown" };
+  if (!devices.ok) {
+    return { ready: true, managed: false, links: [], wifi: null, adapters: [], activeAdapter: null, online: false, connectivity: "unknown" };
+  }
   const all = rows(devices.stdout).map(([device = "", type = "", state = "", name = ""]) => ({ device, type, state, name }));
   const up = all.filter((each) => (each.type === "ethernet" || each.type === "wifi") && each.state === "connected");
-  const [shown, frequency] = await Promise.all([
+  const wifiDevices = all.filter((each) => each.type === "wifi");
+  const [shown, wifiMeta, frequency] = await Promise.all([
     Promise.all(up.map((each) => call("nmcli", ["-t", "-f", "IP4.ADDRESS,IP4.GATEWAY", "device", "show", each.device]))),
+    Promise.all(wifiDevices.map((each) => call("nmcli", ["-t", "-f", "GENERAL.AUTOCONNECT", "device", "show", each.device]))),
     up.some((each) => each.type === "wifi")
       ? call("nmcli", ["-t", "-f", "IN-USE,FREQ", "device", "wifi", "list", "--rescan", "no"])
       : Promise.resolve(null),
@@ -164,32 +231,86 @@ async function readNetwork(): Promise<Network> {
       };
     })
     .sort((a, b) => Number(a.kind === "wifi") - Number(b.kind === "wifi") || a.device.localeCompare(b.device));
-  const adapter = all.find((each) => each.type === "wifi");
-  const connected = adapter?.state === "connected";
+
+  const radioEnabled = radio.stdout.trim() === "enabled";
+  const adapters: WifiAdapter[] = wifiDevices.map((each, index) => {
+    const hw = inspectAdapterHardware(each.device);
+    const meta = new Map(rows(wifiMeta[index]?.stdout ?? "").map(([k = "", v = ""]) => [k, v]));
+    const autoconnect = (meta.get("GENERAL.AUTOCONNECT") ?? "yes").toLowerCase() !== "no";
+    const connected = each.state === "connected";
+    const savedPref = adapterPrefs.enabled[each.device];
+    const enabled = savedPref !== undefined ? savedPref : (connected || autoconnect);
+    return {
+      device: each.device,
+      bus: hw.bus,
+      driver: hw.driver,
+      label: formatAdapterLabel(hw.bus, hw.driver, each.device),
+      state: each.state,
+      connected,
+      connection: connected ? each.name : "",
+      autoconnect,
+      enabled: radioEnabled && enabled,
+      level: connected ? signalLevel(linkQuality(each.device) ?? 100) : 0,
+    };
+  });
+
+  // Reconcile remembered disabled cards once per session startup so turned-off NICs stay off.
+  if (!reconciledAdapters && adapters.length) {
+    reconciledAdapters = true;
+    for (const a of adapters) {
+      if (adapterPrefs.enabled[a.device] === false && (a.connected || a.autoconnect)) {
+        void call("nmcli", ["device", "set", a.device, "autoconnect", "no"], 5).then(() =>
+          a.connected ? call("nmcli", ["device", "disconnect", a.device], 10) : undefined,
+        );
+      }
+    }
+  }
+
+  const primary = pickPrimaryAdapter(adapters, adapterPrefs.preferred);
   return {
     ready: true,
     managed: true,
     links,
-    wifi: adapter
+    wifi: primary
       ? {
-          device: adapter.device,
-          enabled: radio.stdout.trim() === "enabled",
-          level: connected ? signalLevel(linkQuality(adapter.device) ?? 100) : 0,
+          device: primary.device,
+          enabled: radioEnabled && adapters.some((a) => a.enabled),
+          level: primary.connected ? primary.level : 0,
         }
       : null,
+    adapters,
+    activeAdapter: primary?.device ?? null,
     online: links.length > 0 && !/^(portal|limited|none)$/.test(general.stdout.trim()),
     connectivity: (["full", "limited", "portal", "none"].find((word) => word === general.stdout.trim()) ?? "unknown") as Network["connectivity"],
   };
 }
 
 function sampleNetwork(): Network {
+  const adapters: WifiAdapter[] = [
+    {
+      device: "wlan0",
+      bus: "usb",
+      driver: "mt7601u",
+      label: "USB Wi-Fi · mt7601u",
+      state: fixtures === "empty" ? "disconnected" : "connected",
+      connected: fixtures !== "empty",
+      connection: fixtures === "empty" ? "" : "Hearth",
+      autoconnect: true,
+      enabled: true,
+      level: fixtures === "empty" ? 0 : 3,
+    },
+  ];
   const wifi = { device: "wlan0", enabled: true, level: fixtures === "empty" ? 0 : 3 };
-  if (fixtures === "empty") return { ready: true, managed: true, links: [], wifi, online: false, connectivity: "none" };
+  if (fixtures === "empty") {
+    return { ready: true, managed: true, links: [], wifi, adapters, activeAdapter: "wlan0", online: false, connectivity: "none" };
+  }
   return {
     ready: true,
     managed: true,
     links: [{ device: "wlan0", kind: "wifi", name: "Hearth", address: "192.168.1.42", gateway: "192.168.1.1", detail: "5ghz" }],
     wifi,
+    adapters,
+    activeAdapter: "wlan0",
     online: true,
     connectivity: "full",
   };
@@ -201,7 +322,7 @@ const ignoredNmDevices = /^(lo|veth|docker|br-|virbr|podman|cni-)[\w.-]*:/;
 
 const listeners = new Set<() => void>();
 
-const network = keptSource<Network>("network", { ready: false, managed: false, links: [], wifi: null, online: false, connectivity: "unknown" }, (source) => {
+const network = keptSource<Network>("network", { ready: false, managed: false, links: [], wifi: null, adapters: [], activeAdapter: null, online: false, connectivity: "unknown" }, (source) => {
   if (fixtures) {
     if (!source.value.ready) source.set(sampleNetwork());
     return () => undefined;
@@ -237,9 +358,10 @@ export function useNetwork(): Network {
   return useSyncExternalStore(network.subscribe, network.read);
 }
 
-async function readWifi(): Promise<AccessPoint[]> {
+async function readWifi(device?: string | null): Promise<AccessPoint[]> {
+  const listArgs = ["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", ...(device ? ["ifname", device] : []), "--rescan", "no"];
   const [list, saved] = await Promise.all([
-    call("nmcli", ["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", "no"]),
+    call("nmcli", listArgs),
     call("nmcli", ["-t", "-f", "NAME,TYPE", "connection", "show"]),
   ]);
   const known = new Set(rows(saved.stdout).filter(([, type]) => type === "802-11-wireless").map(([name]) => name));
@@ -310,10 +432,11 @@ const wifi = keptSource<WifiList>(
       const timer = setTimeout(() => source.set({ ...source.value, ready: true, scanning: false, networks: sampleWifi() }), 900);
       return () => clearTimeout(timer);
     }
-    const read = () => void readWifi().then((networks) => source.set({ ...source.value, ready: true, networks }));
+    const read = () => void readWifi(network.value.activeAdapter).then((networks) => source.set({ ...source.value, ready: true, networks }));
     const rescan = () => {
+      const dev = network.value.activeAdapter;
       source.set({ ...source.value, scanning: true });
-      void call("nmcli", ["device", "wifi", "rescan"], 15).then(() => {
+      void call("nmcli", ["device", "wifi", "rescan", ...(dev ? ["ifname", dev] : [])], 15).then(() => {
         source.set({ ...source.value, scanning: false });
         read();
       });
@@ -348,6 +471,60 @@ export async function setWifiEnabled(on: boolean): Promise<Outcome> {
     return { ok: true, stdout: "", error: "" };
   }
   return call("nmcli", ["radio", "wifi", on ? "on" : "off"], 10);
+}
+
+/** Enable or disable a specific Wi-Fi adapter and remember that choice across sessions. */
+export async function setAdapterEnabled(device: string, on: boolean): Promise<Outcome> {
+  adapterPrefs = setAdapterPref(adapterPrefs, device, on);
+  saveAdapterPrefs(adapterPrefs);
+  const updatedAdapters = network.value.adapters.map((a) =>
+    a.device === device ? { ...a, enabled: on, autoconnect: on, ...(on ? {} : { connected: false, connection: "", level: 0 }) } : a,
+  );
+  const primary = pickPrimaryAdapter(updatedAdapters, adapterPrefs.preferred);
+  network.set({
+    ...network.value,
+    adapters: updatedAdapters,
+    activeAdapter: primary?.device ?? null,
+    wifi: primary
+      ? { device: primary.device, enabled: updatedAdapters.some((a) => a.enabled), level: primary.connected ? primary.level : 0 }
+      : network.value.wifi,
+  });
+  if (fixtures) return { ok: true, stdout: "", error: "" };
+  if (on) {
+    await call("nmcli", ["radio", "wifi", "on"], 10);
+    await call("nmcli", ["device", "set", device, "autoconnect", "yes"], 8);
+    const outcome = await call("nmcli", ["--wait", "15", "device", "connect", device], 20);
+    void readNetwork().then((value) => {
+      network.set(value);
+      for (const listener of listeners) listener();
+    });
+    return outcome;
+  }
+  await call("nmcli", ["device", "set", device, "autoconnect", "no"], 8);
+  const outcome = await call("nmcli", ["device", "disconnect", device], 12);
+  void readNetwork().then((value) => {
+    network.set(value);
+    for (const listener of listeners) listener();
+  });
+  return outcome;
+}
+
+/** Select which Wi-Fi adapter is active for scanning and connecting. */
+export function selectWifiAdapter(device: string): void {
+  if (!network.value.adapters.some((a) => a.device === device)) return;
+  adapterPrefs = { ...adapterPrefs, preferred: device };
+  saveAdapterPrefs(adapterPrefs);
+  network.set({ ...network.value, activeAdapter: device });
+  for (const listener of listeners) listener();
+}
+
+/** Trigger an immediate Wi-Fi rescan on the active adapter. */
+export async function rescanWifi(): Promise<void> {
+  const dev = network.value.activeAdapter;
+  wifi.set({ ...wifi.value, scanning: true });
+  await call("nmcli", ["device", "wifi", "rescan", ...(dev ? ["ifname", dev] : [])], 15);
+  const networks = await readWifi(dev);
+  wifi.set({ ...wifi.value, ready: true, scanning: false, networks });
 }
 
 /** nmcli's errors as a person would say them. */
@@ -393,19 +570,20 @@ async function sampleJoin(point: AccessPoint): Promise<Outcome> {
   return { ok: true, stdout: "", error: "" };
 }
 
-export async function connectWifi(point: AccessPoint, password?: string): Promise<Outcome> {
+export async function connectWifi(point: AccessPoint, password?: string, device = network.value.activeAdapter ?? network.value.wifi?.device): Promise<Outcome> {
   wifi.set({ ...wifi.value, joining: point.ssid, busy: { ssid: point.ssid, doing: "connect" }, failed: null });
   if (fixtures) return settle(point.ssid, await sampleJoin(point));
   const wait = ["--wait", "30"];
+  const ifArgs = device ? ["ifname", device] : [];
   const outcome = point.known
-    ? await call("nmcli", [...wait, "connection", "up", "id", point.ssid], 35)
-    : await call("nmcli", [...wait, "device", "wifi", "connect", point.ssid, ...(password ? ["password", password] : [])], 35);
+    ? await call("nmcli", [...wait, "connection", "up", "id", point.ssid, ...ifArgs], 35)
+    : await call("nmcli", [...wait, "device", "wifi", "connect", point.ssid, ...ifArgs, ...(password ? ["password", password] : [])], 35);
   if (!outcome.ok && !point.known) await call("nmcli", ["connection", "delete", "id", point.ssid]);
   return settle(point.ssid, outcome);
 }
 
 /** Leaves the network the adapter is on, without forgetting it. */
-export async function disconnectWifi(point: AccessPoint): Promise<Outcome> {
+export async function disconnectWifi(point: AccessPoint, device = network.value.activeAdapter ?? network.value.wifi?.device): Promise<Outcome> {
   wifi.set({ ...wifi.value, busy: { ssid: point.ssid, doing: "disconnect" }, failed: null });
   if (fixtures) {
     await later(700);
@@ -413,7 +591,6 @@ export async function disconnectWifi(point: AccessPoint): Promise<Outcome> {
     wifi.set({ ...wifi.value, networks: wifi.value.networks.map((each) => ({ ...each, active: false })) });
     return settle(point.ssid, { ok: true, stdout: "", error: "" });
   }
-  const device = network.value.wifi?.device;
   const outcome = device ? await call("nmcli", ["device", "disconnect", device], 15) : { ok: false, stdout: "", error: "No Wi-Fi adapter" };
   return settle(point.ssid, outcome);
 }
