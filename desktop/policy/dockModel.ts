@@ -15,8 +15,47 @@ export interface Entry {
   ids: number[];
 }
 
+const genericLaunchers = new Set(["env", "sh", "bash", "flatpak", "snap", "gio", "python", "python3", "node"]);
+
+function execBasename(exec?: string): string {
+  if (!exec) return "";
+  const first = exec.trim().replace(/^["']/, "").split(/[\s"']/)[0] ?? "";
+  const base = first.split("/").pop()?.toLowerCase() ?? "";
+  return base && !genericLaunchers.has(base) ? base : "";
+}
+
+function appAliases(app: ApplicationInfo): string[] {
+  const out = new Set<string>();
+  const id = app.id.toLowerCase();
+  if (id.includes("_")) {
+    const tail = id.slice(id.lastIndexOf("_") + 1);
+    if (tail) out.add(tail);
+  }
+  if (id.includes(".")) {
+    const tail = id.slice(id.lastIndexOf(".") + 1);
+    if (tail) out.add(tail);
+  }
+  const bin = execBasename(app.exec);
+  if (bin) out.add(bin);
+  if (app.wmClass) {
+    const wm = app.wmClass.toLowerCase();
+    const dash = wm.indexOf("-");
+    if (dash > 0) out.add(wm.slice(0, dash));
+  }
+  return [...out];
+}
+
 export function entries(apps: readonly ApplicationInfo[], pins: readonly string[], windows: readonly WindowInfo[]) {
   const lookup = new Map<string,ApplicationInfo>();
+  const aliasCounts = new Map<string, number>();
+  for (const app of apps) {
+    for (const alias of appAliases(app)) aliasCounts.set(alias, (aliasCounts.get(alias) ?? 0) + 1);
+  }
+  for (const app of apps) {
+    for (const alias of appAliases(app)) {
+      if (aliasCounts.get(alias) === 1 && !lookup.has(alias)) lookup.set(alias, app);
+    }
+  }
   for (const app of apps) {
     if (app.wmClass) lookup.set(app.wmClass.toLowerCase(), app);
   }

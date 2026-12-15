@@ -31,6 +31,16 @@ test("short displays scroll rather than hiding running applications", () => {
   assert.ok(range.count*range.step<=660 && range.step>=22);
   assert.equal(dock.range(10,660,10).start,0);
 });
+test("Snap and Wayland app_ids merge into pinned desktop entries", () => {
+  const snapApps = [
+    ...apps,
+    {id:"brave_brave",name:"Brave Web Browser",wmClass:"brave-browser",exec:"/snap/bin/brave %U"},
+  ];
+  const items = dock.entries(snapApps, ["brave_brave"], [{id:10, appId:"brave", title:"Brave"}]);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].key, "brave_brave");
+  assert.deepEqual(items[0].ids, [10]);
+});
 test("month grid starts Monday and accounts for leap February", () => {
   const days = dock.monthDays(2024,1);
   assert.equal(days[3],1);
