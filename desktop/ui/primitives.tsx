@@ -6,7 +6,7 @@
 // change reaches all of them at once; none sets a color or a size of its own.
 
 import { useState } from "react";
-import { Box, Rect, type BoxProps, type Shadow } from "smoothium";
+import { Box, Rect, instant, scale, tween, type BoxProps, type Shadow } from "smoothium";
 import { Icon } from "smoothium/ui";
 import * as tokens from "./tokens.js";
 import { motionFor } from "./motion.js";
@@ -88,7 +88,8 @@ export function IconButton({
       alignItems="center"
       justifyContent="center"
       cursor={disabled ? "not-allowed" : "pointer"}
-      transition={motionFor("snappy")}
+      transform={[scale(held ? 0.97 : 1)]}
+      transition={held ? instant : tween(tokens.duration.instant, tokens.easing.snappy)}
       onPointerEnter={() => setHover(true)}
       onPointerLeave={() => { setHover(false); setHeld(false); }}
       onPointerDown={() => {

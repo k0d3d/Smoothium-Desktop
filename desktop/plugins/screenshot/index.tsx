@@ -7,6 +7,7 @@ import {
   copyData, copyToClipboard, encodePng, Rect, Screen, screenshot, Text, useKeyboardGrab,
   type OutputInfo, type Rectangle, type Screenshot, type StageDragEvent,
 } from "smoothium";
+import { Icon } from "smoothium/ui";
 import type { OverlayProps } from "../../shell/Plugins.js";
 
 function crop(frame:Screenshot, output:OutputInfo, box:Rectangle): Screenshot {
@@ -41,8 +42,8 @@ async function copyImage(png:Buffer) {
 }
 
 type Selection = Rectangle & {output:string; ready:boolean};
-function Capture({outputs,target,blocked,form,Action,notify,tokens,settings,subscribe}:OverlayProps) {
-  const {blur,border,color,elevation,glassFill,type} = tokens;
+function Capture({outputs,target,blocked,Action,notify,tokens,settings,subscribe}:OverlayProps) {
+  const {blur,border,color,elevation,glassFill,radius,space,type} = tokens;
   const [frames,setFrames] = useState<Map<string,Screenshot>>();
   const [box,select] = useState<Selection>();
   const [revision,resetDrag] = useState(0);
@@ -142,12 +143,12 @@ function Capture({outputs,target,blocked,form,Action,notify,tokens,settings,subs
     }
     const b = box?.output===name ? box : undefined;
     const right = b ? b.x+b.width : 0, bottom = b ? b.y+b.height : 0;
-    const shade = {fill:"#00000075",interactive:false} as const;
-    const barWidth = Math.min(width-8,328);
+    const shade = {fill:color.base,opacity:0.46,interactive:false} as const;
+    const barWidth = Math.min(width-8,324);
     const x = Math.max(4,Math.min(width-barWidth-4,(b ? b.x+b.width/2 : width/2)-barWidth/2));
-    const y = !b ? 32 : bottom+68<=height ? bottom+10 : b.y>=68 ? b.y-64 : height-58;
-    const labelWidth = Math.min(width,status ? 480 : 128);
-    const labelY = y+94<=height && y>=bottom ? y+60 : Math.max(0,y-38);
+    const y = !b ? 32 : bottom+64<=height ? bottom+10 : b.y>=64 ? b.y-58 : height-56;
+    const labelWidth = Math.min(width,status ? 480 : 124);
+    const labelY = y+90<=height && y>=bottom ? y+56 : Math.max(0,y-36);
     return <Screen key={name} output={name}>
       <Rect key={revision} width={width} height={height} fill="transparent" cursor="crosshair" draggable
         onDragStart={e=>drag(e)} onDrag={e=>drag(e)} onDragEnd={e=>drag(e,true)}/>
@@ -159,21 +160,28 @@ function Capture({outputs,target,blocked,form,Action,notify,tokens,settings,subs
         <Rect x={b.x} y={b.y} width={b.width} height={b.height} fill="transparent"
           border={{width:2,color:color.accent}} interactive={false}/>
       </> : <Rect {...shade} width={width} height={height}/>}
-      {(!box || b?.ready) && <Rect x={x} y={y} width={barWidth} height={54} radius={form?16:27}
-        fill={glassFill} blur={blur || undefined} shadow={elevation.rail} border={border} interactive={false}>
-        {!box || pending ? <Text {...type.label} y={17} width={barWidth} align="center" color={color.text} interactive={false}>
+      {(!box || b?.ready) && <Rect x={x} y={y} width={barWidth} height={48} radius={radius.container}
+        fill={glassFill} blur={blur || undefined} shadow={elevation.popup} border={border} interactive={false}>
+        {!box || pending ? <Text {...type.label} y={14} width={barWidth} align="center" color={color.text} interactive={false}>
           {pending ? status : "Drag to select   ·   Esc to cancel"}
-        </Text> : ["Copy","Save","OCR","×"].map((label,i) => {
-          const cell = (barWidth-64)/3, w = i===3 ? 44 : cell-4;
-          return <Action key={label} x={6+i*cell} y={5} width={w} height={44}
-            press={()=>label==="×" ? close() : void run(label)}>
-            <Text {...type.label} y={12} width={w} align="center" color={color.text} interactive={false}>{label}</Text>
-          </Action>;
-        })}
+        </Text> : <>
+          {(["Copy","Save","OCR"] as const).map((label,i) => {
+            const w = Math.floor((barWidth - 56) / 3) - space.xs;
+            const step = w + space.xs + 2;
+            return <Action key={label} x={space.sm + i * step} y={space.sm} width={w} height={32}
+              active={i===0} press={()=>void run(label)}>
+              <Text {...type.label} y={7} width={w} align="center" color={color.text} interactive={false}>{label}</Text>
+            </Action>;
+          })}
+          <Action x={barWidth - 40} y={space.sm} width={32} height={32} press={close}>
+            <Icon src="/usr/share/icons/Adwaita/symbolic/ui/window-close-symbolic.svg"
+              size={16} x={8} y={8} tint={color.textSecondary} interactive={false}/>
+          </Action>
+        </>}
       </Rect>}
       {b && !pending && <Rect x={Math.max(0,Math.min(width-labelWidth,x+(barWidth-labelWidth)/2))} y={labelY}
-        width={labelWidth} height={32} radius={12} fill={color.matte} interactive={false}>
-        <Text {...type.caption} y={8} width={labelWidth} maxLines={1} align="center"
+        width={labelWidth} height={28} radius={radius.control} fill={color.matte} border={border} interactive={false}>
+        <Text {...type.caption} font={status ? type.ui : type.mono} y={6} width={labelWidth} maxLines={1} align="center"
           color={status?color.warning:color.text} interactive={false}>{status || `${b.width} × ${b.height}`}</Text>
       </Rect>}
     </Screen>;

@@ -18,28 +18,27 @@ type SheetProps = Pick<OverlayProps, "tokens" | "Action" | "notify" | "form"> & 
   invoke: (key: string) => void | Promise<void>;
   settings: OverlayProps["settings"];
   size: number;
+  setHeight?: (height: number) => void;
 };
 
-function detail(device: Device) {
+function statusLabel(device: Device): string {
   const parts = [device.connected ? "Connected" : "Offline"];
   if (!device.paired) parts.push("Not paired");
-  if (device.battery && device.battery.level >= 0) {
-    parts.push(`Battery ${device.battery.level}%${device.battery.charging ? " · charging" : ""}`);
-  }
-  return parts.join("  ·  ");
+  else if (device.battery?.charging) parts.push("Charging");
+  return parts.join(" · ");
 }
 
 /** Panel face: opens the native KDE Connect / GSConnect device sheet. */
 export function Face({ size, tokens }: FaceProps) {
-  const glyph = Math.max(14, Math.round(size * 0.5));
+  const glyph = Math.min(tokens.icons.control, Math.max(14, size - 14));
   const at = Math.round((size - glyph) / 2);
   return <Icon src="/usr/share/icons/Adwaita/symbolic/devices/phone-symbolic.svg"
-    size={glyph} x={at} y={at} tint={tokens.color.text} interactive={false}/>;
+    size={glyph} x={at} y={at} tint={tokens.color.text} interactive={false} />;
 }
 
 /** Native device controls backed by GSConnect's installed D-Bus service. */
-export function ConnectSheet({ tokens, Action, notify, form }: SheetProps) {
-  const { color, type } = tokens;
+export function ConnectSheet({ tokens, Action, notify, setHeight }: SheetProps) {
+  const { color, hairline, radius, space, type } = tokens;
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [status, setStatus] = useState("");
   const pipe = useRef<ReturnType<typeof spawn> | null>(null);
@@ -80,70 +79,95 @@ export function ConnectSheet({ tokens, Action, notify, form }: SheetProps) {
   function preferences() {
     send({ cmd: "preferences" });
   }
+
   const devices = snapshot?.devices.slice(0, 3) ?? [];
   const more = (snapshot?.devices.length ?? 0) > 3;
-  const step = 116;
+  const cardHeight = 96;
+  const step = cardHeight + space.sm;
+  const listHeight = devices.length > 0 ? devices.length * step - space.sm : 72;
+  const statusY = listHeight + space.md;
+  const prefY = statusY + 24;
+  const totalHeight = prefY + 40;
+
+  useEffect(() => {
+    setHeight?.(totalHeight);
+  }, [setHeight, totalHeight]);
 
   return <>
-    {!snapshot && <>
-      <Text x={4} y={12} width={336} {...type.body} color={color.text} interactive={false}>
+    {!snapshot && <Rect width={344} height={72} radius={radius.container} fill={color.surface}
+      border={hairline} interactive={false}>
+      <Text x={space.md} y={14} width={320} {...type.label} color={color.text} interactive={false}>
         Connecting to GSConnect…
       </Text>
-      <Text x={4} y={38} width={336} maxLines={2} {...type.caption} color={color.textSecondary} interactive={false}>
-        KDE Connect uses the GSConnect service installed with the desktop.
+      <Text x={space.md} y={36} width={320} maxLines={2} {...type.caption} color={color.textSecondary} interactive={false}>
+        Uses the GSConnect service installed with the desktop.
       </Text>
-    </>}
-    {snapshot && !snapshot.available && <>
-      <Text x={4} y={8} width={336} maxLines={2} {...type.label} color={color.text} interactive={false}>
+    </Rect>}
+    {snapshot && !snapshot.available && <Rect width={344} height={72} radius={radius.container} fill={color.surface}
+      border={hairline} interactive={false}>
+      <Text x={space.md} y={12} width={320} maxLines={1} {...type.label} color={color.text} interactive={false}>
         {snapshot.reason || "GSConnect is unavailable"}
       </Text>
-      <Text x={4} y={34} width={336} maxLines={3} {...type.caption} color={color.textSecondary} interactive={false}>
-        KDE Connect reuses GSConnect. Install or enable GSConnect, pair your phone there, then reopen this sheet.
+      <Text x={space.md} y={34} width={320} maxLines={2} {...type.caption} color={color.textSecondary} interactive={false}>
+        Enable GSConnect and pair your phone there, then reopen this sheet.
       </Text>
-    </>}
-    {snapshot && snapshot.available && !devices.length && <>
-      <Text x={4} y={12} width={336} {...type.label} color={color.text} interactive={false}>
-        No KDE Connect devices
+    </Rect>}
+    {snapshot && snapshot.available && !devices.length && <Rect width={344} height={72} radius={radius.container}
+      fill={color.surface} border={hairline} interactive={false}>
+      <Text x={space.md} y={14} width={320} {...type.label} color={color.text} interactive={false}>
+        No paired devices
       </Text>
-      <Text x={4} y={38} width={336} maxLines={2} {...type.caption} color={color.textSecondary} interactive={false}>
+      <Text x={space.md} y={36} width={320} maxLines={2} {...type.caption} color={color.textSecondary} interactive={false}>
         Open GSConnect preferences to pair a phone or tablet.
       </Text>
-    </>}
+    </Rect>}
     {devices.map((device, i) => {
       const y = i * step;
       const press = (cmd: string) => send({ cmd, device: device.id });
-      return <Rect key={device.id} x={0} y={y} width={344} height={108}
-        radius={form ? 16 : 20} fill={color.surface} border={{ width: 1, color: color.borderSubtle }}>
-        <Rect x={12} y={12} width={40} height={40} radius={form ? 12 : 20}
-          fill={color.surfaceHover} interactive={false}/>
-        <Icon src={`/usr/share/icons/Adwaita/symbolic/devices/${device.icon}.svg`}
-          size={20} x={22} y={22} tint={color.text} interactive={false}/>
-        <Text x={62} y={10} width={270} maxLines={1} size={15} weight={600}
+      const batteryLevel = device.battery && device.battery.level >= 0 ? `${device.battery.level}%` : "";
+      return <Rect key={device.id} x={0} y={y} width={344} height={cardHeight}
+        radius={radius.container} fill={color.surface} border={hairline}>
+        <Rect x={space.md} y={space.md} width={32} height={32} radius={radius.control}
+          fill={color.surfaceHover} interactive={false}>
+          <Icon src={`/usr/share/icons/Adwaita/symbolic/devices/${device.icon}.svg`}
+            size={18} x={7} y={7} tint={device.connected ? color.text : color.textMuted} interactive={false} />
+        </Rect>
+        <Text x={54} y={10} width={batteryLevel ? 222 : 276} maxLines={1} {...type.label} weight={600}
           color={color.text} interactive={false}>{device.name}</Text>
-        <Text x={62} y={31} width={270} maxLines={1} {...type.caption}
-          color={color.textSecondary} interactive={false}>{detail(device)}</Text>
-        {!device.paired ? <Action x={12} y={60} width={150} height={36} press={() => press("pair")}>
-          <Text y={10} width={150} align="center" {...type.label}
-            color={color.text} interactive={false}>Pair device</Text>
-        </Action> : <>
-          {([["ring", "Ring"], ["ping", "Ping"], ["clipboard", "Clipboard"]] as const).map(([cmd, label], index) =>
-            <Action key={cmd} x={12 + index * 110} y={60} width={98} height={36}
-              press={() => press(cmd)}>
-              <Text y={10} width={98} align="center" {...type.caption}
+        <Rect x={54} y={33} width={6} height={6} radius={radius.pill}
+          fill={device.connected ? color.success : color.textMuted} interactive={false} />
+        <Text x={66} y={29} width={210} maxLines={1} {...type.caption}
+          color={color.textSecondary} interactive={false}>{statusLabel(device)}</Text>
+        {batteryLevel && <Text x={278} y={12} width={54} align="end" maxLines={1}
+          {...type.caption} font={type.mono}
+          color={device.battery?.charging ? color.success : color.textSecondary} interactive={false}>
+          {batteryLevel}
+        </Text>}
+        {!device.paired ? (
+          <Action x={space.md} y={54} width={140} height={32} press={() => press("pair")}>
+            <Text y={8} width={140} align="center" {...type.label}
+              color={color.text} interactive={false}>Pair device</Text>
+          </Action>
+        ) : (
+          ([["ring", "Ring"], ["ping", "Ping"], ["clipboard", "Clipboard"]] as const).map(([cmd, label], index) => (
+            <Action key={cmd} x={space.md + index * 109} y={54} width={102} height={32}
+              disabled={!device.connected} press={() => press(cmd)}>
+              <Text y={8} width={102} align="center" {...type.caption}
                 color={color.text} interactive={false}>{label}</Text>
-            </Action>)}
-        </>}
+            </Action>
+          ))
+        )}
       </Rect>;
     })}
-    <Text x={4} y={366} width={336} maxLines={1} {...type.caption}
+    <Text x={space.xs} y={statusY} width={336} maxLines={1} {...type.caption}
       color={color.textSecondary} interactive={false}>
       {status || (snapshot?.available ? (more ? "More devices in GSConnect preferences" : "Device status updates live") : "")}
     </Text>
-    <Action x={0} y={392} width={344} height={40} press={preferences}>
-      <Text x={12} y={11} width={320} maxLines={1} {...type.label}
+    <Action x={0} y={prefY} width={344} height={40} press={preferences}>
+      <Text x={space.md} y={11} width={296} maxLines={1} {...type.label}
         color={color.text} interactive={false}>Open GSConnect preferences</Text>
-      <Text x={308} y={11} width={24} align="end" {...type.label}
-        color={color.textSecondary} interactive={false}>›</Text>
+      <Icon src="/usr/share/icons/Adwaita/symbolic/actions/go-next-symbolic.svg"
+        size={16} x={316} y={12} tint={color.textSecondary} interactive={false} />
     </Action>
   </>;
 }
@@ -151,6 +175,6 @@ export function ConnectSheet({ tokens, Action, notify, form }: SheetProps) {
 const plugin: DesktopPlugin = {
   api: 1,
   face: { render: Face },
-  sheet: { render: ConnectSheet, height: 440 },
+  sheet: { render: ConnectSheet, height: 184 },
 };
 export default plugin;

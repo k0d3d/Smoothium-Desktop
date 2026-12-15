@@ -31,7 +31,7 @@ type Session = {
   workspaces:Workspaces;
 };
 const ui = {form, tokens, Action, notify, reduceMotion:theme.reduceMotion};
-type SurfaceProps = typeof ui & {settings:Settings; invoke:Listener; size:number};
+type SurfaceProps = typeof ui & {settings:Settings; invoke:Listener; size:number; setHeight?:(height:number)=>void};
 export type OverlayProps = Session & typeof ui & {
   settings:Settings; subscribe:(handler:Listener)=>()=>void;
   setSetting:(key:string,value:Settings[string])=>Promise<void>;
@@ -318,11 +318,11 @@ export function PluginFace({plugin:p,size}:{plugin:Loaded;size:number}) {
   </Boundary>;
 }
 
-export function PluginBody({plugin:p,close}:{plugin:Loaded;close:()=>void}) {
+export function PluginBody({plugin:p,close,setHeight}:{plugin:Loaded;close:()=>void;setHeight?:(height:number)=>void}) {
   const Body=p.module.sheet?.render;
   const actions=Object.keys(p.module.actions ?? p.widget.actions ?? {});
   return <Boundary plugin={p}>{Body ?
-    <Body {...ui} settings={p.values} invoke={p.invoke} size={344}/> : <>
+    <Body {...ui} settings={p.values} invoke={p.invoke} size={344} setHeight={setHeight}/> : <>
     <Text width={344} y={8} maxLines={2} {...tokens.type.body} color={tokens.color.text}>
       {expand(p,p.widget.sheet ?? p.name)}
     </Text>

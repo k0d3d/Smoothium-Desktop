@@ -298,16 +298,20 @@ const plugin: DesktopPlugin = {
   render: Switcher,
   overview: { render: OverviewProvider },
   face: {
-    render: ({ size, tokens }) => (
-      <Icon
-        src="/usr/share/icons/Adwaita/symbolic/actions/view-dual-symbolic.svg"
-        size={size / 2}
-        x={size / 4}
-        y={size / 4}
-        tint={tokens.color.text}
-        interactive={false}
-      />
-    ),
+    render: ({ size, tokens }) => {
+      const glyph = Math.min(tokens.icons.control, Math.max(14, size - 14));
+      const at = Math.round((size - glyph) / 2);
+      return (
+        <Icon
+          src="/usr/share/icons/Adwaita/symbolic/actions/view-dual-symbolic.svg"
+          size={glyph}
+          x={at}
+          y={at}
+          tint={tokens.color.text}
+          interactive={false}
+        />
+      );
+    },
   },
   sheet: { render: Gallery, height: 500 },
 };

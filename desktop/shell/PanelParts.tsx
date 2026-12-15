@@ -2,10 +2,10 @@ import { useState, type ReactNode } from "react";
 import { Group, instant, Rect, scale, Text, translate, tween, type StagePointerEvent } from "smoothium";
 import { FocusScope, Icon, ScrollView, Slider, useFocusable } from "smoothium/ui";
 import { form, panel as panelSettings, theme } from "../settings.js";
-import { border, blur, color, easing, elevation, glassFill, type } from "../ui/tokens.js";
+import { border, blur, color, easing, elevation, glassFill, icons, radius, type } from "../ui/tokens.js";
 import { sheet, type Rail } from "../policy/panelLayout.js";
 
-const symbolSize = Math.max(14, Math.round(panelSettings.iconSize * (form ? 0.75 : 0.69)));
+const symbolSize = Math.min(icons.control, Math.max(icons.tray, Math.round(panelSettings.iconSize * 0.56)));
 
 export function SymbolIcon({name,size=symbolSize,x=0,y=0,target=40}:{
   name:string;size?:number;x?:number;y?:number;target?:number;
@@ -14,13 +14,13 @@ export function SymbolIcon({name,size=symbolSize,x=0,y=0,target=40}:{
     x={x+(target-size)/2} y={y+(target-size)/2} tint={color.text} interactive={false}/>;
 }
 
-export function Action({x=0,y=0,width=40,height=40,active=false,plain=false,press,children,enter,leave}:{
-  x?:number;y?:number;width?:number;height?:number;active?:boolean;plain?:boolean;
+export function Action({x=0,y=0,width=40,height=40,active=false,plain=false,disabled=false,press,children,enter,leave}:{
+  x?:number;y?:number;width?:number;height?:number;active?:boolean;plain?:boolean;disabled?:boolean;
   press:(event?:StagePointerEvent)=>void;children:ReactNode;enter?:()=>void;leave?:()=>void;
 }) {
   const [hover,setHover]=useState(false);
   const [held,setHeld]=useState(false);
-  const focus=useFocusable({onKeyDown:e=>{
+  const focus=useFocusable({disabled,onKeyDown:e=>{
     if (e.pressed && !e.repeat && ["Return","space","KP_Enter"].includes(e.key)) {
       press();
       return true;
@@ -28,17 +28,22 @@ export function Action({x=0,y=0,width=40,height=40,active=false,plain=false,pres
   }});
   const round=width===height && width<=56;
   const inset=round && !form ? 2 : 0;
-  const lit=active && (round || form);
-  const fill=lit ? theme.accent+(hover || held ? "80" : form ? "5C" : "4D") :
-    held ? color.surfacePressed : hover ? color.surfaceHover : plain ? "#FFFFFF00" : color.surface;
-  return <Rect x={x} y={y} width={width} height={height} cursor="pointer"
-    onPointerEnter={()=>{setHover(true);enter?.();}} onPointerLeave={()=>{setHover(false);setHeld(false);leave?.();}}
-    onPointerDown={e=>{setHeld(true);press(e);}} onPointerUp={()=>setHeld(false)}>
+  const activeFill=form ? color.accent+"3F" : color.surfacePressed;
+  const fill=disabled ? (plain ? "#FFFFFF00" : color.surface) :
+    held ? color.surfacePressed :
+    hover ? color.surfaceHover :
+    active ? activeFill :
+    plain ? "#FFFFFF00" : color.surface;
+  const btnRadius=round ? (form ? radius.pill : radius.control) : radius.control;
+  const rim=!disabled && (focus.focusVisible || active) ? {width:1,color:color.accent} : undefined;
+  return <Rect x={x} y={y} width={width} height={height} cursor={disabled ? "default" : "pointer"} opacity={disabled ? 0.42 : 1}
+    onPointerEnter={()=>{if (!disabled) setHover(true);enter?.();}} onPointerLeave={()=>{setHover(false);setHeld(false);leave?.();}}
+    onPointerDown={e=>{if (!disabled) {setHeld(true);press(e);}}} onPointerUp={()=>setHeld(false)}>
     <Group width={width} height={height} transform={[scale(held && !theme.reduceMotion ? .97 : 1)]}
       transition={held || theme.reduceMotion ? instant : tween(.08,easing.snappy)}>
-      <Rect x={inset} y={inset} width={width-2*inset} height={height-2*inset} radius={round || form ? 99 : 16}
-        fill={fill} transition={held || theme.reduceMotion ? instant : tween(.12,easing.snappy)}
-        border={focus.focusVisible ? {width:1,color:color.accent} : undefined} interactive={false}/>
+      <Rect x={inset} y={inset} width={width-2*inset} height={height-2*inset} radius={btnRadius}
+        fill={fill} transition={held || theme.reduceMotion ? instant : tween(.11,easing.snappy)}
+        border={rim} interactive={false}/>
       {children}
     </Group>
   </Rect>;
@@ -69,7 +74,7 @@ export function Sheet({rail,anchor,title,close,back,action,children,bodyHeight,p
   // Keep absolute coordinates inside one child: ScrollView lays siblings out
   // in a flex column, which would otherwise add each row's height twice.
   const content=<Group width={344} height={bodyHeight}>{children}</Group>;
-  return <Rect {...box} {...reveal} radius={28} fill={glassFill} blur={blur || undefined}
+  return <Rect {...box} {...reveal} radius={radius.panel} fill={glassFill} blur={blur || undefined}
     border={border} shadow={elevation.popup} clip>
     <FocusScope trap onEscape={close}>
       <Group x={24} y={24}>

@@ -9,7 +9,7 @@ import { iconFile, launchApplication, useApplications } from "../system/applicat
 import { useTime } from "../system/clock.js";
 import { useHistory } from "../system/notifications.js";
 import { run } from "../system/source.js";
-import { blur, border, color, elevation, glassFill, type } from "../ui/tokens.js";
+import { blur, border, color, elevation, glassFill, icons, radius, type } from "../ui/tokens.js";
 import { Action, Row, Sheet, SymbolIcon } from "./PanelParts.js";
 import { Controls, useStatus } from "./Controls.js";
 import { PluginBody, PluginFace, usePlugins } from "./Plugins.js";
@@ -46,12 +46,16 @@ function Calendar({now,toggle,clock24,open}: {now:Date;toggle:()=>void;clock24:b
       {month.toLocaleDateString(undefined,{month:"long",year:"numeric"})}</Text>
     {Array.from("MTWTFSS",(day,i)=><Text key={i} x={4+i*48} y={52} width={48} align="center"
       {...type.caption} color={color.textSecondary}>{day}</Text>)}
-    {monthDays(month.getFullYear(),month.getMonth()).map((day,i)=>day &&
-      <Rect key={day} x={10+i%7*48} y={76+Math.floor(i/7)*36} width={36} height={36} radius={18}
-        fill={!offset && day===now.getDate() ? color.accent : undefined}>
-        <Text width={36} y={10} align="center" {...type.body}
-          color={!offset && day===now.getDate() ? color.onAccent : color.text}>{day}</Text>
-      </Rect>)}
+    {monthDays(month.getFullYear(),month.getMonth()).map((day,i)=>{
+      if (!day) return null;
+      const today=!offset && day===now.getDate();
+      return <Rect key={day} x={10+i%7*48} y={76+Math.floor(i/7)*36} width={36} height={36} radius={radius.control}
+        fill={today ? (form ? color.accent+"3F" : color.surfaceHover) : undefined}
+        border={today ? {width:1,color:color.accent} : undefined}>
+        <Text width={36} y={10} align="center" {...type.body} font={type.mono}
+          color={color.text}>{day}</Text>
+      </Rect>;
+    })}
     <Row y={304} label="Notifications" press={()=>open("notices")}/>
     <Row y={352} label={clock24 ? "Use 12-hour clock" : "Use 24-hour clock"} press={toggle}/>
   </>;
@@ -91,7 +95,9 @@ export function Panel(props:Props) {
   const [tip,setTip]=useState("");
   const [source,setSource]=useState("");
   const [keyboard,setKeyboard]=useState(false);
+  const [pluginHeight,setPluginHeight]=useState<number|null>(null);
   useEffect(()=>{if (!interactive || popup) setKeyboard(false);},[interactive,popup]);
+  useEffect(()=>{setPluginHeight(null);},[popup]);
   useEffect(()=>{
     setTip("");
     if (!hover || popup) return;
@@ -178,8 +184,7 @@ export function Panel(props:Props) {
                     <Rect x={1} y={7} width={14} height={1.5} fill={color.text} interactive={false}/>
                     <Rect x={6} y={7} width={4} height={3} radius={1} fill={color.text} interactive={false}/>
                   </Group> :
-                  <SymbolIcon target={target} name={key==="apps" ? "actions/view-app-grid" : status.icons[key] ?? "actions/view-more-horizontal"}
-                    size={key==="apps" ? Math.round(panel.iconSize*0.75) : undefined}/>}
+                  <SymbolIcon target={target} name={key==="apps" ? "actions/view-app-grid" : status.icons[key] ?? "actions/view-more-horizontal"}/>}
                 {key==="calendar" && !!unread && <Rect x={Math.round(target/2-2)} y={target-7} width={4} height={4} radius={2}
                   fill={color.accent} interactive={false}/>}
                 {key==="tray" && tray.items.some(i=>i.attention) && <Rect x={target-14} y={Math.round(target*0.175)} width={8} height={8} radius={4}
@@ -229,7 +234,7 @@ export function Panel(props:Props) {
             if (right || item.menu) tray.openMenu(item.key,x,y);
             else { tray.activate(item.key,false,x,y); close(); }
           }}>
-            <Group x={6} y={5}><Artwork icon={item.icon} name={item.title} target={40} tintSymbolic/></Group>
+            <Group x={6} y={5}><Artwork icon={item.icon} name={item.title} target={40} iconSize={icons.action} tintSymbolic/></Group>
             <Text x={54} y={item.tooltip && item.tooltip!==item.title ? 8 : 16} width={276} maxLines={1}
               {...type.label} color={color.text} interactive={false}>{item.title}</Text>
             {item.tooltip && item.tooltip!==item.title && <Text x={54} y={27} width={260} maxLines={1}
@@ -247,7 +252,7 @@ export function Panel(props:Props) {
     </Sheet>}
     {popup==="overflow" && <Sheet {...common} title="More applications" bodyHeight={overflow.length*48}>
       {overflow.map((item,i)=><Action key={item.key} width={344} y={i*48} press={e=>choose(item,e?.button)}>
-        <Group x={6}><Artwork icon={item.app?.icon} name={item.name}/></Group>
+        <Group x={6}><Artwork icon={item.app?.icon} name={item.name} iconSize={icons.action}/></Group>
         <Text x={54} y={12} width={276} maxLines={1} {...type.label} color={color.text} interactive={false}>{item.name}</Text>
       </Action>)}
     </Sheet>}
@@ -264,9 +269,9 @@ export function Panel(props:Props) {
         press={()=>{setPins(isPinned ? pinned.filter(id=>id!==selected.key) : [...pinned,selected.key]);close();}}/>}
     </Sheet>}
     {pluginPage && <Sheet {...common} title={pluginPage.name}
-      bodyHeight={pluginPage.module.sheet?.height ??
+      bodyHeight={pluginHeight ?? pluginPage.module.sheet?.height ??
         48*(1+Object.keys(pluginPage.module.actions ?? pluginPage.widget.actions ?? {}).length)}>
-      <PluginBody plugin={pluginPage} close={close}/>
+      <PluginBody plugin={pluginPage} close={close} setHeight={setPluginHeight}/>
     </Sheet>}
     <Controls {...props} {...common} status={status}/>
   </>;

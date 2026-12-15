@@ -2,7 +2,7 @@ import { useState, type ComponentProps } from "react";
 import { launch, Rect, Text, useIdleInhibit, usePersistentState } from "smoothium";
 import { settingsCommand } from "../policy/activities.js";
 import { usePlugins } from "./Plugins.js";
-import { form, session, theme } from "../settings.js";
+import { session } from "../settings.js";
 import { useBattery } from "../system/battery.js";
 import { useBluetooth, useBluetoothStatus, setBluetoothPower, connectDevice, disconnectDevice } from "../system/bluetooth.js";
 import { setBrightness, useBrightness } from "../system/brightness.js";
@@ -10,7 +10,7 @@ import { mediaCommand, useMedia } from "../system/media.js";
 import { useNetwork, useWifiList, setWifiEnabled, connectWifi } from "../system/network.js";
 import { setPowerProfile, usePowerProfile } from "../system/power.js";
 import { setVolume, useVolume } from "../system/sound.js";
-import { color, type } from "../ui/tokens.js";
+import { color, hairline, icons as iconSizes, radius, type } from "../ui/tokens.js";
 import { Action, Level, Row, Sheet, SymbolIcon } from "./PanelParts.js";
 import { standalone } from "./Session.js";
 import { useMixer } from "./Mixer.js";
@@ -60,7 +60,7 @@ export function Controls({status,open,lock,onScreenshot,...common}:Props) {
   const settingsButton=(name?:string)=><Action press={()=>{
     if (name) settings(name);
     else if (editor) open("settings");
-  }}><SymbolIcon name="categories/preferences-system" size={20}/></Action>;
+  }}><SymbolIcon name="categories/preferences-system" size={iconSizes.control}/></Action>;
   const footer=media ? 304 : 232;
   const mixer=useMixer(page==="sound");
   const titles:Record<string,string>={quick:"Quick controls",wifi:"Network",bluetooth:"Bluetooth",sound:"Sound",
@@ -114,11 +114,12 @@ export function Controls({status,open,lock,onScreenshot,...common}:Props) {
     {["wifi","bluetooth"].map((key,i)=>{
       const active=i ? bluetooth==="on" : !!link;
       return <Action key={key} width={168} height={64} x={i*176} active={active} press={()=>open(key)}>
-        <Rect x={12} y={14} width={36} height={36} radius={18} fill={!form && active ? theme.accent+"4D" : color.surface} interactive={false}/>
-        <SymbolIcon name={icons[key]} x={10} y={12} size={20}/>
-        <Text x={56} y={14} {...type.label} size={form ? 14 : 13} weight={600} color={color.text} interactive={false}>
+        <Rect x={12} y={14} width={36} height={36} radius={radius.control}
+          fill={color.surface} border={hairline} interactive={false}/>
+        <SymbolIcon name={icons[key]} x={10} y={12} size={iconSizes.control}/>
+        <Text x={56} y={14} {...type.label} weight={600} color={color.text} interactive={false}>
           {i ? "Bluetooth" : link?.kind==="ethernet" ? "Wired" : "Wi-Fi"}</Text>
-        <Text x={56} y={34} width={86} maxLines={1} {...type.caption} color={color.text} interactive={false}>
+        <Text x={56} y={34} width={86} maxLines={1} {...type.caption} color={color.textSecondary} interactive={false}>
           {i ? connected?.name || bluetooth : link?.name || (wifi?.enabled ? "Offline" : "Off")}</Text>
         <SymbolIcon name="actions/go-next" size={12} x={132} y={12}/>
       </Action>;
@@ -132,7 +133,7 @@ export function Controls({status,open,lock,onScreenshot,...common}:Props) {
     <Level y={136} value={volume?.volume} muted={volume?.muted} icon={icons.sound} change={setVolume} detail={()=>open("sound")}/>
     <Level y={184} value={light ? light.percent/100 : undefined} icon="status/display-brightness"
       change={v=>setBrightness(v*100,5)} detail={()=>open("display")}/>
-    {media && <Rect y={240} width={344} height={56} radius={16} fill={color.surface}>
+    {media && <Rect y={240} width={344} height={56} radius={radius.container} fill={color.surface} border={hairline}>
       <Text x={14} y={9} width={184} maxLines={1} {...type.label} color={color.text}>{media.title || media.identity}</Text>
       <Text x={14} y={30} width={184} maxLines={1} {...type.caption} color={color.textSecondary}>{media.artist}</Text>
       {(["Previous","PlayPause","Next"] as const).map((action,i)=><Action key={action} x={208+i*44} y={8}

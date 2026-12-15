@@ -6,15 +6,15 @@ click left
 sleep 900
 spawn grim "$SMOOTHIUM_TEST_SCRATCH/sheet.png"
 sleep 950
-move 880 318
+move 907 486
 click left
 sleep 600
-move 1003 318
+move 1016 486
 click left
 sleep 600
 spawn wl-copy "hello from desktop"
 sleep 500
-move 1113 318
+move 1125 486
 click left
 sleep 650
 spawn grim "$SMOOTHIUM_TEST_SCRATCH/after.png"
