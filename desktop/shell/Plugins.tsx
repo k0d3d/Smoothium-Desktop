@@ -1,0 +1,276 @@
+import { execFile, spawn } from "node:child_process";
+import { mkdirSync, renameSync, watch, writeFileSync } from "node:fs";
+import { homedir, freemem, totalmem } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { promisify } from "node:util";
+import {
+  Component, createContext, useContext, useEffect, useRef, useState,
+  type ComponentType, type ReactNode,
+} from "react";
+import { copyToClipboard, hasFeature, Text, type Feature, type OutputInfo } from "smoothium";
+import registry from "../../scripts/plugins.py?url";
+import portal from "../system/helpers/plugin-shortcuts.py?url";
+import { baseline, form } from "../settings.js";
+import { notify } from "../system/notifications.js";
+import * as tokens from "../ui/tokens.js";
+import { Action, Row } from "./PanelParts.js";
+
+type Settings = Record<string,string|number|boolean>;
+type Listener = (key:string)=>void|Promise<void>;
+type Session = {
+  outputs:OutputInfo[]; target:OutputInfo; blocked:boolean; dismiss:()=>void;
+};
+const ui = {form, tokens, Action, notify};
+type SurfaceProps = typeof ui & {settings:Settings; invoke:Listener; size:number};
+export type OverlayProps = Session & typeof ui & {
+  settings:Settings; subscribe:(handler:Listener)=>()=>void;
+};
+export interface DesktopPlugin {
+  api:1;
+  render?:ComponentType<OverlayProps>;
+  face?:{render:ComponentType<SurfaceProps>};
+  sheet?:{render:ComponentType<SurfaceProps>; height?:number};
+  actions?:Record<string,(settings:Settings)=>void|Promise<void>>;
+}
+interface Manifest {
+  id:string; name:string; active:boolean; digest:string; path:string; native:boolean;
+  contributes:string[]; permissions:string[]; requires:Feature[]; values:Settings;
+  shortcuts:Record<string,[string,string]>;
+  widget:{face?:string;sheet?:string;actions?:Record<string,{type:string;text?:string}>};
+}
+interface Loaded extends Manifest {
+  key:string; module:DesktopPlugin; fail:(error:unknown)=>void;
+  bound:(actions:string[])=>void;
+  invoke:Listener; subscribe:OverlayProps["subscribe"];
+}
+const Context = createContext<Loaded[]>([]);
+export const usePlugins = () => useContext(Context);
+
+class Boundary extends Component<{plugin:Loaded;children:ReactNode}> {
+  state = {failed:false};
+  static getDerivedStateFromError() { return {failed:true}; }
+  componentDidCatch(error:unknown) { this.props.plugin.fail(error); }
+  render() { return this.state.failed ? null : this.props.children; }
+}
+
+function expand(p:Manifest,text="") {
+  return text.replace(/\{([a-z0-9.-]+)\}/g,(_,key:string)=>{
+    if (key==="memory" && p.permissions.includes("system.metrics"))
+      return `${Math.round(100*(1-freemem()/totalmem()))}%`;
+    return Object.hasOwn(p.values,key) ? String(p.values[key]) : "";
+  });
+}
+
+async function load(p:Manifest):Promise<DesktopPlugin> {
+  const missing = p.requires.filter(feature=>!hasFeature(feature));
+  if (missing.length) throw Error(`Missing capability: ${missing.join(", ")}`);
+  if (!p.native) return {api:1};
+  const host = globalThis as typeof globalThis & {__smoothiumImport?:(path:string)=>Promise<DesktopPlugin>};
+  if (!host.__smoothiumImport) throw Error("Rebuild the Smoothium SDK for plugin support");
+  let timeout:ReturnType<typeof setTimeout>|undefined;
+  const limit = new Promise<never>((_,reject)=>{
+    timeout=setTimeout(()=>reject(Error("Import timed out")),5000);
+  });
+  const mod = await Promise.race([host.__smoothiumImport(p.path),limit]).finally(()=>clearTimeout(timeout));
+  if (mod?.api!==1) throw Error("Expected a default plugin export with api: 1");
+  if (p.contributes.includes("panel") && typeof mod.face?.render!=="function")
+    throw Error("Missing panel face");
+  if (p.contributes.includes("overlay") && typeof mod.render!=="function")
+    throw Error("Missing overlay");
+  if (mod.actions && !p.contributes.includes("actions")) throw Error("Undeclared actions");
+  if (mod.sheet && (typeof mod.sheet.render!=="function" ||
+      mod.sheet.height!==undefined && (!Number.isFinite(mod.sheet.height) || mod.sheet.height<1)))
+    throw Error("Invalid plugin sheet");
+  if (mod.actions && Object.values(mod.actions).some(action=>typeof action!=="function"))
+    throw Error("Invalid plugin action");
+  if (!p.contributes.includes("overlay") && Object.keys(p.shortcuts).some(k=>!Object.hasOwn(mod.actions ?? {},k)))
+    throw Error("Shortcut has no action");
+  return mod;
+}
+
+function Shortcuts({plugin}:{plugin:Loaded}) {
+  useEffect(()=>{
+    if (process.env.XDG_CURRENT_DESKTOP!=="smoothium" || !process.env.DBUS_SESSION_BUS_ADDRESS) return;
+    let stopped = false;
+    let retry:ReturnType<typeof setTimeout>;
+    function start() {
+      const child = spawn("/usr/bin/python3",["-I",portal,plugin.id,JSON.stringify(plugin.shortcuts)],
+        {stdio:["pipe","pipe","inherit"]});
+      child.on("error",plugin.fail);
+      const lines = createInterface({input:child.stdout});
+      lines.on("line",key=>{
+        if (stopped) return;
+        if (key.startsWith("@bound:")) plugin.bound(key.slice(7).split(",").filter(Boolean));
+        else if (Object.hasOwn(plugin.shortcuts,key)) void plugin.invoke(key);
+      });
+      child.on("close",()=>{
+        if (stopped) return;
+        plugin.bound([]);
+        retry=setTimeout(()=>{ current=start(); },1500);
+      });
+      return child;
+    }
+    let current=start();
+    return ()=>{ stopped=true; clearTimeout(retry); current.kill(); };
+  },[plugin]);
+  return null;
+}
+
+const exec = promisify(execFile);
+const directory = join(process.env.XDG_CONFIG_HOME || join(homedir(),".config"),"smoothium");
+const report = join(process.env.XDG_RUNTIME_DIR || directory,"smoothium-plugins.json");
+
+export function PluginHost({children,open,...session}:Session & {
+  children:ReactNode; open:(key:string)=>void;
+}) {
+  const [plugins,setPlugins] = useState<Loaded[]>([]);
+  const current = useRef({open,session});
+  current.current={open,session};
+  useEffect(()=>{
+    let stopped=false, generation=0;
+    let timer:ReturnType<typeof setTimeout>;
+    const cache=new Map<string,Loaded>();
+    const failed=new Map<string,string>();
+    const errors:Record<string,string>=Object.create(null);
+    const bound:Record<string,string[]>=Object.create(null);
+    let digest:Record<string,string>={};
+    function publish() {
+      if (stopped) return;
+      try {
+        const temp=`${report}.${process.pid}`;
+        writeFileSync(temp,JSON.stringify({pid:process.pid,digest,errors,bound}),{mode:0o600});
+        renameSync(temp,report);
+      } catch (error) { console.warn("[plugins] diagnostics:",error); }
+    }
+    function failure({id,digest,values}:Manifest,error:unknown) {
+      failed.set(id,digest+JSON.stringify(values));
+      errors[id]=String(error).slice(0,500);
+      console.error(`[plugin:${id}]`,errors[id]);
+      publish();
+    }
+    async function refresh() {
+      const ticket=++generation;
+      const {stdout}=await exec("/usr/bin/python3",["-I",registry,"list","--json","--live"],{
+        env:{...process.env,DESKTOP_BASELINE:baseline?"1":"0"},maxBuffer:8*1024*1024,
+      });
+      if (stopped || ticket!==generation) return;
+      const entries:Manifest[]=JSON.parse(stdout);
+      digest=Object.fromEntries(entries.map(p=>[p.id,p.digest]));
+      const next:Loaded[]=[];
+      for (const id of failed.keys()) {
+        if (!entries.some(p=>p.id===id && p.active)) {
+          failed.delete(id);
+          delete errors[id];
+        }
+      }
+      for (const p of entries) {
+        if (!p.active) continue;
+        if (failed.get(p.id)===p.digest+JSON.stringify(p.values)) continue;
+        const old=cache.get(p.id);
+        if (old?.digest===p.digest && JSON.stringify(old.values)===JSON.stringify(p.values)) {
+          next.push(old);
+          continue;
+        }
+        delete errors[p.id];
+        failed.delete(p.id);
+        try {
+          const module=old?.digest===p.digest ? old.module : await load(p);
+          if (stopped || ticket!==generation) return;
+          let listener:Listener|undefined;
+          const plugin:Loaded={...p,module,key:`plugin:${p.id}`,
+            subscribe(handler) { listener=handler; return ()=>{listener=undefined;}; },
+            bound(actions) {
+              if (stopped || cache.get(p.id)!==plugin) return;
+              bound[p.id]=actions;
+              publish();
+            },
+            fail(error) {
+              if (stopped || cache.get(p.id)!==plugin) return;
+              failure(p,error);
+              cache.delete(p.id);
+              setPlugins(list=>list.filter(item=>item!==plugin));
+            },
+            async invoke(key) {
+              if (stopped || cache.get(p.id)!==plugin || current.current.session.blocked) return;
+              try {
+                const action=p.widget.actions?.[key];
+                if (action?.type==="open") current.current.open(plugin.key);
+                else if (action?.type==="notify" && p.permissions.includes("notifications"))
+                  notify({title:p.name,body:expand(p,action.text)});
+                else if (action?.type==="copy" && p.permissions.includes("clipboard.write"))
+                  copyToClipboard(expand(p,action.text));
+                else if (module.actions && Object.hasOwn(module.actions,key)) await module.actions[key](p.values);
+                else if (listener) await listener(key);
+              } catch (error) { plugin.fail(error); }
+            },
+          };
+          next.push(plugin);
+        } catch (error) {
+          if (stopped || ticket!==generation) return;
+          failure(p,error);
+        }
+      }
+      if (stopped || ticket!==generation) return;
+      for (const id of Object.keys(bound)) {
+        if (!next.some(plugin=>plugin.id===id && cache.get(id)===plugin)) delete bound[id];
+      }
+      cache.clear();
+      for (const p of next) cache.set(p.id,p);
+      setPlugins(next);
+      publish();
+    }
+    const reload=()=>void refresh().catch(error=>console.error("[plugins]",error));
+    let watcher:ReturnType<typeof watch>|undefined;
+    try {
+      mkdirSync(directory,{recursive:true,mode:0o700});
+      watcher=watch(directory,(_,name)=>{
+        if (name && name!=="plugins.json") return;
+        clearTimeout(timer);
+        timer=setTimeout(reload,80);
+      });
+      watcher.on("error",error=>console.warn("[plugins]",error));
+    } catch (error) { console.warn("[plugins]",error); }
+    reload();
+    return ()=>{ stopped=true; clearTimeout(timer); watcher?.close(); };
+  },[]);
+  return <Context.Provider value={plugins}>
+    {children}
+    {plugins.map(p=>{
+      const Overlay=p.module.render;
+      return <Boundary key={p.id+p.digest} plugin={p}>
+        {p.contributes.includes("shortcuts") && <Shortcuts plugin={p}/>}
+        {p.contributes.includes("overlay") && Overlay &&
+          <Overlay {...ui} {...session} settings={p.values} subscribe={p.subscribe}/>}
+      </Boundary>;
+    })}
+  </Context.Provider>;
+}
+
+export function PluginFace({plugin:p,size}:{plugin:Loaded;size:number}) {
+  const Face=p.module.face?.render;
+  const [,tick]=useState(0);
+  useEffect(()=>{
+    if (!p.permissions.includes("system.metrics")) return;
+    const timer=setInterval(()=>tick(n=>n+1),3000);
+    return ()=>clearInterval(timer);
+  },[p]);
+  return <Boundary plugin={p}>{Face ?
+    <Face {...ui} settings={p.values} invoke={p.invoke} size={size}/> :
+    <Text width={size} y={(size-16)/2} {...tokens.type.caption} align="center" maxLines={1}
+      color={tokens.color.text} interactive={false}>{expand(p,p.widget.face)}</Text>}
+  </Boundary>;
+}
+
+export function PluginBody({plugin:p,close}:{plugin:Loaded;close:()=>void}) {
+  const Body=p.module.sheet?.render;
+  const actions=Object.keys(p.module.actions ?? p.widget.actions ?? {});
+  return <Boundary plugin={p}>{Body ?
+    <Body {...ui} settings={p.values} invoke={p.invoke} size={344}/> : <>
+    <Text width={344} y={8} maxLines={2} {...tokens.type.body} color={tokens.color.text}>
+      {expand(p,p.widget.sheet ?? p.name)}
+    </Text>
+    {actions.map((name,i)=><Row key={name} label={name} y={48+i*48}
+      press={()=>{close(); void p.invoke(name);}}/>)}
+  </>}</Boundary>;
+}

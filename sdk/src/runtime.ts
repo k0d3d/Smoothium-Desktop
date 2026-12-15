@@ -180,6 +180,20 @@ export async function run(options: RunOptions): Promise<void> {
   };
 
   const watcher = new SourceWatcher(() => void build());
+  // Compile extensions independently. They share the renderer and session, but
+  // a syntax error in one must never prevent the world itself from loading.
+  const host = globalThis as typeof globalThis & {__smoothiumImport?: (path:string)=>Promise<unknown>};
+  let extension = 0;
+  host.__smoothiumImport = async path => {
+    const file = join(scratch, `extension-${++extension}.mjs`);
+    const result = await bundle({...buildOptions, entryPoints:[path], outfile:file, metafile:false});
+    await writeFile(file,result.outputFiles![0]!.text);
+    try {
+      return (await import(pathToFileURL(file).href)).default;
+    } finally {
+      await rm(file,{force:true});
+    }
+  };
   let inputs = [entry];
   async function build() {
     try {
@@ -202,6 +216,7 @@ export async function run(options: RunOptions): Promise<void> {
   async function shutdown() {
     if (stopping) return;
     stopping = true;
+    delete host.__smoothiumImport;
     delete (globalThis as typeof globalThis & {__smoothiumReload?: () => void}).__smoothiumReload;
     // Unmounting first lets the world's effects stop what they started.
     session.stop();

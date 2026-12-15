@@ -1,6 +1,13 @@
 #!/usr/bin/env node
 // Direct the compositor with a TSX world: smoothium [--socket PATH] [--once] [--dev] WORLD.tsx
 import { parseArgs } from "node:util";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+if (process.argv[2] === "plugin") {
+  const cli = fileURLToPath(new URL("../../scripts/plugins.py", import.meta.url));
+  process.exit(spawnSync("/usr/bin/python3", ["-I",cli,...process.argv.slice(3)], {stdio:"inherit"}).status ?? 1);
+}
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -14,6 +21,7 @@ const { values, positionals } = parseArgs({
 
 if (values.help || positionals.length !== 1) {
   console.error("Usage: smoothium [--socket PATH] [--once] [--dev] WORLD.tsx\n\n"
+    + "       smoothium plugin {list|doctor|install|update|enable|disable|set}\n\n"
     + "  --socket PATH  Compositor socket (default: $SMOOTHIUM_SOCKET)\n"
     + "  --once         Load WORLD once instead of reloading it on change\n"
     + "  --dev          Use React's development build for detailed errors, and\n"

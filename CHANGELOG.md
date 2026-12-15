@@ -4,6 +4,12 @@
 
 ### Added
 
+- Desktop plugin host and **Desktop Settings → Plugins**. Install local plugins,
+  toggle them live, edit typed settings and diagnose problems with `smoothium
+  plugin doctor`. The panel and Quick Settings host plugin contributions, and
+  the portal registers shortcuts for enabled plugins. Screenshot now loads
+  through the host. Baseline mode pauses user plugins.
+
 - Native screenshot plugin: Super+Shift+R opens a region selector with Copy,
   Save and local OCR-to-clipboard actions. Super+Shift+S copies the current
   display. Both use GlobalShortcuts; the Smoothium session skips Enquadre

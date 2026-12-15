@@ -1,0 +1,22 @@
+extent 1024 768
+spawn sh -ec 'for id in broken widget missing good; do sdk/bin/smoothium.mjs plugin install "$PLUGIN_FIXTURE/$id"; sdk/bin/smoothium.mjs plugin enable "$id" --trust-native; done'
+sleep 2600
+spawn sdk/bin/smoothium.mjs plugin doctor > "$SMOOTHIUM_TEST_SCRATCH/report"
+chord super+s
+sleep 500
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/quick.png"
+sleep 250
+move 760 710
+click left
+sleep 450
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/widget.png"
+sleep 250
+move 760 360
+click left
+sleep 450
+spawn wl-paste -n > "$SMOOTHIUM_TEST_SCRATCH/selection"
+spawn sh -ec 'sdk/bin/smoothium.mjs plugin disable good; sdk/bin/smoothium.mjs plugin disable screenshot'
+sleep 1100
+spawn sdk/bin/smoothium.mjs plugin list > "$SMOOTHIUM_TEST_SCRATCH/end"
+spawn /usr/bin/python3 tests/plugin-settings.py > "$SMOOTHIUM_TEST_SCRATCH/gui"
+sleep 2100

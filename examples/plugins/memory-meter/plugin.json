@@ -1,0 +1,12 @@
+{
+  "id": "memory-meter",
+  "name": "Memory",
+  "version": "1.0.0",
+  "api": 1,
+  "entry": "widget.json",
+  "contributes": ["panel", "quick-settings", "actions"],
+  "permissions": ["system.metrics", "clipboard.write"],
+  "settings": {
+    "label": {"type": "string", "default": "Memory in use", "label": "Sheet label"}
+  }
+}

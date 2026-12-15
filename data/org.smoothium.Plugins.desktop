@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Smoothium Screenshot
+Name=Smoothium Plugins
 Icon=applets-screenshooter
 NoDisplay=true
 Exec=/usr/bin/true

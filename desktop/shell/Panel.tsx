@@ -12,6 +12,7 @@ import { run } from "../system/source.js";
 import { blur, border, color, elevation, glassFill, type } from "../ui/tokens.js";
 import { Action, Row, Sheet, SymbolIcon } from "./PanelParts.js";
 import { Controls, useStatus } from "./Controls.js";
+import { PluginBody, PluginFace, usePlugins } from "./Plugins.js";
 import type { useIndicators } from "./Services.js";
 
 interface Props {
@@ -75,7 +76,13 @@ export function Panel(props:Props) {
   const [clock24,setClock24]=usePersistentState("desktop.clock24",true);
   const unread=useHistory().length;
   const time=`${String(clock24 ? now.getHours() : now.getHours()%12 || 12).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`;
-  const rail=panelLayout(width,height,items.length,placement,panel);
+  const plugins=usePlugins();
+  const faces=plugins.filter(p=>p.contributes.includes("panel")).map(p=>p.key);
+  const pluginPage=plugins.find(p=>p.key===popup);
+  useEffect(()=>{
+    if (popup?.startsWith("plugin:") && !pluginPage) open(null);
+  },[popup,pluginPage]);
+  const rail=panelLayout(width,height,items.length,placement,panel,faces);
   const {horizontal,far,target,thickness,paddingStart,paddingEnd,cell}=rail;
   const [hover,setHover]=useState("");
   const [tip,setTip]=useState("");
@@ -107,7 +114,8 @@ export function Panel(props:Props) {
     calendar:now.toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"}),...status.labels};
   const hint=sheet(rail,tip,206,34);
   const overflow=items.slice(rail.visible);
-  const more=["apps","spaces",...(overflow.length ? ["overflow"] : []),"tray","quick","calendar"];
+  for (const plugin of plugins) labels[plugin.key]=plugin.name;
+  const more=["apps","spaces",...(overflow.length ? ["overflow"] : []),...faces,"tray","quick","calendar"];
   const common={rail,anchor,close,page:popup ?? ""};
   const isPinned=selected && pinned.includes(selected.key);
   const list=popup==="more" ? more : [];
@@ -123,6 +131,7 @@ export function Panel(props:Props) {
         onPointerEnter={props.enter}>
         {group.keys.map((key,i)=>{
           const item=appFor(key);
+          const plugin=plugins.find(p=>p.key===key);
           const active=item?.ids.includes(focused ?? -1);
           const divider=item && pinned.length && item===items[pinned.length];
           const mark=active ? 12 : 4;
@@ -146,7 +155,8 @@ export function Panel(props:Props) {
                   else if (key==="calendar" && e?.button===273) open("notices");
                   else selectKey(key);
                 }}>
-                {item ? <Artwork icon={item.app?.icon} name={item.name} target={target} iconSize={rail.iconSize}/> :
+                {plugin ? <PluginFace plugin={plugin} size={target}/> :
+                  item ? <Artwork icon={item.app?.icon} name={item.name} target={target} iconSize={rail.iconSize}/> :
                   key==="calendar" || key==="overflow" || (key==="spaces" && spaces>4) ?
                     <Text y={Math.round((target-16)/2)} x={Math.round(target/2-24)} width={48} align="center" {...type.label}
                       font={type.mono} color={color.text} interactive={false}>
@@ -214,6 +224,11 @@ export function Panel(props:Props) {
       })}
       {selected.app && <Row y={selected.ids.length*64} label={isPinned ? "Remove from Favorites" : "Add to Favorites"}
         press={()=>{setPins(isPinned ? pinned.filter(id=>id!==selected.key) : [...pinned,selected.key]);close();}}/>}
+    </Sheet>}
+    {pluginPage && <Sheet {...common} title={pluginPage.name}
+      bodyHeight={pluginPage.module.sheet?.height ??
+        48*(1+Object.keys(pluginPage.module.actions ?? pluginPage.widget.actions ?? {}).length)}>
+      <PluginBody plugin={pluginPage} close={close}/>
     </Sheet>}
     <Controls {...props} {...common} status={status}/>
   </>;

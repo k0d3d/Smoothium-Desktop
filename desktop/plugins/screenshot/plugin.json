@@ -4,8 +4,11 @@
   "version": "1.0.0",
   "api": 1,
   "entry": "index.tsx",
-  "contributes": ["actions", "shortcuts"],
-  "permissions": ["screen.capture", "clipboard.write", "pictures.write", "process.ocr"],
+  "contributes": ["overlay", "actions", "shortcuts"],
+  "permissions": ["screen.capture", "clipboard.write", "pictures.write", "process.ocr", "input.shortcuts"],
+  "settings": {
+    "language": {"label":"OCR language", "type":"string", "default":"eng"}
+  },
   "shortcuts": {
     "region": ["Select a screenshot region", "LOGO+SHIFT+r"],
     "screen": ["Copy the current screen", "LOGO+SHIFT+s"]

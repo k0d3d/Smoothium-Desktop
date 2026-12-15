@@ -8,7 +8,7 @@ export XDG_DESKTOP_PORTAL_DIR="$fixture" SHARING=1 SIZE=1024x768 OUTPUTS=2 ONCE=
 cp data/smoothium.portal "$fixture/"
 export XDG_DATA_HOME="$fixture"
 mkdir "$fixture/applications"
-cp data/org.smoothium.Screenshot.desktop "$fixture/applications/"
+cp data/org.smoothium.Plugins.desktop "$fixture/applications/"
 /usr/bin/python3 - <<'PY'
 from PIL import Image, ImageDraw, ImageFont
 import os
@@ -17,7 +17,7 @@ ImageDraw.Draw(im).text((140,160), "Hello Smoothium\nSettings and shortcuts", fi
                         font=ImageFont.truetype("DejaVuSans.ttf", 13))
 im.save(os.environ["DESKTOP_WALLPAPER"])
 PY
-result=$(tests/headless.sh desktop/desktop.tsx tests/screenshot.drive 17)
+result=$(tests/headless.sh desktop/desktop.tsx tests/screenshot.drive 21)
 echo "$result"
 /usr/bin/python3 - "${result##* }" <<'PY'
 from pathlib import Path
@@ -33,4 +33,7 @@ assert (d/"unchanged.png").read_bytes() == (d/"copy.png").read_bytes()
 text = (d/"text").read_text()
 assert "Hello Smoothium" in text and "Settings and shortcuts" in text, text
 assert Image.open(d/"screen.png").size == (1024,768)
+assert "/plugin" not in (d/"disabled").read_text()
+assert "/plugin" in (d/"enabled").read_text()
+assert "bound: region, screen" in (d/"doctor").read_text()
 PY

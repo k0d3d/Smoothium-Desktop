@@ -12,7 +12,7 @@ export XCURSOR_SIZE="${XCURSOR_SIZE:-24}" XCOMPOSEFILE="${XCOMPOSEFILE:-$HOME/.X
 data=$(cd "$(dirname "$0")/../data" && pwd)
 apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 mkdir -p "$apps"
-cp "$data/org.smoothium.Screenshot.desktop" "$apps/"
+cp "$data/org.smoothium.Plugins.desktop" "$apps/"
 config="${XDG_CONFIG_HOME:-$HOME/.config}/xdg-desktop-portal"
 mkdir -p "$config"
 [ -e "$config/smoothium-portals.conf" ] || cp "$data/smoothium-portals.conf" "$config/"

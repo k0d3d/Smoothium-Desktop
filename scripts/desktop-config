@@ -155,6 +155,7 @@ def fit_panel(changed, size, icon, start, end):
 
 def edit(data, template):
     import gi
+    import plugins
     gi.require_version("Gtk","4.0")
     gi.require_version("Adw","1")
     from gi.repository import Gtk, Adw
@@ -173,10 +174,18 @@ def edit(data, template):
         header.pack_end(save)
         layout.add_top_bar(header)
         page = Adw.PreferencesPage()
-        layout.set_content(page)
+        pages = Gtk.Stack()
+        pages.add_titled(page,"desktop","Desktop")
+        pages.add_titled(plugins.preferences(win),"plugins","Plugins")
+        header.set_title_widget(Gtk.StackSwitcher(stack=pages))
+        layout.set_content(pages)
         win.set_content(layout)
         status = Gtk.Label(label="Changes apply immediately when saved. Reset restores the captured values.",wrap=True)
         layout.add_bottom_bar(status)
+        def show_actions(*_):
+            for widget in (save,reset,status):
+                widget.set_visible(pages.get_visible_child_name()=="desktop")
+        pages.connect("notify::visible-child-name",show_actions)
         controls = {}
         labels = {
             "auto":"Automatically tile new windows","edge":"Snap distance (px)",

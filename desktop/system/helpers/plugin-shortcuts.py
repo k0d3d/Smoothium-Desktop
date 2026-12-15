@@ -1,13 +1,13 @@
 """Own a single GlobalShortcuts session for the lifetime of the plugin."""
 import json
 import sys
-from pathlib import Path
 from gi.repository import Gio, GLib
 
 name = "org.freedesktop.portal.Desktop"
 path = "/org/freedesktop/portal/desktop"
 interface = "org.freedesktop.portal.GlobalShortcuts"
-keys = json.loads(Path(__file__).with_name("plugin.json").read_text())["shortcuts"]
+plugin = sys.argv[1]
+keys = json.loads(sys.argv[2])
 loop = GLib.MainLoop()
 bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
 session = request = None
@@ -19,7 +19,8 @@ def call(method, args):
         request, = bus.call_sync(name, path, interface, method, args, None,
                                  Gio.DBusCallFlags.NONE, 5000, None).unpack()
     except GLib.Error as error:
-        print("[screenshot]", error, file=sys.stderr)
+        print(f"[{plugin}]", error, file=sys.stderr)
+        print("@bound:", flush=True)
         # At login setup-desktop-session replaces the previous desktop's portal.
         # Wait for that owner change rather than repeating a declined request.
         request = "unavailable"
@@ -31,7 +32,8 @@ def response(conn, sender, obj, iface, signal, args):
         return
     status, result = args.unpack()
     if status:
-        print("[screenshot] shortcut request declined", file=sys.stderr)
+        print(f"[{plugin}] shortcut request declined", file=sys.stderr)
+        print("@bound:", flush=True)
         return
     if session is None:
         session = result["session_handle"]
@@ -41,7 +43,8 @@ def response(conn, sender, obj, iface, signal, args):
         call("BindShortcuts", GLib.Variant("(oa(sa{sv})sa{sv})", (session, bindings, "", {})))
     else:
         bound = [key for key, props in result["shortcuts"] if props.get("trigger_description")]
-        print("[screenshot] portal bound:", *bound, file=sys.stderr, flush=True)
+        print("@bound:"+",".join(sorted(bound)), flush=True)
+        print(f"[{plugin}] portal bound:", *bound, file=sys.stderr, flush=True)
 
 
 def activated(conn, sender, obj, iface, signal, args):
@@ -53,12 +56,12 @@ def activated(conn, sender, obj, iface, signal, args):
 def appeared(conn, service, owner):
     try:
         bus.call_sync(name, path, "org.freedesktop.host.portal.Registry", "Register",
-                      GLib.Variant("(sa{sv})", ("org.smoothium.Screenshot", {})),
+                      GLib.Variant("(sa{sv})", ("org.smoothium.Plugins", {})),
                       None, Gio.DBusCallFlags.NONE, 5000, None)
     except GLib.Error as error:
-        print("[screenshot] portal registration:", error, file=sys.stderr)
+        print(f"[{plugin}] portal registration:", error, file=sys.stderr)
     call("CreateSession", GLib.Variant("(a{sv})", ({
-        "session_handle_token": GLib.Variant("s", "screenshot")},)))
+        "session_handle_token": GLib.Variant("s", "plugin")},)))
 
 
 def vanished(*_):

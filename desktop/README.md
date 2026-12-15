@@ -23,6 +23,15 @@ preferences.
 | `ui/` | Design tokens, primitives, motion and the token contract test |
 | `design.tsx` | Design board: every token, type role and primitive on one page |
 
+### Plugins
+
+Open **Desktop Settings → Plugins** to install a folder, inspect permissions,
+enable or disable a plugin, change its settings or update it from its local
+source. Switches take effect without saving the Desktop tab or restarting the
+world. Use the refresh button to see changes made outside the window.
+Baseline mode pauses user plugins. See the [plugin guide](../docs/plugins.md)
+for the CLI, examples and permission model.
+
 ### Screenshot plugin
 
 Press **Super+Shift+R** and drag on one display. Release to keep the selection
@@ -37,8 +46,9 @@ and toolbar open. Drag again to replace it, or **Esc** to cancel.
 **Super+Shift+S** copies the current output. Print and Quick Settings still save
 and copy the full output. The bundled plugin registers both chords through
 GlobalShortcuts. Set `SMOOTHIUM_SCREENSHOT=0` before login to disable it and
-allow `enquadre.desktop` to autostart instead. The plugin is mounted directly
-by the desktop; no general third-party plugin loader is required.
+allow `enquadre.desktop` to autostart instead. Screenshot is enabled by default
+through the plugin registry, including in baseline mode. Set **OCR language**
+in the Plugins tab and press Enter; `SMOOTHIUM_OCR_LANG` overrides it if set.
 
 `policy/` modules are plain TypeScript with no Smoothium imports, so they run
 under `node --test` and can be reasoned about without a compositor.

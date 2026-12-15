@@ -52,3 +52,12 @@ chord super+shift+s
 sleep 900
 spawn wl-paste -t image/png > "$SMOOTHIUM_TEST_SCRATCH/screen.png"
 sleep 300
+spawn sdk/bin/smoothium.mjs plugin disable screenshot
+sleep 850
+spawn busctl --user tree org.freedesktop.portal.Desktop > "$SMOOTHIUM_TEST_SCRATCH/disabled"
+sleep 250
+spawn sdk/bin/smoothium.mjs plugin enable screenshot
+sleep 1100
+spawn busctl --user tree org.freedesktop.portal.Desktop > "$SMOOTHIUM_TEST_SCRATCH/enabled"
+spawn sdk/bin/smoothium.mjs plugin doctor > "$SMOOTHIUM_TEST_SCRATCH/doctor"
+sleep 400

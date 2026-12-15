@@ -5,6 +5,7 @@
     "design.tsx",
     "*.ts",
     "shell/*.tsx",
+    "plugins/*/*.tsx",
     "policy/*.ts",
     "system/*.ts",
     "ui/*.ts",

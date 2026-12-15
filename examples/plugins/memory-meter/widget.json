@@ -1,0 +1,7 @@
+{
+  "face": "{memory}",
+  "sheet": "{label}: {memory}",
+  "actions": {
+    "copy": {"type": "copy", "text": "{label}: {memory}"}
+  }
+}

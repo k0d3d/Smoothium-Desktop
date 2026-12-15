@@ -2,6 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {panelLayout, sheet} from "./panelLayout.ts";
 
+test("plugin cells participate in layout and fold into More on small outputs",()=>{
+  const keys=["plugin:a","plugin:b"];
+  const normal=panelLayout(1920,1080,2,{}, {},keys);
+  assert.ok(normal.groups.some(g=>keys.every(key=>g.keys.includes(key))));
+  const tiny=panelLayout(1024,170,8,{}, {},keys);
+  assert.ok(tiny.groups.flatMap(g=>g.keys).includes("more"));
+  assert.ok(tiny.groups.every(g=>g.y>=4 && g.y+g.height<=166));
+});
+
 test("four islands centre as one and the sheet clears the rim",()=>{
   const rail = panelLayout(1920,1080,4);
   assert.deepEqual(rail.groups.map(g=>[g.x,g.y,g.height]),[

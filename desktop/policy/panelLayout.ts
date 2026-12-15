@@ -38,7 +38,7 @@ export const RAIL = {
 const clamp = (value:number, low:number, high:number) => Math.max(low,Math.min(Math.round(value),high));
 
 export function panelLayout(width:number,height:number,apps:number,placement:Placement={},
-                            metrics:PanelMetrics={}) {
+                            metrics:PanelMetrics={},plugins:readonly string[]=[]) {
   const {edge="right",align="center",offset=0} = placement;
   const thickness = Math.max(16,Math.round(metrics.size ?? RAIL.size));
   const paddingStart = Math.max(0,Math.round(metrics.paddingStart ?? RAIL.paddingStart));
@@ -56,14 +56,15 @@ export function panelLayout(width:number,height:number,apps:number,placement:Pla
   const navigation = ["apps","spaces"];
   const system = ["wifi","bluetooth","sound","quick","calendar"];
   // Navigation, tray and system fit, leaving room for an apps island between.
-  const fixed = () => length(2)+length(1)+length(system.length)+2*RAIL.gap;
+  const fixed = () => length(2)+length(1)+length(system.length)+2*RAIL.gap+
+    (plugins.length ? length(plugins.length)+RAIL.gap : 0);
   if (fixed()+(apps ? length(apps)+RAIL.gap : 0)>limit) system.splice(0,3);
   const space = limit-fixed()-RAIL.gap;
   const slots = Math.max(0,Math.floor((space-paddingStart-paddingEnd+RAIL.inner)/cell));
   const visible = apps>slots ? Math.max(0,slots-1) : apps;
   const keys = Array.from({length:visible},(_,i)=>`app:${i}`);
   if (visible<apps) keys.push("overflow");
-  let sets = [navigation,keys,["tray"],system].filter(s=>s.length);
+  let sets = [navigation,keys,[...plugins],["tray"],system].filter(s=>s.length);
   if (fixed()>limit || (apps && !slots)) {
     const fallbacks = [["more","quick","calendar"],["more","calendar"],["more"]];
     sets = [fallbacks.find(keys=>length(keys.length)<=limit) ?? ["more"]];

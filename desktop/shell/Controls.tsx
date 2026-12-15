@@ -1,6 +1,7 @@
 import { useState, type ComponentProps } from "react";
 import { launch, Rect, Text, useIdleInhibit, usePersistentState } from "smoothium";
 import { settingsCommand } from "../policy/activities.js";
+import { usePlugins } from "./Plugins.js";
 import { form, session, theme } from "../settings.js";
 import { useBattery } from "../system/battery.js";
 import { useBluetooth, useBluetoothStatus, setBluetoothPower, connectDevice, disconnectDevice } from "../system/bluetooth.js";
@@ -38,6 +39,7 @@ type Props=Pick<ComponentProps<typeof Sheet>,"rail"|"anchor"|"close"|"page"> & {
 
 export function Controls({status,open,lock,onScreenshot,...common}:Props) {
   const {page,close}=common;
+  const plugins=usePlugins().filter(p=>p.contributes.includes("quick-settings"));
   const {wifi,volume,bluetooth,link,icons}=status;
   const devices=useBluetooth(page==="bluetooth" || page==="quick");
   const networks=useWifiList(page==="wifi");
@@ -105,7 +107,7 @@ export function Controls({status,open,lock,onScreenshot,...common}:Props) {
     }}/>
   </Sheet>;
   const connected=devices.devices.find(d=>d.connected);
-  return <Sheet {...sheetProps} action={settingsButton()} bodyHeight={footer+40}>
+  return <Sheet {...sheetProps} action={settingsButton()} bodyHeight={footer+40+plugins.length*48}>
     {["wifi","bluetooth"].map((key,i)=>{
       const active=i ? bluetooth==="on" : !!link;
       return <Action key={key} width={168} height={64} x={i*176} active={active} press={()=>open(key)}>
@@ -137,5 +139,6 @@ export function Controls({status,open,lock,onScreenshot,...common}:Props) {
       press={()=>{if (battery) open("power"); else if (editor) {close();launch([editor,"edit"]);} else open("sound");}}/>
     <Row x={160} y={footer} width={84} label="Lock" press={()=>{close();lock();}}/>
     <Row x={252} y={footer} width={92} label="Power" press={()=>open("power")}/>
+    {plugins.map((p,i)=><Row key={p.id} y={footer+48+i*48} label={p.name} press={()=>open(p.key)}/>)}
   </Sheet>;
 }

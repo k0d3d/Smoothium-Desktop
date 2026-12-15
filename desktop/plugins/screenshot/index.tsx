@@ -1,40 +1,13 @@
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { useEffect, useRef, useState } from "react";
 import {
   copyData, copyToClipboard, encodePng, Rect, Screen, screenshot, Text, useKeyboardGrab,
   type OutputInfo, type Rectangle, type Screenshot, type StageDragEvent,
 } from "smoothium";
-import { form } from "../../settings.js";
-import { Action } from "../../shell/PanelParts.js";
-import { notify } from "../../system/notifications.js";
-import { blur, border, color, elevation, glassFill, type } from "../../ui/tokens.js";
-import portal from "./portal.py?url";
-
-function usePortal(activate: (key:string) => void) {
-  const latest = useRef(activate);
-  latest.current = activate;
-  useEffect(() => {
-    if (process.env.XDG_CURRENT_DESKTOP !== "smoothium" || !process.env.DBUS_SESSION_BUS_ADDRESS) return;
-    let stopped = false;
-    let retry: ReturnType<typeof setTimeout>;
-    function start() {
-      const child = spawn("/usr/bin/python3", ["-I", portal], {stdio:["pipe","pipe","inherit"]});
-      child.on("error", error => console.warn("[screenshot]", error));
-      const lines = createInterface({input:child.stdout});
-      lines.on("line", key => { if (!stopped) latest.current(key); });
-      child.on("close", () => {
-        if (!stopped) retry = setTimeout(() => { childProcess = start(); }, 1500);
-      });
-      return child;
-    }
-    let childProcess = start();
-    return () => { stopped = true; clearTimeout(retry); childProcess.kill(); };
-  }, []);
-}
+import type { OverlayProps } from "../../shell/Plugins.js";
 
 function crop(frame:Screenshot, output:OutputInfo, box:Rectangle): Screenshot {
   const px = (x:number) => Math.round(x * frame.width / output.width);
@@ -49,9 +22,9 @@ function crop(frame:Screenshot, output:OutputInfo, box:Rectangle): Screenshot {
   return {width, height, pixels};
 }
 
-function recognize(png:Buffer, signal:AbortSignal) {
+function recognize(png:Buffer, signal:AbortSignal, language:string) {
   return new Promise<string>((resolve,reject) => {
-    const child = execFile("tesseract", ["stdin","stdout","-l",process.env.SMOOTHIUM_OCR_LANG || "eng","--psm","6"],
+    const child = execFile("tesseract", ["stdin","stdout","-l",language,"--psm","6"],
       {timeout:20000, signal}, (error, text) => {
         if (error) reject(new Error("OCR failed. Check Tesseract and its language packs."));
         else if (!text.trim()) reject(new Error("No text found. Try a different region."));
@@ -68,9 +41,8 @@ async function copyImage(png:Buffer) {
 }
 
 type Selection = Rectangle & {output:string; ready:boolean};
-type Props = {outputs:OutputInfo[]; target:OutputInfo; blocked:boolean; dismiss:()=>void};
-
-function Capture({outputs,target,blocked,dismiss}:Props) {
+function Capture({outputs,target,blocked,dismiss,form,Action,notify,tokens,settings,subscribe}:OverlayProps) {
+  const {blur,border,color,elevation,glassFill,type} = tokens;
   const [frames,setFrames] = useState<Map<string,Screenshot>>();
   const [box,select] = useState<Selection>();
   const [revision,resetDrag] = useState(0);
@@ -91,7 +63,7 @@ function Capture({outputs,target,blocked,dismiss}:Props) {
     return () => { job.current?.abort(); job.current = null; };
   }, [blocked,topology]);
 
-  usePortal(async key => {
+  useEffect(()=>subscribe(async key => {
     if (blocked || job.current || !target) return;
     dismiss();
     const {signal} = job.current = new AbortController();
@@ -113,7 +85,7 @@ function Capture({outputs,target,blocked,dismiss}:Props) {
       close();
       notify({title:"Screenshot failed",body:String(error)},{always:true});
     }
-  });
+  }));
 
   async function run(action:string) {
     const signal = job.current?.signal;
@@ -127,7 +99,7 @@ function Capture({outputs,target,blocked,dismiss}:Props) {
       if (signal.aborted) return;
       let title = "Image copied", body = `${box.width} × ${box.height}`;
       if (action==="OCR") {
-        const text = await recognize(png,signal);
+        const text = await recognize(png,signal,process.env.SMOOTHIUM_OCR_LANG || String(settings.language || "eng"));
         if (signal.aborted) return;
         copyToClipboard(text);
         title = "Text copied";
