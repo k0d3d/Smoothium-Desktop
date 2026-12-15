@@ -1,0 +1,17 @@
+{
+  "id": "workspaces",
+  "name": "Workspace Indicator",
+  "version": "1.0.0",
+  "api": 1,
+  "entry": "index.tsx",
+  "contributes": ["panel"],
+  "permissions": ["native"],
+  "settings": {
+    "style": {
+      "label": "Indicator style",
+      "type": "string",
+      "default": "dots",
+      "choices": ["dots", "number"]
+    }
+  }
+}

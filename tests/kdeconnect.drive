@@ -1,20 +1,20 @@
 extent 1280 720
 spawn /usr/bin/python3 tests/gsconnect-fixture.py
 sleep 2000
-move 1252 480
+move 1252 456
 click left
 sleep 900
 spawn grim "$SMOOTHIUM_TEST_SCRATCH/sheet.png"
 sleep 950
-move 907 486
+move 907 462
 click left
 sleep 600
-move 1016 486
+move 1016 462
 click left
 sleep 600
 spawn wl-copy "hello from desktop"
 sleep 500
-move 1125 486
+move 1125 462
 click left
 sleep 650
 spawn grim "$SMOOTHIUM_TEST_SCRATCH/after.png"

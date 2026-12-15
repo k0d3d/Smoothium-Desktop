@@ -31,7 +31,10 @@ type Session = {
   workspaces:Workspaces;
 };
 const ui = {form, tokens, Action, notify, reduceMotion:theme.reduceMotion};
-type SurfaceProps = typeof ui & {settings:Settings; invoke:Listener; size:number; setHeight?:(height:number)=>void};
+type SurfaceProps = typeof ui & {
+  settings:Settings; invoke:Listener; size:number;
+  workspaces?:Workspaces; setHeight?:(height:number)=>void;
+};
 export type OverlayProps = Session & typeof ui & {
   settings:Settings; subscribe:(handler:Listener)=>()=>void;
   setSetting:(key:string,value:Settings[string])=>Promise<void>;
@@ -65,6 +68,7 @@ interface Loaded extends Manifest {
   invoke:Listener; subscribe:OverlayProps["subscribe"];
 }
 const Context = createContext<Loaded[]>([]);
+const WorkspacesContext = createContext<Workspaces | undefined>(undefined);
 export const usePlugins = () => useContext(Context);
 
 class Boundary extends Component<{plugin:Loaded;children:ReactNode}> {
@@ -270,7 +274,9 @@ export function PluginHost({children,open,...session}:Session & {
   },[]);
   const overlays=overlayStack(plugins.filter(p=>p.contributes.includes("overlay") && p.module.render));
   return <Context.Provider value={plugins}>
-    {children}
+    <WorkspacesContext.Provider value={session.workspaces}>
+      {children}
+    </WorkspacesContext.Provider>
     {plugins.map(p=>p.contributes.includes("shortcuts") &&
       <Boundary key={"shortcut:"+p.id+p.digest} plugin={p}>
         {p.module.nativeShortcuts
@@ -306,6 +312,7 @@ export function PluginOverview({session,overview,fallback}:{
 
 export function PluginFace({plugin:p,size}:{plugin:Loaded;size:number}) {
   const Face=p.module.face?.render;
+  const workspaces=useContext(WorkspacesContext);
   const [,tick]=useState(0);
   useEffect(()=>{
     if (!p.permissions.includes("system.metrics")) return;
@@ -313,7 +320,7 @@ export function PluginFace({plugin:p,size}:{plugin:Loaded;size:number}) {
     return ()=>clearInterval(timer);
   },[p]);
   return <Boundary plugin={p}>{Face ?
-    <Face {...ui} settings={p.values} invoke={p.invoke} size={size}/> :
+    <Face {...ui} settings={p.values} invoke={p.invoke} size={size} workspaces={workspaces}/> :
     <Text width={size} y={(size-16)/2} {...tokens.type.caption} align="center" maxLines={1}
       color={tokens.color.text} interactive={false}>{expand(p,p.widget.face)}</Text>}
   </Boundary>;
@@ -321,9 +328,10 @@ export function PluginFace({plugin:p,size}:{plugin:Loaded;size:number}) {
 
 export function PluginBody({plugin:p,close,setHeight}:{plugin:Loaded;close:()=>void;setHeight?:(height:number)=>void}) {
   const Body=p.module.sheet?.render;
+  const workspaces=useContext(WorkspacesContext);
   const actions=Object.keys(p.module.actions ?? p.widget.actions ?? {});
   return <Boundary plugin={p}>{Body ?
-    <Body {...ui} settings={p.values} invoke={p.invoke} size={344} setHeight={setHeight}/> : <>
+    <Body {...ui} settings={p.values} invoke={p.invoke} size={344} workspaces={workspaces} setHeight={setHeight}/> : <>
     <Text width={344} y={8} maxLines={2} {...tokens.type.body} color={tokens.color.text}>
       {expand(p,p.widget.sheet ?? p.name)}
     </Text>

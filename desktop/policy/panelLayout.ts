@@ -53,10 +53,10 @@ export function panelLayout(width:number,height:number,apps:number,placement:Pla
   const span = horizontal ? width : height;
   const cross = horizontal ? height : width;
   const limit = span-2*margin;
-  const navigation = ["apps","spaces"];
+  const navigation = ["apps"];
   const system = ["wifi","bluetooth","sound","quick","calendar"];
   // Navigation, tray and system fit, leaving room for an apps island between.
-  const fixed = () => length(2)+length(1)+length(system.length)+2*RAIL.gap+
+  const fixed = () => length(navigation.length)+length(1)+length(system.length)+2*RAIL.gap+
     (plugins.length ? length(plugins.length)+RAIL.gap : 0);
   if (fixed()+(apps ? length(apps)+RAIL.gap : 0)>limit) system.splice(0,3);
   const space = limit-fixed()-RAIL.gap;

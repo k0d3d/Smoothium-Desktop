@@ -62,7 +62,7 @@ function Calendar({now,toggle,clock24,open}: {now:Date;toggle:()=>void;clock24:b
 }
 
 export function Panel(props:Props) {
-  const {width,height,primary,windows,focused,index,spaces,overview,activate,popup,open}=props;
+  const {width,height,primary,windows,focused,overview,activate,popup,open}=props;
   const apps=useApplications();
   const [pins,setPins]=usePersistentState<string[]|null>("desktop.favorites",null);
   useEffect(()=>{
@@ -180,18 +180,18 @@ export function Panel(props:Props) {
     } else open(popup===`preview:${item.key}` ? null : `preview:${item.key}`);
   }
   const appFor=(key:string)=>key.startsWith("app:") ? items[Number(key.slice(4))] : undefined;
-  const labels:Record<string,string>={apps:"Applications",spaces:`Workspace ${index+1} of ${spaces}`,
+  const labels:Record<string,string>={apps:"Applications",
     tray:"System tray",quick:"Quick controls",overflow:"More applications",more:"More",
     calendar:now.toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"}),...status.labels};
   const hint=sheet(rail,tip,206,34);
   const overflow=items.slice(rail.visible);
   for (const plugin of plugins) labels[plugin.key]=plugin.name;
-  const more=["apps","spaces",...(overflow.length ? ["overflow"] : []),...faces,"tray","quick","calendar"];
+  const more=["apps",...(overflow.length ? ["overflow"] : []),...faces,"tray","quick","calendar"];
   const common={rail,anchor,close,page:popup ?? ""};
   const isPinned=selected && pinned.includes(selected.key);
   const list=popup==="more" ? more : [];
   function selectKey(key:string) {
-    if (key==="apps" || key==="spaces") return overview(key==="apps" ? "apps" : "windows");
+    if (key==="apps") return overview("apps");
     open(popup===key ? null : key);
   }
   return <>
@@ -225,7 +225,7 @@ export function Panel(props:Props) {
               fill={isAttention ? color.warning : (active || isLaunching) ? color.accent : color.textSecondary}
               transition={theme.reduceMotion ? instant : tween(0.18,easing.snappy)}
               interactive={false}/>}
-            <Rect width={target} height={target} onWheel={key==="spaces" ? e=>props.switchBy(Math.sign(e.delta)) : undefined}>
+            <Rect width={target} height={target}>
               <Action width={target} height={target} plain active={!!popup && anchor===key && !item}
                 enter={()=>setHover(key)} leave={()=>setHover("")}
                 press={e=>{
@@ -254,14 +254,10 @@ export function Panel(props:Props) {
                       </Text>
                     </Group>;
                   })() :
-                  key==="calendar" || key==="overflow" || (key==="spaces" && spaces>4) ?
+                  key==="calendar" || key==="overflow" ?
                     <Text y={Math.round((target-16)/2)} x={Math.round(target/2-24)} width={48} align="center" {...type.label}
                       font={type.mono} color={color.text} interactive={false}>
-                      {key==="calendar" ? time : key==="overflow" ? `+${overflow.length}` : `${index+1}/${spaces}`}</Text> :
-                  key==="spaces" ? Array.from({length:spaces},(_,j)=>
-                    <Rect key={j} x={target/2-(spaces*8+6)/2+j*8+(j>index ? 8 : 0)} y={target/2-3}
-                      width={j===index ? 14 : 6} height={6} radius={3}
-                      fill={j===index ? color.text : color.textSecondary} interactive={false}/>) :
+                      {key==="calendar" ? time : `+${overflow.length}`}</Text> :
                   key==="quick" ? [0,1,2].map(j=><Group key={j} x={Math.round(target/2-10)} y={Math.round(target/2-8)+j*7}>
                     <Rect width={20} height={2} radius={1} fill={color.text} interactive={false}/>
                     <Rect x={j===1 ? 12 : 3} y={-2} width={5} height={6} radius={2} fill={color.text} interactive={false}/>

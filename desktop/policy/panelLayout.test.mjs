@@ -14,11 +14,11 @@ test("plugin cells participate in layout and fold into More on small outputs",()
 test("four islands centre as one and the sheet clears the rim",()=>{
   const rail = panelLayout(1920,1080,4);
   assert.deepEqual(rail.groups.map(g=>[g.x,g.y,g.height]),[
-    [1868,234,96],[1868,342,192],[1868,546,48],[1868,606,240]]);
+    [1868,258,48],[1868,318,192],[1868,522,48],[1868,582,240]]);
   const box = sheet(rail,"quick",392,480);
   assert.equal(box.x+box.width,1856);
-  assert.equal(box.y,534);
-  assert.equal(panelLayout(1280,720,4).groups[0].y,54);
+  assert.equal(box.y,510);
+  assert.equal(panelLayout(1280,720,4).groups[0].y,78);
 });
 
 test("pressure keeps a whole clock, an overflow path and the safe frame",()=>{
@@ -33,7 +33,7 @@ test("pressure keeps a whole clock, an overflow path and the safe frame",()=>{
 
 test("horizontal and free placements flip toward available space",()=>{
   const top=panelLayout(1280,720,4,{edge:"top",align:"end"});
-  assert.equal(top.groups[0].x,664);
+  assert.equal(top.groups[0].x,712);
   assert.equal(sheet(top,"quick",392,440).y,64);
   const free=panelLayout(1280,720,4,{edge:"free",x:40,y:10});
   assert.equal(sheet(free,"apps",392,440).x,100);
@@ -41,8 +41,8 @@ test("horizontal and free placements flip toward available space",()=>{
 
 test("short displays fold radios into Quick before overflowing apps",()=>{
   const rail=panelLayout(1024,576,10);
-  assert.equal(rail.visible,5);
-  assert.deepEqual(rail.groups[1].keys,["app:0","app:1","app:2","app:3","app:4","overflow"]);
+  assert.equal(rail.visible,6);
+  assert.deepEqual(rail.groups[1].keys,["app:0","app:1","app:2","app:3","app:4","app:5","overflow"]);
   assert.deepEqual(rail.groups[3].keys,["quick","calendar"]);
 });
 

@@ -33,6 +33,7 @@ function pluginIcon(id: string): string {
   if (id === "altscape") return "ui/focus-windows";
   if (id === "screenshot") return "devices/camera-photo";
   if (id === "kdeconnect") return "devices/phone";
+  if (id === "workspaces") return "actions/view-grid";
   return "mimetypes/application-x-addon";
 }
 

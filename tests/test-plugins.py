@@ -155,5 +155,14 @@ class Plugins(unittest.TestCase):
         self.cli("panel","altscape","show")
         self.assertTrue(self.catalog()["altscape"]["showInPanel"])
 
+    def test_workspaces_builtin_disabled_by_default(self):
+        item = self.catalog()["workspaces"]
+        self.assertTrue(item["system"])
+        self.assertFalse(item["enabled"])
+        self.assertFalse(item["active"])
+        self.assertIn("panel", item["contributes"])
+        self.cli("enable", "workspaces")
+        self.assertTrue(self.catalog()["workspaces"]["active"])
+
 if __name__ == "__main__":
     unittest.main()

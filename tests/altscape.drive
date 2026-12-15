@@ -8,7 +8,7 @@ chord super+Page_Down
 sleep 450
 chord super+Return
 sleep 450
-move 1252 470
+move 1252 446
 click left
 sleep 750
 spawn grim "$SMOOTHIUM_TEST_SCRATCH/gallery.png"
