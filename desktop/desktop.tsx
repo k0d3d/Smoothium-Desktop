@@ -12,7 +12,7 @@ import {
 import { Overview } from "./shell/Overview.js";
 import { PluginHost, PluginOverview } from "./shell/Plugins.js";
 import { dragTarget, vertical, type View } from "./policy/activities.js";
-import { baseline, placement, dockReserve, theme } from "./settings.js";
+import { baseline, placement, dockReserve, session, theme } from "./settings.js";
 import { color, elevation } from "./ui/tokens.js";
 import { Panel } from "./shell/Panel.js";
 import { Services, useIndicators } from "./shell/Services.js";
@@ -469,7 +469,10 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
         <Shortcut keys="Super+f" onPress={() => toggle("fullscreen")} />
         <PointerBinding button="left" modifiers="super" action="move" />
         <PointerBinding button="right" modifiers="super" action="resize" />
-        <Shortcut keys="Super+Return" onPress={() => launch("foot")} />
+        <Shortcut keys="Super+Return" onPress={() => {
+          const parts = (process.env.DESKTOP_TERMINAL || session.terminal || "zellij terminal").trim().split(/\s+/).filter(Boolean);
+          launch(parts.length > 1 ? parts : (parts[0] || "zellij"));
+        }} />
         <Shortcut keys="Super+Shift+Left" onPress={() => sendToMonitor(-1)} />
         <Shortcut keys="Super+Shift+Right" onPress={() => sendToMonitor(1)} />
         {!baseline && <>

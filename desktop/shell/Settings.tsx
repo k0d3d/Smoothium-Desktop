@@ -26,6 +26,7 @@ const labels: Record<string, string> = {
   accent: "Accent color", background: "Panel and dock color", language: "Design language",
   compact: "Compact layout", radius: "Corner radius (px)", ratios: "Column fractions",
   visible: "Show dock", idleSeconds: "Lock after (seconds, 0 for never)", stayAwake: "Stay awake",
+  terminal: "Default terminal",
 };
 
 function pluginIcon(id: string): string {

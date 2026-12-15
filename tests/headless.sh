@@ -33,6 +33,7 @@ if [ -z "${SMOOTHIUM_TEST_SCRATCH:-}" ]; then
     chmod 700 "$scratch/run"
     export SMOOTHIUM_TEST_SCRATCH="$scratch" XDG_RUNTIME_DIR="$scratch/run" XDG_STATE_HOME="$scratch/state"
     export XDG_CONFIG_HOME="$scratch/config" XDG_PICTURES_DIR="$scratch/pictures" WAYLAND_DISPLAY=wayland-0
+    export DESKTOP_TERMINAL="${DESKTOP_TERMINAL:-foot}"
     # Test pages run without Chromium's sandbox, which needs scripts/install-web-sandbox.
     printf '#!/bin/sh\nexec "%s" "$@" --no-sandbox\n' "$root/build/meson/web/smoothium-web-helper" > "$scratch/web-helper"
     chmod +x "$scratch/web-helper"
