@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Group, Rect, Text, instant, scale, tween, type OutputInfo, type StagePointerEvent } from "smoothium";
+import { Group, Rect, Text, instant, scale, tween, usePersistentState, type OutputInfo, type StagePointerEvent } from "smoothium";
 import { FocusScope, ScrollView, TextField, useFocusable } from "smoothium/ui";
 import { fitPanel, nest, parseField, shown, type Field, type Schema } from "../policy/settingsForm.js";
 import { form, theme } from "../settings.js";
@@ -181,18 +181,30 @@ function PluginListRow({plugin: p, y, width, busy, onOpen, onToggle}: {
 }
 
 export function Settings({output, close}: {output: OutputInfo; close: () => void}) {
+  const [uiState, setUiState] = usePersistentState("desktop.settings.ui", {
+    page: 0, x: 0, y: 0, savedAt: 0,
+  });
+  const [justReloaded] = useState(() => uiState.savedAt > 0 && Date.now() - uiState.savedAt < 3000);
   const [schema, setSchema] = useState<Schema>();
   const [values, setValues] = useState<Record<string, unknown>>({});
-  const [page, setPage] = useState(0);
+  const page = Math.max(0, Math.min(sections.length - 1, uiState.page));
+  const setPage = (next: number) => setUiState(old => ({...old, page: next}));
   const [plugins, setPlugins] = useState<PluginRow[]>([]);
   const [selectedPlugin, setSelectedPlugin] = useState<string | null>(null);
   const [path, setPath] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState(() => justReloaded ? "Saved" : "");
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<PluginRow | "reset">();
   const [hoveredNav, setHoveredNav] = useState<number | null>(null);
-  const [offset, setOffset] = useState({x: 0, y: 0});
+  const offset = {x: uiState.x, y: uiState.y};
+  const setOffset = (next: {x: number; y: number}) => setUiState(old => ({...old, x: next.x, y: next.y}));
   const [drag, setDrag] = useState<{startX: number; startY: number; origX: number; origY: number} | null>(null);
+
+  function closeSheet() {
+    setUiState({page: 0, x: 0, y: 0, savedAt: 0});
+    close();
+  }
 
   const [section, heading] = sections[page]!;
   const managing = section === "plugins";
@@ -245,6 +257,7 @@ export function Settings({output, close}: {output: OutputInfo; close: () => void
 
   function change(key: string, value: unknown) {
     setError("");
+    setNotice("");
     setValues(old => {
       const next = {...old, [key]: value};
       const keys = ["panel.size", "panel.iconSize", "panel.paddingStart", "panel.paddingEnd"];
@@ -265,7 +278,9 @@ export function Settings({output, close}: {output: OutputInfo; close: () => void
   async function save(reset = false) {
     if (!schema || busy) return;
     setBusy(true);
+    setError("");
     try {
+      setUiState(old => ({...old, savedAt: Date.now()}));
       if (reset) await resetProfile();
       else {
         const parsed = {...values};
@@ -278,7 +293,10 @@ export function Settings({output, close}: {output: OutputInfo; close: () => void
         }
         await applyProfile(nest(parsed));
       }
-      close();
+      const fresh = await readSchema();
+      setValues(Object.fromEntries(fresh.fields.map(f => [keyOf(f), f.value])));
+      setSchema(fresh);
+      setNotice(reset ? "Defaults restored" : "Saved");
     } catch (e) { fail(e); }
     finally { setBusy(false); }
   }
@@ -502,9 +520,9 @@ export function Settings({output, close}: {output: OutputInfo; close: () => void
     {drag && <Rect width={output.width} height={output.height} cursor="grabbing"
       onPointerMove={e => setOffset({x: drag.origX + (e.screenX - drag.startX), y: drag.origY + (e.screenY - drag.startY)})}
       onPointerUp={() => setDrag(null)} />}
-    <Rect {...popupReveal(0.5, 0.5)} x={x} y={y} width={width} height={height} radius={radius.panel}
+    <Rect {...(justReloaded ? {} : popupReveal(0.5, 0.5))} x={x} y={y} width={width} height={height} radius={radius.panel}
       fill={glassFill} blur={blur || undefined} border={border} shadow={elevation.popup} clip>
-      <FocusScope onEscape={activePlugin ? () => { setSelectedPlugin(null); setError(""); } : close}>
+      <FocusScope onEscape={activePlugin ? () => { setSelectedPlugin(null); setError(""); } : closeSheet}>
         {/* Sidebar */}
         <Rect width={rail} height={height} fill={color.surface} interactive={false} />
         <Rect x={rail} width={1} height={height} fill={color.borderSubtle} interactive={false} />
@@ -534,7 +552,7 @@ export function Settings({output, close}: {output: OutputInfo; close: () => void
           <Text x={left} y={20} width={inner - 48} maxLines={1} {...type.header} color={color.text}
             interactive={false}>{heading}</Text>
         )}
-        <Button x={width - 52} y={16} width={32} icon="ui/window-close" press={close} />
+        <Button x={width - 52} y={16} width={32} icon="ui/window-close" press={closeSheet} />
 
         {/* Scrollable page body */}
         <Group x={left} y={64} width={inner + 12} height={viewport}>
@@ -562,7 +580,7 @@ export function Settings({output, close}: {output: OutputInfo; close: () => void
           {error || (busy ? "Working…" : managing
             ? (activePlugin ? "Changes apply immediately. Press Enter to save text." : "Select a plugin to configure it.")
             : !schema ? "Loading…"
-            : schema.fields.some(f => values[keyOf(f)] !== f.value) ? "Unsaved changes" : "")}
+            : schema.fields.some(f => values[keyOf(f)] !== f.value) ? "Unsaved changes" : notice)}
         </Text>
         {managing ? (
           <Button x={width - 116} y={height - 46} width={92} label="Refresh" disabled={busy}

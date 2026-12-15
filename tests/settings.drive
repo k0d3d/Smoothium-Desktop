@@ -77,4 +77,11 @@ move 840 674
 click left
 sleep 1200
 spawn cp "$DESKTOP_CONFIG" "$SMOOTHIUM_TEST_SCRATCH/saved.json"
-sleep 300
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/after-save.png"
+sleep 250
+# Close Settings explicitly via the close button.
+move 876 96
+click left
+sleep 500
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/closed.png"
+sleep 250

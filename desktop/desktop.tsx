@@ -56,7 +56,8 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   const focused = useFocusedWindow();
   const [state, dispatch] = usePersistentReducer("desktop.v1", reduce, initial);
   const [popup, open] = useState<string | null>(null);
-  const [utility, setUtility] = useState<{kind: "settings" | "displays"; output: string} | null>(null);
+  const [utility, setUtility] = usePersistentState<{kind: "settings" | "displays"; output: string; instance: string} | null>("desktop.utility", null);
+  const activeUtility = utility && instance !== null && utility.instance === instance ? utility : null;
   const [chromeOutput, setChromeOutput] = useState("");
   const [pointerOutput, setPointerOutput] = useState("");
   const [view, setView] = useState<View>("desktop");
@@ -235,7 +236,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
 
   if (!primary || instance !== state.instance || !state.modes) return null;
   const popupOutput = outputs.find(o => o.name === chromeOutput) ?? activeOutput;
-  const utilityOutput = utility ? (outputs.find(o => o.name === utility.output) ?? primary) : null;
+  const utilityOutput = activeUtility ? (outputs.find(o => o.name === activeUtility.output) ?? primary) : null;
   const overviewOutput = outputs.find(o => o.name === pointerOutput) ?? activeOutput;
   const servicesOutput = popupOutput ?? primary;
   const servicesFront = state.stack.findLast(id => state.owner[id] === state.active &&
@@ -244,7 +245,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   function openOn(output: string, name: string | null) {
     if (name === "settings" || name === "displays") {
       open(null);
-      setUtility({kind: name, output});
+      if (instance !== null) setUtility({kind: name, output, instance});
       return;
     }
     if (name) setChromeOutput(output);
@@ -389,12 +390,12 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
             fill={theme.accent+"44"} border={{width:2,color:theme.accent}} />}
         </Screen>
       ))}
-      {utility && utilityOutput && (
-        <Screen key={`utility:${utility.kind}`} output={utilityOutput.name}>
-          {utility.kind === "displays" && <Displays outputs={all} primary={utilityOutput} primaryName={primaryName}
+      {activeUtility && utilityOutput && (
+        <Screen key={`utility:${activeUtility.kind}`} output={utilityOutput.name}>
+          {activeUtility.kind === "displays" && <Displays outputs={all} primary={utilityOutput} primaryName={primaryName}
             saved={displays} onPrimary={setPrimaryName} onChange={changeDisplay}
             onIdentify={() => setIdentify(Date.now())} close={() => setUtility(null)} />}
-          {utility.kind === "settings" && <Settings output={utilityOutput} close={() => setUtility(null)} />}
+          {activeUtility.kind === "settings" && <Settings output={utilityOutput} close={() => setUtility(null)} />}
         </Screen>
       )}
       {outputs.map(output => {
