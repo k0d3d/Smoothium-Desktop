@@ -18,7 +18,7 @@ The original capture listed 20 extensions. GNOME's enabled list changed more tha
 | Clipboard History | Searchable in-memory text history. No disk history import or automatic paste. |
 | AppIndicator Support | StatusNotifierItem watcher/host with live named and pixmap icons, tooltips, attention state, activation, secondary/scroll requests, and an in-shell DBusMenu renderer for tray menus. |
 | Ubuntu AppIndicators | Shares the same watcher to avoid competing bus owners. |
-| GSConnect / KDE Connect | Native KDE Connect panel face and sheet reuse the installed GSConnect D-Bus service: paired device list, battery state, pair, ring, ping, share clipboard and a link to GSConnect preferences for pairing/SMS. No device keys are migrated. |
+| GSConnect / KDE Connect | Native KDE Connect panel face and sheet reuse the installed GSConnect D-Bus service: paired device list, battery state, pair, ring, ping, share clipboard and a link to GSConnect preferences for pairing/SMS. Phone **Remote Input** works through GSConnect's mousepad plugin: `~/.local/bin/ydotool` and `wtype` link to `smoothium-input`, which drives the compositor's trusted virtual pointer/keyboard helper for motion, clicks, drag, scroll, keys and UTF-8 text. No device keys are migrated. |
 | Magic Lamp | Deferred: minimize/restore animation requires a compositor effect and minimize policy. |
 | Desktop Icons NG | Deferred: needs a managed desktop surface and file operations. |
 | Snap prompting | Deferred to the distribution service; no custom grant UI. |

@@ -14,4 +14,21 @@ export SMOOTHIUM_REMOTE=off
 unset SMOOTHIUM_REMOTE_TOKEN
 export SMOOTHIUM_ROOT="$root"
 export PATH="$HOME/.local/bin:$HOME/.nvm/versions/node/v24.10.0/bin:$PATH"
+# GSConnect's Remote Input plugin injects through ydotool/wtype outside GNOME.
+# On Smoothium those names resolve to the trusted remote-input endpoint.
+helper="$root/build/meson/smoothium-input"
+if [ -x "$helper" ]; then
+    mkdir -p "$HOME/.local/bin"
+    for name in ydotool wtype; do
+        link="$HOME/.local/bin/$name"
+        if [ -L "$link" ]; then
+            target=$(readlink "$link")
+            case "$target" in
+                *smoothium-input) ln -sfn "$helper" "$link" ;;
+            esac
+        elif [ ! -e "$link" ]; then
+            ln -s "$helper" "$link"
+        fi
+    done
+fi
 cd "$root"

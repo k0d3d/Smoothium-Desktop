@@ -45,6 +45,15 @@ share the text clipboard. It starts GSConnect automatically when needed; when
 GSConnect is unavailable the sheet says so instead of showing an empty device
 list.
 
+KDE Connect's **Remote Input** screen on the phone works through GSConnect's
+mousepad plugin: pointer motion, left/right/middle clicks, drag hold/release,
+two-finger scroll and remote keyboard text/modifiers are delivered to
+Smoothium. `scripts/desktop-env` links `ydotool` and `wtype` in
+`~/.local/bin` to the built `smoothium-input` helper; it forwards them to the
+compositor's trusted `smoothium-drive` virtual pointer and keyboard. No uinput
+device or root daemon is needed. GSConnect only shares control when its
+**Share control** preference is enabled (it is by default).
+
 ### Plugins
 
 Plugins are components mounted into declared slots by `PluginHost` —

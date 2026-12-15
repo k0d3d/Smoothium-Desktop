@@ -1,0 +1,22 @@
+extent 1024 768
+sleep 1200
+move 200 200
+sleep 300
+spawn ydotool mousemove -- 80 40
+sleep 500
+spawn ydotool click 0xC0
+sleep 400
+spawn ydotool click 0xC1
+sleep 350
+spawn ydotool click 0xC2
+sleep 350
+spawn ydotool click 0x40
+sleep 250
+spawn ydotool click 0x80
+sleep 350
+spawn ydotool mousemove -w -- 0 4
+sleep 500
+spawn wtype "hi"
+sleep 600
+spawn ydotool key 42:1 30:1 30:0 42:0
+sleep 500

@@ -5,17 +5,21 @@
  *
  *   extent W H         the layout size absolute motion spans (default 1280 720)
  *   move X Y           put the pointer at layout point (X, Y)
+ *   rel DX DY          move the pointer by a relative delta
  *   glide X Y MS       move there in steps over MS milliseconds
  *   down BUTTON        press left, right, middle or an evdev code
  *   up BUTTON
  *   click BUTTON
+ *   rawbutton CODE STATE  press or release an evdev button code
  *   wheel STEPS        scroll by notches; negative scrolls up
+ *   scroll DX DY       continuous two-finger scroll
  *   swipe DY           scroll DY by fingers, as a touchpad does, in four steps and a stop
  *   key NAME...        tap keys by keysym name, e.g. "key Return"
+ *   rawkey CODE STATE  press or release an evdev key code
  *   chord MOD+...+NAME hold modifiers (super, ctrl, alt, shift) around a key
  *   hold KEY           press a modifier or key until "release KEY", e.g. around a drag
  *   release KEY
- *   type TEXT          tap the keys of plain ASCII TEXT
+ *   type TEXT          tap the keys of UTF-8 TEXT (a newline is Return)
  *   spawn COMMAND      start COMMAND with /bin/sh, not waiting for it
  *   sleep MS
  *   # comment
@@ -199,14 +203,51 @@ static void button(uint32_t code, bool pressed) {
     wl_display_roundtrip(display);
 }
 
+static int utf8_decode(const unsigned char *text, size_t length, uint32_t *codepoint) {
+    if (!length) return 0;
+    unsigned char first = text[0];
+    if (first < 0x80) {
+        *codepoint = first;
+        return 1;
+    }
+    if ((first & 0xe0) == 0xc0 && length >= 2 && (text[1] & 0xc0) == 0x80) {
+        *codepoint = ((uint32_t)(first & 0x1f) << 6) | (text[1] & 0x3f);
+        return 2;
+    }
+    if ((first & 0xf0) == 0xe0 && length >= 3 &&
+        (text[1] & 0xc0) == 0x80 && (text[2] & 0xc0) == 0x80) {
+        *codepoint = ((uint32_t)(first & 0x0f) << 12) | ((uint32_t)(text[1] & 0x3f) << 6) |
+                     (text[2] & 0x3f);
+        return 3;
+    }
+    if ((first & 0xf8) == 0xf0 && length >= 4 && (text[1] & 0xc0) == 0x80 &&
+        (text[2] & 0xc0) == 0x80 && (text[3] & 0xc0) == 0x80) {
+        *codepoint = ((uint32_t)(first & 0x07) << 18) | ((uint32_t)(text[1] & 0x3f) << 12) |
+                     ((uint32_t)(text[2] & 0x3f) << 6) | (text[3] & 0x3f);
+        return 4;
+    }
+    return 0;
+}
+
 static bool run(char *line) {
     /* "type" takes the rest of the line as it is. */
     if (!strncmp(line, "type ", 5)) {
-        for (char *p = line + 5; *p && *p != '\n'; p++) {
-            xkb_keysym_t sym =
-                *p == ' ' ? XKB_KEY_space : xkb_utf32_to_keysym((uint32_t)(unsigned char)*p);
-            if (!tap_sym(sym)) {
-                fprintf(stderr, "drive: cannot type %c\n", *p);
+        const unsigned char *p = (const unsigned char *)line + 5;
+        size_t length = strcspn((const char *)p, "\r\n");
+        for (size_t at = 0; at < length;) {
+            uint32_t codepoint = 0;
+            int bytes = utf8_decode(p + at, length - at, &codepoint);
+            if (bytes <= 0) {
+                at++;
+                continue;
+            }
+            at += (size_t)bytes;
+            xkb_keysym_t sym = codepoint == ' '    ? XKB_KEY_space
+                               : codepoint == '\t' ? XKB_KEY_Tab
+                               : codepoint == '\n' ? XKB_KEY_Return
+                                                   : xkb_utf32_to_keysym(codepoint);
+            if (sym != XKB_KEY_NoSymbol && !tap_sym(sym)) {
+                fprintf(stderr, "drive: cannot type U+%04X\n", codepoint);
                 return false;
             }
         }
@@ -228,6 +269,11 @@ static bool run(char *line) {
         extent_height = atoi(b);
     } else if (!strcmp(command, "move") && a && b) {
         move_to(atof(a), atof(b));
+    } else if (!strcmp(command, "rel") && a && b) {
+        zwlr_virtual_pointer_v1_motion(pointer, now_ms(), wl_fixed_from_double(atof(a)),
+                                       wl_fixed_from_double(atof(b)));
+        zwlr_virtual_pointer_v1_frame(pointer);
+        wl_display_roundtrip(display);
     } else if (!strcmp(command, "glide") && a && b && c) {
         double x0 = pointer_x, y0 = pointer_y, x1 = atof(a), y1 = atof(b);
         int steps = (atoi(c) + 7) / 8;
@@ -243,6 +289,21 @@ static bool run(char *line) {
         button(button_code(a), true);
         sleep_ms(30);
         button(button_code(a), false);
+    } else if (!strcmp(command, "rawbutton") && a && b) {
+        button((uint32_t)strtoul(a, NULL, 0), atoi(b) != 0);
+    } else if (!strcmp(command, "rawkey") && a && b) {
+        send_key((uint32_t)strtoul(a, NULL, 0), atoi(b) != 0);
+    } else if (!strcmp(command, "scroll") && a && b) {
+        double dx = atof(a), dy = atof(b);
+        zwlr_virtual_pointer_v1_axis_source(pointer, WL_POINTER_AXIS_SOURCE_FINGER);
+        if (dy != 0)
+            zwlr_virtual_pointer_v1_axis(pointer, now_ms(), WL_POINTER_AXIS_VERTICAL_SCROLL,
+                                         wl_fixed_from_double(dy));
+        if (dx != 0)
+            zwlr_virtual_pointer_v1_axis(pointer, now_ms(), WL_POINTER_AXIS_HORIZONTAL_SCROLL,
+                                         wl_fixed_from_double(dx));
+        zwlr_virtual_pointer_v1_frame(pointer);
+        wl_display_roundtrip(display);
     } else if (!strcmp(command, "wheel") && a) {
         int steps = atoi(a);
         for (int i = 0; i < abs(steps); i++) {

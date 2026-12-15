@@ -267,7 +267,11 @@ foreach name : ['wlr-virtual-pointer-unstable-v1', 'virtual-keyboard-unstable-v1
   )
 endforeach
 executable('smoothium-drive', 'tests/drive.c', drive_protocols,
-           dependencies: [wayland_client, xkbcommon])
+           dependencies: [wayland_client, xkbcommon], install: true)
+# smoothium-input implements the ydotool/wtype command names used by GSConnect's
+# mousepad plugin and forwards them to the trusted smoothium-drive input client.
+executable('smoothium-input', 'src/tools/input.c',
+           dependencies: [wayland_client], install: true)
 
 # A minimal layer-shell panel for tests/layer-panel-smoke.sh: top edge, 80px zone.
 wayland_protocols = dependency('wayland-protocols')

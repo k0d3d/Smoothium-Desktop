@@ -4,6 +4,12 @@
 
 ### Added
 
+- GSConnect/KDE Connect **Remote Input** support: `smoothium-input` implements
+  the `ydotool`/`wtype` commands GSConnect uses outside GNOME and forwards
+  pointer motion, clicks, drag, scroll, key codes and UTF-8 typing to the
+  compositor's trusted `smoothium-drive` virtual input client. Login links
+  them into `~/.local/bin`; no `/dev/uinput` or root daemon is needed.
+
 - Desktop Settings is now a native Smoothium sheet in the desktop design
   language: token colours, 20/12/8 radii, grid spacing, Lens and Form states,
   hover/press/focus feedback and a live Plugins tab. `scripts/desktop-config`

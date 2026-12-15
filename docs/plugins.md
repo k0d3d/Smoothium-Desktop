@@ -239,6 +239,18 @@ link; it never pretends a device is connected. The plugin is enabled by
 default with the other built-ins and stays available in baseline mode. It
 declares only the `panel` contribution and `native` permission.
 
+KDE Connect's phone-side **Remote Input** uses GSConnect's mousepad plugin.
+Outside GNOME Shell, GSConnect injects through the `ydotool` and `wtype`
+commands. `scripts/desktop-env` and `scripts/setup-desktop-session` link those
+names in `~/.local/bin` to the built `smoothium-input` helper. It parses the
+subset GSConnect uses and forwards relative motion, buttons, drag hold/release,
+scroll, key codes and UTF-8 text to the compositor's trusted `smoothium-drive`
+virtual input client. This needs no `/dev/uinput`, root daemon or extra
+permissions, and the login-service activation environment carries
+`~/.local/bin` on `PATH` so D-Bus-activated GSConnect finds the links. Only
+enable GSConnect's **Share control** for trusted paired phones, and turn the
+Remote Input plugin off to revoke access.
+
 The plugin consists of [`desktop/plugins/kdeconnect`](../desktop/plugins/kdeconnect)
 (`plugin.json`, `index.tsx`) and the GSConnect bridge helper. It has no
 Quickshell, KDE Plasma or Hyprland dependency.
