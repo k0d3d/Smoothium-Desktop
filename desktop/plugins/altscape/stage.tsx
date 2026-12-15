@@ -175,13 +175,18 @@ export function AltscapeStage(props: StageProps) {
   const { blur, border, color, elevation, glassFill, hairline, radius, space, type } = tokens;
   const apps = useApplications();
   const [hovered, setHovered] = useState<number | null>(null);
-  const [draggingId, setDraggingId] = useState<number | null>(null);
-  const [dragGrab, setDragGrab] = useState<{ x: number; y: number } | null>(null);
+  const [dragging, setDragging] = useState<{
+    id: number;
+    source: "card" | "strip";
+    grabX: number;
+    grabY: number;
+  } | null>(null);
   const [dropTargetWs, setDropTargetWs] = useState<number | null>(null);
   // Toggling a subpixel offset after a cancelled drag forces the compositor
   // to spring the card cleanly back from its dropped drag position.
-  const [snapFlip, setSnapFlip] = useState<Record<number, number>>({});
+  const [snapFlip, setSnapFlip] = useState<Record<string, number>>({});
   const lastPointer = useRef<{ x: number; y: number } | null>(null);
+  const draggingId = dragging?.id ?? null;
 
   const iconLookup = useMemo(() => buildIconLookup(apps), [apps]);
   const iconCache = useRef(new Map<string, string | null>());
@@ -251,8 +256,10 @@ export function AltscapeStage(props: StageProps) {
     aspect,
     layout === "ring" ? turn : undefined,
   ).sort((a, b) => {
-    if (a.id === draggingId) return 1;
-    if (b.id === draggingId) return -1;
+    const aDrag = dragging?.source === "card" && a.id === dragging.id;
+    const bDrag = dragging?.source === "card" && b.id === dragging.id;
+    if (aDrag) return 1;
+    if (bDrag) return -1;
     return a.z - b.z;
   });
 
@@ -324,10 +331,19 @@ export function AltscapeStage(props: StageProps) {
     }
   }
 
-  function handleDrag(id: number, base: BoxRect, e: StageDragEvent) {
-    if (draggingId !== id) {
-      setDraggingId(id);
-      setDragGrab({ x: e.grabX ?? base.width / 2, y: e.grabY ?? base.height / 2 });
+  function handleDrag(
+    id: number,
+    source: "card" | "strip",
+    base: BoxRect,
+    e: StageDragEvent,
+  ) {
+    if (dragging?.id !== id || dragging.source !== source) {
+      setDragging({
+        id,
+        source,
+        grabX: e.grabX ?? base.width / 2,
+        grabY: e.grabY ?? base.height / 2,
+      });
     }
     const px = e.x + (e.grabX ?? base.width / 2);
     const py = e.y + (e.grabY ?? base.height / 2);
@@ -335,12 +351,18 @@ export function AltscapeStage(props: StageProps) {
     if (hit !== dropTargetWs) setDropTargetWs(hit);
   }
 
-  function handleDragEnd(id: number, workspaceId: number, base: BoxRect, e: StageDragEvent) {
-    setDraggingId(null);
-    setDragGrab(null);
+  function handleDragEnd(
+    id: number,
+    source: "card" | "strip",
+    workspaceId: number,
+    base: BoxRect,
+    e: StageDragEvent,
+    onClick: () => void,
+  ) {
+    setDragging(null);
     setDropTargetWs(null);
     if (!dragMoved(e, base.x, base.y)) {
-      onActivate(id);
+      onClick();
       return;
     }
     const px = e.x + (e.grabX ?? base.width / 2);
@@ -349,9 +371,10 @@ export function AltscapeStage(props: StageProps) {
     if (hit !== null && hit !== workspaceId && ws.move) {
       ws.move(id, hit);
     }
-    // Nudge the card's React x/y prop by 0.001px so Smoothium springs it cleanly
+    // Nudge the node's React x/y prop by 0.001px so Smoothium springs it cleanly
     // from its released drag position into its target slot without remounting.
-    setSnapFlip((prev) => ({ ...prev, [id]: ((prev[id] ?? 0) + 1) % 2 }));
+    const key = `${source}:${id}`;
+    setSnapFlip((prev) => ({ ...prev, [key]: ((prev[key] ?? 0) + 1) % 2 }));
   }
 
   const stageInitial =
@@ -495,7 +518,7 @@ export function AltscapeStage(props: StageProps) {
           )}
         </Rect>
 
-        {/* Live workspace strip (also acts as magnetic drop targets for dragged windows) */}
+        {/* Live workspace strip frames (magnetic drop targets for dragged windows) */}
         {stripTiles.map(({ id, index: i, box }) => {
           const members =
             mode === "switcher"
@@ -547,15 +570,7 @@ export function AltscapeStage(props: StageProps) {
               transition={{ default: motions.paint, transform: motions.card }}
               onPointerDown={() => onSelectWorkspace(id, plus)}
             >
-              {members.map((w) => (
-                <Mirror
-                  key={w.id}
-                  window={w.id}
-                  radius={3}
-                  {...project({ x: 4, y: 4, width: box.width - 8, height: box.height - 8 }, w.frame)}
-                />
-              ))}
-              {plus ? (
+              {plus && (
                 <Text
                   width={box.width}
                   align="center"
@@ -567,34 +582,6 @@ export function AltscapeStage(props: StageProps) {
                 >
                   +
                 </Text>
-              ) : (
-                <Rect
-                  x={6}
-                  y={6}
-                  width={22}
-                  height={20}
-                  radius={radius.micro}
-                  fill={color.matte}
-                  border={
-                    isDrop || lit
-                      ? { width: 1, color: color.accent }
-                      : { width: 1, color: color.borderSubtle }
-                  }
-                  interactive={false}
-                >
-                  <Text
-                    width={22}
-                    y={3}
-                    align="center"
-                    font={type.mono}
-                    size={11}
-                    weight={500}
-                    color={color.text}
-                    interactive={false}
-                  >
-                    {i + 1}
-                  </Text>
-                </Rect>
               )}
             </Rect>
           );
@@ -637,6 +624,149 @@ export function AltscapeStage(props: StageProps) {
               </Group>
             );
           })}
+
+        {/* Draggable miniature windows inside the top workspace previews (unclipped so they can drag between previews & panels) */}
+        {stripTiles
+          .flatMap(({ id: wsId, box }) => {
+            const members =
+              mode === "switcher"
+                ? ordered(windows, ws.stack, ws.active, wsId).reverse()
+                : windows
+                    .filter((w) => w.workspace === wsId)
+                    .sort((a, b) => (rank.get(b.id) ?? 0) - (rank.get(a.id) ?? 0));
+            return members.map((w) => {
+              const proj = project(
+                { x: box.x + 4, y: box.y + 4, width: box.width - 8, height: box.height - 8 },
+                w.frame,
+              );
+              return { w, wsId, proj };
+            });
+          })
+          .sort((a, b) => {
+            const aDrag = dragging?.source === "strip" && dragging.id === a.w.id;
+            const bDrag = dragging?.source === "strip" && dragging.id === b.w.id;
+            if (aDrag) return 1;
+            if (bDrag) return -1;
+            return 0;
+          })
+          .map(({ w, wsId, proj }) => {
+            const isDraggingStrip = dragging?.source === "strip" && dragging.id === w.id;
+            const isTwinDragging = dragging?.source === "card" && dragging.id === w.id;
+            const bump = (snapFlip[`strip:${w.id}`] ?? 0) * 0.001;
+            const iconSrc = iconFor(w.appId);
+            const miniIcon = Math.min(16, Math.min(proj.width, proj.height) * 0.48);
+            const dragScale = isDraggingStrip && !reduceMotion ? 1.24 : 1;
+            const dragTx =
+              isDraggingStrip && dragging
+                ? (dragging.grabX - proj.width / 2) * (1 - dragScale)
+                : 0;
+            const dragTy =
+              isDraggingStrip && dragging
+                ? (dragging.grabY - proj.height / 2) * (1 - dragScale)
+                : 0;
+            return (
+              <Rect
+                key={`strip-win:${w.id}`}
+                x={proj.x + bump}
+                y={proj.y + bump}
+                width={Math.max(8, proj.width)}
+                height={Math.max(8, proj.height)}
+                originX={0.5}
+                originY={0.5}
+                radius={isDraggingStrip ? radius.micro : 3}
+                clip
+                draggable={canDrag}
+                fill={color.matte}
+                border={
+                  isDraggingStrip
+                    ? { width: 1.5, color: color.accent }
+                    : { width: 0.75, color: color.borderSubtle }
+                }
+                shadow={isDraggingStrip ? elevation.popup : undefined}
+                opacity={isDraggingStrip ? 0.94 : isTwinDragging ? 0.35 : 1}
+                transform={cardTransform(dragTx, dragTy, 0, 0, dragScale)}
+                cursor={isDraggingStrip ? "grabbing" : "pointer"}
+                transition={motions.cardTransition}
+                onPointerDown={(e) => {
+                  if (e.button === 274) {
+                    closeWindow(w.id);
+                  } else if (!canDrag) {
+                    onSelectWorkspace(wsId, false);
+                  }
+                }}
+                onDrag={canDrag ? (e) => handleDrag(w.id, "strip", proj, e) : undefined}
+                onDragEnd={
+                  canDrag
+                    ? (e) =>
+                        handleDragEnd(w.id, "strip", wsId, proj, e, () =>
+                          onSelectWorkspace(wsId, false),
+                        )
+                    : undefined
+                }
+              >
+                <Mirror
+                  window={w.id}
+                  width={Math.max(8, proj.width)}
+                  height={Math.max(8, proj.height)}
+                  radius={isDraggingStrip ? radius.micro - 1 : 3}
+                  transition={motions.card}
+                />
+                {miniIcon >= 11 && iconSrc && (
+                  <Image
+                    src={iconSrc}
+                    x={Math.max(2, (proj.width - miniIcon) / 2)}
+                    y={Math.max(2, (proj.height - miniIcon) / 2)}
+                    width={miniIcon}
+                    height={miniIcon}
+                    fit="contain"
+                    shadow={{ color: "#00000099", blur: 6, y: 1 }}
+                    interactive={false}
+                  />
+                )}
+              </Rect>
+            );
+          })}
+
+        {/* Non-interactive workspace number badges over the top-left of occupied strip previews */}
+        {stripTiles.map(({ id, index: i, box }) => {
+          const occupied = windows.some((w) => w.workspace === id);
+          if (!occupied && i === ws.order.length - 1) return null;
+          const lit =
+            mode === "switcher"
+              ? scope === id || (typeof scope !== "number" && id === ws.active)
+              : id === ws.active;
+          const isDrop = draggingId !== null && dropTargetWs === id;
+          return (
+            <Rect
+              key={`strip-badge:${id}`}
+              x={box.x + 6}
+              y={box.y + 6}
+              width={22}
+              height={20}
+              radius={radius.micro}
+              fill={color.matte}
+              border={
+                isDrop || lit
+                  ? { width: 1, color: color.accent }
+                  : { width: 1, color: color.borderSubtle }
+              }
+              interactive={false}
+            >
+              <Text
+                width={22}
+                y={3}
+                align="center"
+                font={type.mono}
+                size={11}
+                weight={500}
+                color={color.text}
+                interactive={false}
+              >
+                {i + 1}
+              </Text>
+            </Rect>
+          );
+        })}
 
         {/* List sidebar frosted glass frame */}
         {layout === "list" && listBounds && (
@@ -758,7 +888,8 @@ export function AltscapeStage(props: StageProps) {
           } = card;
           const active = id === current?.id;
           const isHover = hovered === id && !active;
-          const isDragging = draggingId === id;
+          const isDragging = dragging?.source === "card" && dragging.id === id;
+          const isStripTwinDragging = dragging?.source === "strip" && dragging.id === id;
           const sel = selectionStyle(
             motionEffect,
             active,
@@ -774,7 +905,9 @@ export function AltscapeStage(props: StageProps) {
           const mirrorR = Math.max(2, Math.min(radius.control, r - 3));
           const cardOpacity = isDragging
             ? 0.88
-            : Math.max(0, Math.min(1, opacity * sel.opacityFactor));
+            : isStripTwinDragging
+              ? 0.42
+              : Math.max(0, Math.min(1, opacity * sel.opacityFactor));
           const liftY =
             isDragging || layout === "list"
               ? 0
@@ -795,9 +928,9 @@ export function AltscapeStage(props: StageProps) {
           const totalScale = cardScale * scaleBoost;
           // Keep the grabbed pixel glued to the cursor as the card shrinks into a drag thumbnail.
           const dragTx =
-            isDragging && dragGrab ? (dragGrab.x - base.width / 2) * (1 - totalScale) : 0;
+            isDragging && dragging ? (dragging.grabX - base.width / 2) * (1 - totalScale) : 0;
           const dragTy =
-            isDragging && dragGrab ? (dragGrab.y - base.height / 2) * (1 - totalScale) : 0;
+            isDragging && dragging ? (dragging.grabY - base.height / 2) * (1 - totalScale) : 0;
           const cardFill =
             layout === "list"
               ? active
@@ -827,7 +960,7 @@ export function AltscapeStage(props: StageProps) {
             Math.max(16, Math.min(28, Math.min(baseMirror.width, baseMirror.height) * 0.24)),
           );
           const badgeInset = Math.max(4, Math.min(space.sm, Math.round(badgeSize * 0.35)));
-          const bump = (snapFlip[id] ?? 0) * 0.001;
+          const bump = (snapFlip[`card:${id}`] ?? 0) * 0.001;
           const wsIndex = ws.order.indexOf(cardWs) + 1;
 
           return (
@@ -866,8 +999,12 @@ export function AltscapeStage(props: StageProps) {
                     onActivate(id);
                   }
                 }}
-                onDrag={canDrag ? (e) => handleDrag(id, base, e) : undefined}
-                onDragEnd={canDrag ? (e) => handleDragEnd(id, cardWs, base, e) : undefined}
+                onDrag={canDrag ? (e) => handleDrag(id, "card", base, e) : undefined}
+                onDragEnd={
+                  canDrag
+                    ? (e) => handleDragEnd(id, "card", cardWs, base, e, () => onActivate(id))
+                    : undefined
+                }
               >
                 <Mirror
                   window={id}
