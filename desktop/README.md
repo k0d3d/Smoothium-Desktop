@@ -41,7 +41,10 @@ Pair and configure devices in the installed **GSConnect** preferences (also
 reachable from the panel’s **KDE Connect** sheet). The built-in KDE Connect
 plugin reuses GSConnect’s session D-Bus service to list paired devices with
 connection and battery status, pair new devices, ring or ping a phone, and
-share the text clipboard. It starts GSConnect automatically when needed; when
+share the text clipboard. Each paired device's controls also include
+**File / URL**, which opens an inline field for a local file path, `~/…` path,
+`file://` URI or `http(s)://` link and sends it with GSConnect's `shareFile` or
+`shareUri` action. It starts GSConnect automatically when needed; when
 GSConnect is unavailable the sheet says so instead of showing an empty device
 list.
 

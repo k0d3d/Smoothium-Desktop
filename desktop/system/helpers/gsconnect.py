@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 import dbus
 from dbus.mainloop.glib import DBusGMainLoop
@@ -178,6 +179,10 @@ def notice(text, error=False):
     emit({"type": "notice", "text": text, "error": bool(error)})
 
 
+def status(text, clear=False):
+    emit({"type": "status", "text": text, "clear": bool(clear)})
+
+
 def find_device(device_id):
     for device in devices():
         if device["id"] == device_id:
@@ -189,9 +194,39 @@ def activate(path, name, parameter=None):
     iface = dbus.Interface(bus.get_object(SERVICE, path), ACTIONS)
     params = dbus.Array([], signature="v")
     if parameter is not None:
-        value = dbus.String(str(parameter), variant_level=1)
+        if name == "shareFile":
+            value = dbus.Struct((dbus.String(str(parameter[0])), dbus.Boolean(bool(parameter[1]))),
+                                signature="sb", variant_level=1)
+        else:
+            value = dbus.String(str(parameter), variant_level=1)
         params = dbus.Array([value], signature="v")
     iface.Activate(name, params, dbus.Dictionary({}, signature="sv"), timeout=2)
+
+
+def resolve_share(raw):
+    """Turn the send field into ('file', absolute path) or ('uri', URL)."""
+    value = as_text(raw).strip()
+    if not value:
+        raise ValueError("Enter a file path or URL")
+    parsed = urlparse(value)
+    scheme = parsed.scheme.lower()
+    if scheme == "file":
+        if parsed.netloc not in ("", "localhost"):
+            raise ValueError("Only local file URLs are supported")
+        path = Path(unquote(parsed.path))
+    elif scheme and "://" in value:
+        return ("uri", value)
+    elif scheme and scheme not in ("http", "https"):
+        raise ValueError("Enter a local file path or an http(s) URL")
+    else:
+        path = Path(os.path.expanduser(value))
+    if not path.is_absolute():
+        raise ValueError("Use an absolute path or one starting with ~")
+    if not path.exists():
+        raise ValueError("File not found")
+    if not path.is_file():
+        raise ValueError("Only files can be sent")
+    return ("file", str(path.resolve()))
 
 
 def read_clipboard():
@@ -287,6 +322,18 @@ def command(request):
             else:
                 activate(path, "shareText", text)
                 notice(f"Clipboard sent to {device['name']}")
+        elif cmd == "send":
+            try:
+                kind, target = resolve_share(request.get("value", ""))
+            except ValueError as error:
+                notice(str(error), True)
+            else:
+                if kind == "uri":
+                    activate(path, "shareUri", target)
+                    status(f"Link sent to {device['name']}", True)
+                else:
+                    activate(path, "shareFile", (target, False))
+                    status(f"Sending {Path(target).name} to {device['name']}", True)
         else:
             notice(f"Unknown KDE Connect action: {cmd}", True)
     except dbus.DBusException as error:

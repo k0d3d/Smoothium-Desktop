@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { useEffect, useRef, useState } from "react";
-import { Rect, Text } from "smoothium";
-import { Icon } from "smoothium/ui";
+import { Group, Rect, Text } from "smoothium";
+import { Icon, TextField } from "smoothium/ui";
 import helper from "../../system/helpers/gsconnect.py?url";
 import type { DesktopPlugin, OverlayProps } from "../../shell/Plugins.js";
 
@@ -41,6 +41,9 @@ export function ConnectSheet({ tokens, Action, notify, setHeight }: SheetProps) 
   const { color, hairline, radius, space, type } = tokens;
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [status, setStatus] = useState("");
+  const [statusError, setStatusError] = useState(false);
+  const [shareDevice, setShareDevice] = useState<string | null>(null);
+  const [shareValue, setShareValue] = useState("");
   const pipe = useRef<ReturnType<typeof spawn> | null>(null);
 
   useEffect(() => {
@@ -59,7 +62,12 @@ export function ConnectSheet({ tokens, Action, notify, setHeight }: SheetProps) 
         setSnapshot({ available: !!message.available, reason: message.reason, devices: message.devices ?? [] });
       } else if (message.type === "notice") {
         setStatus(String(message.text ?? ""));
+        setStatusError(!!message.error);
         notify({ title: "KDE Connect", body: String(message.text ?? "") }, { always: !!message.error });
+      } else if (message.type === "status") {
+        setStatus(String(message.text ?? ""));
+        setStatusError(false);
+        if (message.clear) setShareValue("");
       }
     });
     child.on("exit", () => {
@@ -81,11 +89,25 @@ export function ConnectSheet({ tokens, Action, notify, setHeight }: SheetProps) 
   }
 
   const devices = snapshot?.devices.slice(0, 3) ?? [];
+  const shareTarget = shareDevice ? devices.find(device => device.id === shareDevice && device.connected) : undefined;
+  useEffect(() => {
+    if (shareDevice && !shareTarget) {
+      setShareDevice(null);
+      setShareValue("");
+    }
+  }, [shareDevice, shareTarget]);
+  function submitShare() {
+    if (!shareTarget || !shareValue.trim()) return;
+    send({ cmd: "send", device: shareTarget.id, value: shareValue.trim() });
+  }
+
   const more = (snapshot?.devices.length ?? 0) > 3;
   const cardHeight = 96;
   const step = cardHeight + space.sm;
   const listHeight = devices.length > 0 ? devices.length * step - space.sm : 72;
-  const statusY = listHeight + space.md;
+  const composerY = listHeight + space.md;
+  const composerHeight = shareTarget ? 108 : 0;
+  const statusY = composerY + (shareTarget ? composerHeight + space.md : 0);
   const prefY = statusY + 24;
   const totalHeight = prefY + 40;
 
@@ -149,18 +171,53 @@ export function ConnectSheet({ tokens, Action, notify, setHeight }: SheetProps) 
               color={color.text} interactive={false}>Pair device</Text>
           </Action>
         ) : (
-          ([["ring", "Ring"], ["ping", "Ping"], ["clipboard", "Clipboard"]] as const).map(([cmd, label], index) => (
-            <Action key={cmd} x={space.md + index * 109} y={54} width={102} height={32}
-              disabled={!device.connected} press={() => press(cmd)}>
-              <Text y={8} width={102} align="center" {...type.caption}
+          ([["ring", "Ring"], ["ping", "Ping"], ["clipboard", "Clipboard"], ["share", "File / URL"]] as const).map(([cmd, label], index) => (
+            <Action key={cmd} x={space.md + index * 81} y={54} width={77} height={32}
+              active={cmd === "share" && shareDevice === device.id}
+              disabled={!device.connected}
+              press={() => {
+                if (cmd === "share") {
+                  setShareDevice(shareDevice === device.id ? null : device.id);
+                  setShareValue("");
+                  setStatus("");
+                  setStatusError(false);
+                } else press(cmd);
+              }}>
+              <Text y={8} width={77} align="center" {...type.caption}
                 color={color.text} interactive={false}>{label}</Text>
             </Action>
           ))
         )}
       </Rect>;
     })}
+    {shareTarget && <Rect x={0} y={composerY} width={344} height={composerHeight}
+      radius={radius.container} fill={color.surface} border={hairline}>
+      <Text x={space.md} y={8} width={320} maxLines={1} {...type.caption}
+        color={color.textSecondary} interactive={false}>
+        {`Send to ${shareTarget.name}`}
+      </Text>
+      <Group x={space.md} y={28} width={320} height={32}>
+        <TextField width={320} value={shareValue} onChangeText={setShareValue} onSubmit={submitShare}
+          placeholder="File path or URL" autoFocus
+          style={({ focused, hovered }) => ({ height: 32, paddingX: space.sm, paddingY: 6,
+            radius: radius.control, fill: hovered ? color.surfaceHover : color.surface,
+            border: { width: 1, color: focused ? color.accent : color.borderSubtle } })}
+          placeholderStyle={{ ...type.body, color: color.textSecondary }}
+          textStyle={{ ...type.label, color: color.text }} />
+      </Group>
+      <Action x={space.md} y={66} width={152} height={32}
+        press={() => { setShareDevice(null); setShareValue(""); }}>
+        <Text y={8} width={152} align="center" {...type.caption}
+          color={color.text} interactive={false}>Cancel</Text>
+      </Action>
+      <Action x={180} y={66} width={152} height={32}
+        active={!!shareValue.trim()} disabled={!shareValue.trim()} press={submitShare}>
+        <Text y={8} width={152} align="center" {...type.caption}
+          color={color.text} interactive={false}>Send</Text>
+      </Action>
+    </Rect>}
     <Text x={space.xs} y={statusY} width={336} maxLines={1} {...type.caption}
-      color={color.textSecondary} interactive={false}>
+      color={statusError ? color.warning : color.textSecondary} interactive={false}>
       {status || (snapshot?.available ? (more ? "More devices in GSConnect preferences" : "Device status updates live") : "")}
     </Text>
     <Action x={0} y={prefY} width={344} height={40} press={preferences}>

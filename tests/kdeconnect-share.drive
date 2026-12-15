@@ -1,0 +1,31 @@
+extent 1280 720
+spawn sh -ec 'mkdir -p "$XDG_CONFIG_HOME/smoothium"; printf "%s" "{\"enabled\":[\"screenshot\",\"altscape\",\"kdeconnect\"],\"settings\":{},\"sources\":{},\"grants\":{},\"hiddenPanel\":[]}" > "$XDG_CONFIG_HOME/smoothium/plugins.json"'
+sleep 1200
+spawn /usr/bin/python3 tests/gsconnect-fixture.py
+sleep 2000
+move 1252 456
+click left
+sleep 900
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/sheet.png"
+sleep 250
+move 1149 462
+click left
+sleep 700
+type /tmp/opencode/kde-share-missing
+sleep 250
+key Return
+sleep 700
+chord ctrl+a
+type /tmp/opencode/kde-share-test.txt
+sleep 250
+key Return
+sleep 800
+chord ctrl+a
+type https://example.com/smoothium
+sleep 250
+key Return
+sleep 900
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/share.png"
+sleep 250
+spawn cp "$SMOOTHIUM_TEST_SCRATCH/gsconnect-actions" "$SMOOTHIUM_TEST_SCRATCH/actions.txt"
+sleep 300

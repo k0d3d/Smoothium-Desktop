@@ -1,4 +1,6 @@
 extent 1280 720
+spawn sh -ec 'mkdir -p "$XDG_CONFIG_HOME/smoothium"; printf "%s" "{\"enabled\":[\"screenshot\",\"altscape\",\"kdeconnect\"],\"settings\":{},\"sources\":{},\"grants\":{},\"hiddenPanel\":[]}" > "$XDG_CONFIG_HOME/smoothium/plugins.json"'
+sleep 1200
 spawn /usr/bin/python3 tests/gsconnect-fixture.py
 sleep 2000
 move 1252 456
@@ -6,15 +8,15 @@ click left
 sleep 900
 spawn grim "$SMOOTHIUM_TEST_SCRATCH/sheet.png"
 sleep 950
-move 907 462
+move 906 462
 click left
 sleep 600
-move 1016 462
+move 987 462
 click left
 sleep 600
 spawn wl-copy "hello from desktop"
 sleep 500
-move 1125 462
+move 1068 462
 click left
 sleep 650
 spawn grim "$SMOOTHIUM_TEST_SCRATCH/after.png"
