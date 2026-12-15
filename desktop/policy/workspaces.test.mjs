@@ -241,3 +241,26 @@ test("restore places top-level windows with rounded geometry, modes, home monito
   const ignored = reduce(offline, { type: "restore", id: 3, output: "left", box: { x: 0, y: 0, width: 100, height: 100 } });
   assert.equal(ignored, offline);
 });
+
+test("reorder moves occupied workspaces while preserving window ownership, active workspace, and trailing empty slot", () => {
+  let s = displays(initial, [1, 2, 3]);
+  // Put window 2 on workspace 2 and window 3 on workspace 3 -> order [1, 2, 3, 4] (4 is trailing empty)
+  s = reduce(s, { type: "move", id: 2, workspace: 2 });
+  s = reduce(s, { type: "move", id: 3, workspace: 3 });
+  assert.deepEqual(s.order, [1, 2, 3, 4]);
+
+  // Move workspace 3 to the front (index 0)
+  const front = reduce(s, { type: "reorder", workspace: 3, toIndex: 0 });
+  assert.deepEqual(front.order, [3, 1, 2, 4]);
+  assert.equal(front.owner[3], 3);
+  assert.equal(front.owner[1], 1);
+  assert.equal(front.active, 1);
+
+  // Attempting to drag past the trailing empty slot clamps before it
+  const clamped = reduce(front, { type: "reorder", workspace: 3, toIndex: 99 });
+  assert.deepEqual(clamped.order, [1, 2, 3, 4]);
+
+  // Attempting to reorder the trailing empty slot itself is a no-op
+  const noop = reduce(clamped, { type: "reorder", workspace: 4, toIndex: 0 });
+  assert.equal(noop, clamped);
+});

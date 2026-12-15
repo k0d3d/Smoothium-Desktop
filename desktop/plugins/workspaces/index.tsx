@@ -77,47 +77,82 @@ export function WorkspacesSheet({ tokens, Action, workspaces, setHeight }: Surfa
     setHeight?.(totalHeight);
   }, [setHeight, totalHeight]);
 
+  const lastId = order.at(-1);
+  const trailingEmpty =
+    lastId !== undefined && order.length > 1 && lastId !== active && !clients.some(c => c.workspace === lastId);
+  const reorderableCount = trailingEmpty ? order.length - 1 : order.length;
+  const canReorder = typeof workspaces?.reorder === "function" && reorderableCount > 1;
+
   return (
     <>
       {order.map((wsId, i) => {
         const isCurrent = wsId === active;
         const count = clients.filter(c => c.workspace === wsId).length;
+        const movable = canReorder && i < reorderableCount;
         return (
-          <Action
-            key={wsId}
-            y={i * step}
-            width={344}
-            height={rowH}
-            active={isCurrent}
-            press={() => workspaces?.visit(wsId)}
-          >
-            <Rect
-              x={12}
-              y={16}
-              width={12}
-              height={12}
-              radius={radius.pill}
-              fill={isCurrent ? color.accent : color.surfaceHover}
-              border={isCurrent ? undefined : hairline}
-              interactive={false}
-            />
-            <Text x={34} y={13} width={210} maxLines={1} {...type.label} color={color.text} interactive={false}>
-              Workspace {i + 1}
-            </Text>
-            <Text
-              x={248}
-              y={14}
-              width={84}
-              align="end"
-              maxLines={1}
-              {...type.caption}
-              font={type.mono}
-              color={color.textSecondary}
-              interactive={false}
+          <Group key={wsId} y={i * step} width={344} height={rowH}>
+            <Action
+              width={movable ? 276 : 344}
+              height={rowH}
+              active={isCurrent}
+              press={() => workspaces?.visit(wsId)}
             >
-              {count === 0 ? "Empty" : `${count} ${count === 1 ? "win" : "wins"}`}
-            </Text>
-          </Action>
+              <Rect
+                x={12}
+                y={16}
+                width={12}
+                height={12}
+                radius={radius.pill}
+                fill={isCurrent ? color.accent : color.surfaceHover}
+                border={isCurrent ? undefined : hairline}
+                interactive={false}
+              />
+              <Text x={34} y={13} width={movable ? 150 : 210} maxLines={1} {...type.label} color={color.text} interactive={false}>
+                Workspace {i + 1}
+              </Text>
+              <Text
+                x={movable ? 186 : 248}
+                y={14}
+                width={80}
+                align="end"
+                maxLines={1}
+                {...type.caption}
+                font={type.mono}
+                color={color.textSecondary}
+                interactive={false}
+              >
+                {count === 0 ? "Empty" : `${count} ${count === 1 ? "win" : "wins"}`}
+              </Text>
+            </Action>
+            {movable && (
+              <>
+                <Action
+                  x={282}
+                  y={6}
+                  width={28}
+                  height={32}
+                  disabled={i === 0}
+                  press={() => workspaces?.reorder?.(wsId, i - 1)}
+                >
+                  <Text y={6} width={28} align="center" {...type.caption} color={color.text} interactive={false}>
+                    ↑
+                  </Text>
+                </Action>
+                <Action
+                  x={314}
+                  y={6}
+                  width={28}
+                  height={32}
+                  disabled={i >= reorderableCount - 1}
+                  press={() => workspaces?.reorder?.(wsId, i + 1)}
+                >
+                  <Text y={6} width={28} align="center" {...type.caption} color={color.text} interactive={false}>
+                    ↓
+                  </Text>
+                </Action>
+              </>
+            )}
+          </Group>
         );
       })}
     </>

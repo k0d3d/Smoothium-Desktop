@@ -19,7 +19,7 @@ Built-in native window switcher and Desktop Overview plugin with 12 live-preview
 
 `overview` (default), `grid`, `strip`, `carousel`, `ring`, `list`, `stack`, `dock`, `compact`, `spread`, `columns`, `fan`.
 
-- **Drag & drop:** Drag window cards onto workspace pills in the strip or drag between miniature workspace previews in `overview` to move windows across workspaces.
+- **Drag & drop:** Drag window cards onto workspace pills in the strip or drag between miniature workspace previews in `overview` to move windows across workspaces. Drag any occupied workspace tile horizontally in the top strip to reorder workspaces (or use `Super+Ctrl+PageUp` / `Super+Ctrl+PageDown` on the desktop).
 - **Close badge:** Hovering cards exposes an `×` close button (or middle-click / press `Delete`).
 - **Screenshots:** Screenshot capture (`Super+Shift+R`, `Super+Shift+S`, `Print`) works directly on top of Altscape Overviews.
 

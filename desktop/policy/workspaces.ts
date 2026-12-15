@@ -36,6 +36,7 @@ type Action =
   | { type: "switch"; delta: number; move?: number }
   | { type: "raise"; id: number }
   | { type: "place"; id: number; box: Box }
+  | { type: "reorder"; workspace: number; toIndex: number }
   | {
       type: "restore";
       id: number;
@@ -197,6 +198,21 @@ export function reduce(state: State, action: Action): State {
     case "raise":
       if (!state.owner[action.id] || state.stack.at(-1) === action.id) return state;
       return { ...state, stack: [...state.stack.filter(id => id !== action.id), action.id] };
+    case "reorder": {
+      const fromIndex = state.order.indexOf(action.workspace);
+      if (fromIndex < 0 || state.order.length < 2) return state;
+      const occupied = new Set(Object.values(state.owner));
+      const last = state.order.at(-1)!;
+      const hasTrailingEmpty = !occupied.has(last) && last !== state.active;
+      const maxIndex = hasTrailingEmpty ? state.order.length - 2 : state.order.length - 1;
+      if (fromIndex > maxIndex || maxIndex < 1) return state;
+      const targetIndex = Math.max(0, Math.min(maxIndex, Math.floor(action.toIndex)));
+      if (targetIndex === fromIndex) return state;
+      const order = [...state.order];
+      const [moved] = order.splice(fromIndex, 1);
+      order.splice(targetIndex, 0, moved!);
+      return normalize({ ...state, order });
+    }
     case "restore": {
       const { id } = action;
       if (!state.owner[id] || state.root[id] !== id) return state;

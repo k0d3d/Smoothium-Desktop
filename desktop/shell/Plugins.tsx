@@ -48,6 +48,7 @@ type Workspaces = {
   windows:()=>{clients:WindowSnapshot[];aspect:number};
   activate:(id:number)=>void; visit:(id:number)=>void;
   move?:(id:number,workspace:number,output?:string)=>void;
+  reorder?:(workspace:number,toIndex:number)=>void;
   restore?:(id:number,spec:RestoreSpec)=>void;
 };
 type Session = {
