@@ -27,6 +27,7 @@ export const initial: State = {
 type Action =
   | { type: "sync"; instance: string; ids: readonly number[]; outputs?: string[]; parents?: Record<number, number> }
   | { type: "monitor"; id: number; output: string; box?: Box; workspace?: number }
+  | { type: "move"; id: number; workspace: number; output?: string }
   | { type: "layout"; output: string }
   | { type: "split"; output: string; ratio: number }
   | { type: "snap"; id: number; side: 0 | 1 }
@@ -118,6 +119,22 @@ export function reduce(state: State, action: Action): State {
       if (workspace !== undefined) moved = normalize({...moved, active:workspace,
         owner:familyMove(moved,id,moved.owner,workspace)});
       return box ? reduce(moved,{type:"place",id,box}) : moved;
+    }
+    case "move": {
+      const { id, workspace, output } = action;
+      if (!state.owner[id] || !state.order.includes(workspace)) return state;
+      let moved: State = {
+        ...state,
+        owner: familyMove(state, id, state.owner, workspace),
+      };
+      if (output) {
+        moved = {
+          ...moved,
+          monitor: familyMove(moved, id, moved.monitor, output),
+          home: familyMove(moved, id, moved.home ?? {}, output),
+        };
+      }
+      return normalize(moved);
     }
     case "mode": {
       if (!state.owner[action.id]) return state;

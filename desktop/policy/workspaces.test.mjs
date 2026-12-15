@@ -197,3 +197,13 @@ test("focus changes never swap tiles; dialogs and overflow float; manual drag de
   assert.equal(arrange(dropped)[1].tiled, false);
   assert.equal(arrange(reduce(dropped, {type:"tile", id:1}))[1].tiled, true);
 });
+
+test("moving a window to the trailing empty workspace keeps active and appends a new empty slot", () => {
+  const s = displays(initial, [1, 2], undefined, { 2: 1 });
+  assert.deepEqual(s.order, [1, 2]);
+  const moved = reduce(s, { type: "move", id: 1, workspace: 2 });
+  assert.equal(moved.active, 1);
+  assert.equal(moved.owner[1], 2);
+  assert.equal(moved.owner[2], 2);
+  assert.deepEqual(moved.order, [1, 2, 3]);
+});

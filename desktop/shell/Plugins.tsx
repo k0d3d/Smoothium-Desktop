@@ -24,6 +24,7 @@ type Workspaces = {
   active:number; order:readonly number[]; stack:readonly number[];
   windows:()=>{clients:(WindowInfo & {workspace:number;frame:Rectangle})[];aspect:number};
   activate:(id:number)=>void; visit:(id:number)=>void;
+  move?:(id:number,workspace:number,output?:string)=>void;
 };
 type Session = {
   outputs:OutputInfo[]; target:OutputInfo; blocked:boolean;

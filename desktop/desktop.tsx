@@ -247,6 +247,9 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   const pluginWorkspaces = {
     active:state.active,order:state.order,stack:state.stack,activate:finish,
     visit:(id:number)=>{if(state.order.includes(id)) switchBy(state.order.indexOf(id)-index);},
+    move:(id:number,workspace:number,output?:string)=>{
+      if(state.order.includes(workspace)) dispatch({type:"move",id,workspace,output});
+    },
     windows:()=>{
       // Same output-local frames as the desktop, projected onto the whole monitor map.
       const x=Math.min(...outputs.map(o=>o.x)), y=Math.min(...outputs.map(o=>o.y));

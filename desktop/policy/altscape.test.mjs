@@ -1,6 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { appLabel, cells, layouts, matches, ordered, slice } from "./altscape.ts";
+import {
+  appLabel,
+  cells,
+  dropWorkspace,
+  hoverSelects,
+  isGridLayout,
+  layouts,
+  matches,
+  neighbor,
+  ordered,
+  shortestTurn,
+  slice,
+} from "./altscape.ts";
 
 const windows = [
   {id: 1, title: "Editor", appId: "org.code.OSS", width: 800, height: 600},
@@ -94,4 +106,66 @@ test("overview respects a wide monitor map and anchors captions to the mini scre
   const [p]=panels({x:0,y:0,width:900,height:600},[7],false,12,32/9);
   assert.equal(p.content.width/p.content.height,32/9);
   assert.ok(p.content.y-p.box.y<=32);
+});
+
+test("carousel tilts flanking cards in 3D and keeps constant GPU base size across steps", () => {
+  const room = { x: 0, y: 0, width: 1200, height: 600 };
+  const a = cells(clients, room, "carousel", 12, 240, 1, [4, 7]);
+  const b = cells(clients, room, "carousel", 12, 240, 2, [4, 7]);
+  assert.equal(a[1].rotateY, 0);
+  assert.ok(a[0].rotateY > 0 && a[2].rotateY < 0);
+  assert.equal(a[0].base.width, b[0].base.width);
+  assert.equal(a[0].base.height, b[0].base.height);
+});
+
+test("dock magnifies around selection along a shared bottom baseline", () => {
+  const five = Array.from({ length: 5 }, (_, i) => ({
+    ...clients[0],
+    id: i + 1,
+    workspace: 4,
+  }));
+  const room = { x: 0, y: 0, width: 1200, height: 500 };
+  const cards = cells(five, room, "dock", 12, 240, 2, [4]);
+  assert.ok(cards[2].box.width > cards[1].box.width);
+  assert.ok(cards[1].box.width > cards[0].box.width);
+  const bottoms = cards.map((c) => Math.round(c.box.y + c.box.height));
+  assert.equal(new Set(bottoms).size, 1);
+});
+
+test("ring places selection at top and shortestTurn rotates along the short arc", () => {
+  const five = Array.from({ length: 5 }, (_, i) => ({ ...clients[0], id: i + 1, workspace: 4 }));
+  const room = { x: 0, y: 0, width: 1200, height: 600 };
+  const cards = cells(five, room, "ring", 12, 240, 0, [4], false, 16 / 9, 0);
+  assert.ok(cards[0].box.y < cards[1].box.y && cards[0].box.y < cards[4].box.y);
+  assert.equal(shortestTurn(4, 0, 5), 5);
+  assert.equal(shortestTurn(0, 4, 5), -1);
+});
+
+test("2D spatial neighbor navigates rows and columns cleanly", () => {
+  const six = Array.from({ length: 6 }, (_, i) => ({ ...clients[0], id: i + 1, workspace: 4 }));
+  const room = { x: 0, y: 0, width: 1000, height: 600 };
+  const cards = cells(six, room, "grid", 12, 240, 0, [4]);
+  const ids = six.map((w) => w.id);
+  assert.equal(neighbor(cards, ids, 1, "right"), 1);
+  assert.equal(neighbor(cards, ids, 1, "down"), 3);
+  assert.equal(neighbor(cards, ids, 4, "up"), 0);
+  assert.equal(hoverSelects("carousel"), false);
+  assert.equal(hoverSelects("grid"), true);
+  assert.equal(isGridLayout("spread"), true);
+  assert.equal(isGridLayout("carousel"), false);
+});
+
+test("dropWorkspace resolves hits with optional magnetic margin and aligns columns at the top", () => {
+  const targets = [
+    { id: 1, box: { x: 100, y: 76, width: 116, height: 68 }, margin: 8 },
+    { id: 2, box: { x: 224, y: 76, width: 116, height: 68 }, margin: 8 },
+  ];
+  assert.equal(dropWorkspace(targets, 150, 100), 1);
+  assert.equal(dropWorkspace(targets, 94, 70), 1);
+  assert.equal(dropWorkspace(targets, 250, 100), 2);
+  assert.equal(dropWorkspace(targets, 20, 20), null);
+
+  const room = { x: 0, y: 0, width: 1100, height: 550 };
+  const [a, , c] = cells(clients, room, "columns", 12, 240, 0, [4, 7]);
+  assert.equal(a.box.y, c.box.y);
 });
