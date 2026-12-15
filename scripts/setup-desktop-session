@@ -5,11 +5,12 @@
 set -eu
 : "${XDG_RUNTIME_DIR:?}" "${WAYLAND_DISPLAY:?}"
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
-export XDG_CURRENT_DESKTOP=smoothium XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=smoothium XDG_SESSION_DESKTOP=smoothium XDG_SESSION_TYPE=wayland
 # Default cursor size and compose file for activated session clients; the compositor's
 # own children inherit them from its environment.
 export XCURSOR_SIZE="${XCURSOR_SIZE:-24}" XCOMPOSEFILE="${XCOMPOSEFILE:-$HOME/.XCompose}"
 export ELECTRON_OZONE_PLATFORM_HINT="${ELECTRON_OZONE_PLATFORM_HINT:-auto}"
+export NO_AT_BRIDGE="${NO_AT_BRIDGE:-1}"
 root=$(cd "$(dirname "$0")/.." && pwd)
 # D-Bus-activated GSConnect finds ydotool/wtype in ~/.local/bin; they are the
 # trusted Smoothium remote-input endpoint, not uinput tools.
@@ -53,8 +54,8 @@ for descriptor in /usr/share/xdg-desktop-portal/portals/*.portal; do
 done
 cp "$data/smoothium.portal" "$portals/"
 export XDG_DESKTOP_PORTAL_DIR="$portals"
-dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE \
-    XDG_DESKTOP_PORTAL_DIR XCURSOR_SIZE XCOMPOSEFILE ELECTRON_OZONE_PLATFORM_HINT PATH
+dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE \
+    XDG_DESKTOP_PORTAL_DIR XCURSOR_SIZE XCOMPOSEFILE ELECTRON_OZONE_PLATFORM_HINT NO_AT_BRIDGE PATH
 if command -v uwsm >/dev/null 2>&1 && [ -n "${NOTIFY_SOCKET:-}" ]; then
     uwsm finalize WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_DESKTOP_PORTAL_DIR || true
 fi

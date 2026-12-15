@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { useSyncExternalStore } from "react";
 import { launch } from "smoothium";
+import { parseExec } from "../policy/desktopExec.js";
 import { debounced, Source } from "./source.js";
 
 /** An installed application, from its desktop entry. */
@@ -26,6 +27,8 @@ export interface ApplicationInfo {
   exec?: string;
   /** Whether it runs in a terminal. */
   terminal?: boolean;
+  /** Whether the desktop entry declares DBusActivatable=true. */
+  dbusActivatable?: boolean;
   /** X-Omarchy-Dock-Click: how a dock click on the running app answers ("new", "workspace"), or "". */
   dockClick?: string;
 }
@@ -84,6 +87,7 @@ async function scanApplications(): Promise<ApplicationInfo[]> {
         wmClass: entry.get("StartupWMClass") ?? "",
         exec: entry.get("Exec") ?? "",
         terminal: entry.get("Terminal") === "true",
+        dbusActivatable: entry.get("DBusActivatable") === "true",
         dockClick: entry.get("X-Omarchy-Dock-Click") ?? "",
       });
     }
@@ -180,5 +184,16 @@ function findIcon(icon: string, sizes: readonly string[], cache: Map<string, str
 /** Launch an installed application by its id, as its desktop entry says. */
 export function launchApplication(id: string): void {
   const application = applications.value.find((candidate) => candidate.id === id);
-  if (application) launch(["gio", "launch", application.path]);
+  if (!application) return;
+  // Launch DBusActivatable apps directly via Exec= so they inherit Smoothium's
+  // Wayland environment and open immediately instead of stalling on D-Bus
+  // activation (e.g. Mutter ServiceChannel / dead at-spi bus timeouts).
+  if (application.dbusActivatable && !application.terminal && application.exec) {
+    const argv = parseExec(application.exec);
+    if (argv.length) {
+      launch(argv);
+      return;
+    }
+  }
+  launch(["gio", "launch", application.path]);
 }

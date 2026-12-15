@@ -16,6 +16,8 @@ export SMOOTHIUM_ROOT="$root"
 # Let Electron apps (screen recorders, browsers, chat clients) choose Wayland
 # natively so desktopCapturer negotiates through the ScreenCast portal.
 export ELECTRON_OZONE_PLATFORM_HINT="${ELECTRON_OZONE_PLATFORM_HINT:-auto}"
+# Avoid multi-second GTK4/GNOME startup stalls when no AT-SPI bus is running.
+export NO_AT_BRIDGE="${NO_AT_BRIDGE:-1}"
 export PATH="$HOME/.local/bin:$HOME/.nvm/versions/node/v24.10.0/bin:$PATH"
 # GSConnect's Remote Input plugin injects through ydotool/wtype outside GNOME.
 # On Smoothium those names resolve to the trusted remote-input endpoint.
