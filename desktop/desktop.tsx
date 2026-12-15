@@ -381,7 +381,8 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       })}
       {view === "desktop" && !trigger && !sharingPrompt && <Shortcut keys="Super+s"
         onPress={()=>openOn(activeOutput.name, popup === "quick" ? null : "quick")} />}
-      {popup && <Shortcut keys="Escape" onPress={()=>open(null)} />}
+      {/* Settings uses a focus trap. A global Escape would preempt a newer overlay grab. */}
+      {popup && popup !== "settings" && <Shortcut keys="Escape" onPress={()=>open(null)} />}
       <Shortcut keys="Print" onPress={() => void captureScreen()} />
       <Services output={servicesOutput} active={view==="desktop" && !trigger && !sharingPrompt}
         fullscreen={!!servicesFullscreen} popup={popup} open={(name)=>openOn(servicesOutput.name,name)} />

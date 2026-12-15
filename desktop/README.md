@@ -17,7 +17,7 @@ preferences.
 | `desktop.tsx` | World entry: input, window policy wiring, screen chrome, capture, shims |
 | `plugins/screenshot/` | Bundled native region selector, local OCR, clipboard and PNG export |
 | `settings.ts` | Profile merge, baseline gate, built-in defaults and dock reserve |
-| `shell/Settings.tsx` | Native Desktop Settings sheet: profile fields and Plugins tab |
+| `shell/Settings.tsx` | Native Desktop Settings sheet: profile sections and plugin management |
 | `policy/settingsForm.ts` | Pure form schema types, panel fitting and field parsing |
 | `system/profile.ts` | CLI bridge to the profile validator and plugin registry |
 | `policy/` | Pure reducers and their tests: workspaces, overview/search, displays, dock order, idle, sharing, switching |
@@ -30,7 +30,7 @@ preferences.
 
 Open **Desktop Settings → Plugins** to install a folder, inspect permissions,
 enable or disable a plugin, change its settings or update it from its local
-source. Switches take effect without saving the Desktop tab or restarting the
+source. Switches take effect without saving the profile or restarting the
 world. Use the refresh button to see changes made outside the window.
 Baseline mode pauses user plugins. See the [plugin guide](../docs/plugins.md)
 for the CLI, examples and permission model.
@@ -51,7 +51,7 @@ and copy the full output. The bundled plugin registers both chords through
 GlobalShortcuts. Set `SMOOTHIUM_SCREENSHOT=0` before login to disable it and
 allow `enquadre.desktop` to autostart instead. Screenshot is enabled by default
 through the plugin registry, including in baseline mode. Set **OCR language**
-in the Plugins tab and press Enter; `SMOOTHIUM_OCR_LANG` overrides it if set.
+under Plugins and press Enter; `SMOOTHIUM_OCR_LANG` overrides it if set.
 
 `policy/` modules are plain TypeScript with no Smoothium imports, so they run
 under `node --test` and can be reasoned about without a compositor.
@@ -78,13 +78,16 @@ pinning, Shift-click to cycle, middle-click to launch. Right-click the clock
 for notifications. `Super+S` opens Quick controls.
 
 Open Desktop Settings from the gear in Quick controls (`Super+S`). Choose Lens
-or Form under Theme and set the panel edge, alignment and offset. Free placement uses X, Y and
+or Form under Appearance. Set the edge, alignment and offset under Panel & Dock. Free placement uses X, Y and
 Horizontal. Panel geometry is configurable under `panel`: `size` is the island
 thickness (default 48), `iconSize` the app artwork size (default 32),
 `paddingStart` and `paddingEnd` are independent left/right inner spacing
 (top/bottom when the panel is horizontal), and `margin` is the gap from the
 output edge (default 4). **Window gap** (`windowGap`, default 4) leaves space
 between the panel and maximized windows, on whichever edge the panel occupies.
+
+Region capture keeps Settings visible. Escape cancels selection and returns
+to the same section, with unsaved changes intact.
 
 Settings is a native Smoothium sheet: glass or matte from the profile, the
 20/12/8 concentric radii, grid spacing, mono numerals, hover/press/focus states

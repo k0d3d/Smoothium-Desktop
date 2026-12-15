@@ -139,6 +139,10 @@ class Profile(unittest.TestCase):
             data["panel"]["windowGap"] = 12
             result = call("apply",json.dumps(data))
             self.assertEqual(result.returncode,0,result.stderr)
+            data["dock"]["iconSize"] = 26
+            self.assertEqual(call("apply",json.dumps(data)).returncode,0)
+            self.assertEqual(call("apply",'{"dock":{"visible":false}}').returncode,0)
+            self.assertEqual(json.loads((root/"desktop.json").read_text())["dock"],{"visible":False,"iconSize":26})
             self.assertEqual(json.loads((root/"desktop.json").read_text())["panel"]["windowGap"],12)
             data["panel"]["windowGap"] = -4
             self.assertNotEqual(call("apply",json.dumps(data)).returncode,0)

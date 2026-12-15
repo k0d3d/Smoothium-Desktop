@@ -1,403 +1,322 @@
-// Desktop Settings, drawn by Smoothium itself in the shell's design language.
-// The profile schema, defaults and validation stay in scripts/desktop-config,
-// so the CLI and this sheet cannot disagree about a valid profile.
 import { useEffect, useState, type ReactNode } from "react";
-import { Group, Rect, Screen, Text, instant, scale, tween, useKeyboardGrab, type OutputInfo } from "smoothium";
-import { FocusScope, ScrollView, useFocusable } from "smoothium/ui";
+import { Group, Rect, Screen, Text, instant, scale, type OutputInfo } from "smoothium";
+import { FocusScope, ScrollView, TextField, useFocusable } from "smoothium/ui";
 import { fitPanel, nest, parseField, shown, type Field, type Schema } from "../policy/settingsForm.js";
 import { form } from "../settings.js";
-import { notify } from "../system/notifications.js";
-import {
-  applyProfile, pluginCommand, pluginList, readSchema, resetProfile, type PluginRow,
-} from "../system/profile.js";
-import { border, blur, color, easing, elevation, glassFill, radius, space, type as typography } from "../ui/tokens.js";
-import { popupReveal } from "../ui/motion.js";
+import { applyProfile, pluginCommand, pluginList, readSchema, resetProfile, type PluginRow } from "../system/profile.js";
+import { border, blur, color, elevation, glassFill, radius, space, type } from "../ui/tokens.js";
+import { motionFor, popupReveal } from "../ui/motion.js";
+import { SymbolIcon } from "./PanelParts.js";
 
-type Tab = "desktop" | "plugins";
-const keyOf = (field: {group: string; name: string}) => `${field.group}.${field.name}`;
-const controlWidth = 292;
+const sections = [
+  ["theme", "Appearance", "actions/color-select"],
+  ["panel", "Panel & Dock", "actions/view-app-grid"],
+  ["tiling", "Tiling", "actions/view-grid"],
+  ["switcher", "Switcher", "ui/focus-windows"],
+  ["session", "Session", "actions/system-shutdown"],
+  ["plugins", "Plugins", "mimetypes/application-x-addon"],
+] as const;
+const keyOf = (f: Field) => `${f.group}.${f.name}`;
+const title = (s:string) => s.charAt(0).toUpperCase()+s.slice(1);
+const motion = motionFor("snappy");
+const labels:Record<string,string> = {
+  accent:"Accent color", background:"Panel and dock color", language:"Design language",
+  compact:"Compact layout", radius:"Corner radius (px)", ratios:"Column fractions",
+  visible:"Show dock", idleSeconds:"Lock after (seconds, 0 for never)", stayAwake:"Stay awake",
+};
 
-/** A 32px action: surface at rest, hover wash, instant press, focus rim only. */
-function Control({x, y, width, label, active, danger, disabled, press}: {
-  x: number; y: number; width: number; label: string;
-  active?: boolean; danger?: boolean; disabled?: boolean; press: () => void;
+function Button({x=0,y=0,width,label,icon,active,disabled,press,toggle}:{
+  x?:number;y?:number;width:number;label?:string;icon?:string;active?:boolean;
+  disabled?:boolean;press:()=>void;toggle?:boolean;
 }) {
-  const [hover, setHover] = useState(false);
-  const [held, setHeld] = useState(false);
-  const focus = useFocusable({disabled, onKeyDown: event => {
-    if (event.pressed && !event.repeat && ["Return", "space", "KP_Enter"].includes(event.key)) {
+  const [hover,setHover]=useState(false);
+  const [held,setHeld]=useState(false);
+  const focus=useFocusable({disabled,onKeyDown:e=>{
+    if (e.pressed && !e.repeat && ["Return","space","KP_Enter"].includes(e.key)) {
       press();
       return true;
     }
   }});
-  const fill = held ? color.surfacePressed : hover ? color.surfaceHover :
-    active ? form ? color.accent + "5C" : color.surfacePressed : color.surface;
-  return <Rect x={x} y={y} width={width} height={32} radius={radius.control} fill={fill}
-    border={focus.focusVisible || active ? {width: 1, color: color.accent} : {width: 1, color: color.border}}
-    opacity={disabled ? 0.4 : 1} cursor={disabled ? "default" : "pointer"}
-    transition={held ? instant : tween(0.12, easing.snappy)}
-    onPointerEnter={() => setHover(true)} onPointerLeave={() => { setHover(false); setHeld(false); }}
-    onPointerDown={() => { if (!disabled) { setHeld(true); press(); } }}
-    onPointerUp={() => setHeld(false)}>
-    <Group width={width} height={32} transform={[scale(held ? 0.97 : 1)]}
-      transition={held ? instant : tween(0.12, easing.snappy)}>
-      <Text width={width} y={8} align="center" maxLines={1} {...typography.label}
-        color={danger ? color.danger : color.text} interactive={false}>{label}</Text>
-    </Group>
+  const nav=icon && label;
+  const height=toggle ? 26 : nav ? 40 : 32;
+  const fill=held ? color.surfacePressed : hover ? color.surfaceHover :
+    active && form ? color.accent+"40" : active || toggle ? color.surfacePressed :
+    nav ? "transparent" : color.surface;
+  return <Rect x={x} y={y} width={width} height={height} fill={fill}
+    radius={toggle || (!form && width===height) ? radius.pill : nav ? radius.container : radius.control}
+    border={focus.focusVisible || (active && !nav) ? {width:1,color:color.accent} : undefined}
+    cursor={disabled ? "default" : "pointer"} opacity={disabled ? 0.45 : 1}
+    transition={held ? instant : motion} transform={[scale(held ? 0.97 : 1)]}
+    onPointerEnter={()=>setHover(true)} onPointerLeave={()=>{setHover(false);setHeld(false);}}
+    onPointerDown={()=>{if (!disabled) {focus.markPressed();focus.focus("pointer");setHeld(true);press();}}}
+    onPointerUp={()=>setHeld(false)}>
+    {icon && <SymbolIcon name={icon} target={height} size={nav ? 18 : 16}/>}
+    {nav && active && <Rect x={2} y={12} width={3} height={16} radius={2} fill={color.accent} interactive={false}/>}
+    {label && <Text x={nav ? 42 : 0} y={height/2-8} width={width-(nav ? 46 : 0)}
+      align={nav ? "start" : "center"} {...type.label} maxLines={1} interactive={false}
+      color={nav && !active ? color.textSecondary : color.text}>{label}</Text>}
+    {toggle && <Rect x={active ? 23 : 3} y={3} width={20} height={20} radius={radius.pill}
+      transition={motion} fill={active ? color.accent : color.textSecondary} interactive={false}/>}
   </Rect>;
 }
 
-/** The state is a small accent thumb and rim, never a large accent plate. */
-function Toggle({x, y, value, press}: {x: number; y: number; value: boolean; press: () => void}) {
-  const [hover, setHover] = useState(false);
-  const focus = useFocusable({onKeyDown: event => {
-    if (event.pressed && !event.repeat && ["Return", "space", "KP_Enter"].includes(event.key)) {
-      press();
-      return true;
-    }
-  }});
-  return <Rect x={x} y={y} width={46} height={26} radius={radius.pill}
-    fill={hover ? color.surfaceHover : value && form ? color.accent + "5C" : color.surfacePressed}
-    border={focus.focusVisible || value ? {width: 1, color: color.accent} : {width: 1, color: color.border}}
-    cursor="pointer" onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}
-    onPointerDown={press}>
-    <Rect x={value ? 23 : 3} y={3} width={20} height={20} radius={radius.pill}
-      fill={value ? color.accent : color.text} interactive={false}/>
-  </Rect>;
-}
-
-/** An inset row: grid spacing, control radius 8, hover and focus state. */
-function RowBox({x, y, width, children, active, press, text, onClick}: {
-  x: number; y: number; width: number; children: ReactNode;
-  active?: boolean; press?: () => void; text?: boolean; onClick?: () => void;
+function Entry({x,width,value,change,submit,mono,placeholder}:{
+  x:number;width:number;value:string;change:(s:string)=>void;submit?:(s:string)=>void;
+  mono?:boolean;placeholder?:string;
 }) {
-  const [hover, setHover] = useState(false);
-  const focus = useFocusable({disabled: !press && !text, onKeyDown: event => {
-    if (event.pressed && !event.repeat && ["Return", "space", "KP_Enter"].includes(event.key)) {
-      onClick?.();
-      return true;
-    }
-  }});
-  return <Rect x={x} y={y} width={width} height={32} radius={radius.control}
-    fill={text ? color.surface : hover ? color.surfaceHover : color.surface}
-    border={focus.focusVisible || active ? {width: 1, color: color.accent} :
-      text ? {width: 1, color: color.borderSubtle} : undefined}
-    cursor={text ? "text" : press ? "pointer" : "default"}
-    onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}
-    onPointerDown={press ?? onClick}>
-    {children}
-  </Rect>;
+  return <Group x={x} width={width} height={32}>
+    <TextField width={width} value={value} onChangeText={change} onSubmit={submit} placeholder={placeholder}
+      style={({focused,hovered})=>({height:32,paddingX:space.sm,paddingY:6,radius:radius.control,
+        fill:hovered ? color.surfaceHover : color.surface,transition:motion,
+        border:{width:1,color:focused ? color.accent : color.borderSubtle}})}
+      placeholderStyle={{...type.body,color:color.textSecondary}}
+      textStyle={{...type.label,font:mono ? type.mono : type.ui,color:color.text}}/>
+  </Group>;
 }
 
-interface Props { output: OutputInfo; close: () => void }
+function PluginEntry({value,save,width}:{value:string;save:(s:string)=>void;width:number}) {
+  const [draft,setDraft]=useState(value);
+  return <Entry x={0} width={width} value={draft} change={setDraft} submit={save}/>;
+}
 
-export function Settings({output, close}: Props) {
-  const [schema, setSchema] = useState<Schema | null>(null);
-  const [values, setValues] = useState<Record<string, unknown>>({});
-  const [tab, setTab] = useState<Tab>("desktop");
-  const [editing, setEditing] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const [status, setStatus] = useState("Loading settings…");
-  const [plugins, setPlugins] = useState<PluginRow[]>([]);
-  const [confirm, setConfirm] = useState<string | null>(null);
+export function Settings({output,close}:{output:OutputInfo;close:()=>void}) {
+  const [schema,setSchema]=useState<Schema>();
+  const [values,setValues]=useState<Record<string,unknown>>({});
+  const [page,setPage]=useState(0);
+  const [plugins,setPlugins]=useState<PluginRow[]>([]);
+  const [path,setPath]=useState("");
+  const [error,setError]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [confirm,setConfirm]=useState<PluginRow | "reset">();
+  const [section,heading]=sections[page]!;
+  const managing=section==="plugins";
+  const width=Math.min(800,output.width-2*space.lg), height=Math.min(640,output.height-2*space.lg);
+  const x=Math.round((output.width-width)/2), y=Math.round((output.height-height)/2);
+  const rail=width>=680 ? 196 : 64;
+  const left=rail+space.xl, inner=width-left-space.xl, right=inner-space.lg;
+  const fieldWidth=Math.min(208,Math.floor(inner*0.45));
+  const rows:ReactNode[]=[];
+  let cursor=0;
 
-  const width = Math.min(760, output.width - 2 * space.xl);
-  const height = Math.min(700, output.height - 2 * space.xl);
-  const x = Math.round((output.width - width) / 2);
-  const y = Math.round((output.height - height) / 2);
-  const inner = width - 2 * space.md;
-  const controlX = inner - controlWidth;
-
-  useEffect(() => {
-    let alive = true;
+  function fail(e:unknown) {
+    setError(String((e as {stderr?:string})?.stderr || (e instanceof Error ? e.message : e)).trim());
+  }
+  useEffect(()=>{
     console.info("[settings] opened");
-    void readSchema().then(next => {
-      if (!alive) return;
-      setSchema(next);
-      setValues(Object.fromEntries(next.fields.map(field => [keyOf(field), field.value])));
-      setStatus("Changes apply when saved. Reset restores the captured values.");
-    }).catch(error => { if (alive) setStatus(`Settings unavailable: ${error}`); });
-    void refreshPlugins();
-    return () => { alive = false; console.info("[settings] closed"); };
-  }, []);
+    void readSchema().then(s=>{
+      setValues(Object.fromEntries(s.fields.map(f=>[keyOf(f),f.value])));
+      setSchema(s);
+    }).catch(fail);
+    return ()=>console.info("[settings] closed");
+  },[]);
 
-  useKeyboardGrab(editing ? ({key, text, pressed, modifiers}) => {
-    if (!pressed) return;
-    if (key === "Escape") { setEditing(null); return; }
-    if (key === "Return") { commitEdit(); return; }
-    if (key === "BackSpace") { setDraft(current => current.slice(0, -1)); return; }
-    if (text && text >= " " && !modifiers.some(modifier => modifier !== "shift"))
-      setDraft(current => current + text);
-  } : null);
-
-  function applyValue(key: string, value: unknown) {
-    setValues(old => {
-      const next = {...old, [key]: value};
-      if (key.startsWith("panel.")) {
-        const get = (name: string) => Number(next[`panel.${name}`] ?? 0);
-        if (["size", "iconSize", "paddingStart", "paddingEnd"].some(name => key === `panel.${name}`)) {
-          const [size, icon, start, end] = fitPanel(key.slice(6), get("size"), get("iconSize"),
-            get("paddingStart"), get("paddingEnd"));
-          next["panel.size"] = size;
-          next["panel.iconSize"] = icon;
-          next["panel.paddingStart"] = start;
-          next["panel.paddingEnd"] = end;
+  async function registry(...args:string[]) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (args.length) await pluginCommand(...args);
+      if (args[0]==="install") setPath("");
+      setPlugins(await pluginList());
+    } catch (e) { fail(e); }
+    finally { setBusy(false); }
+  }
+  function change(key:string,value:unknown) {
+    setError("");
+    setValues(old=>{
+      const next={...old,[key]:value};
+      const keys=["panel.size","panel.iconSize","panel.paddingStart","panel.paddingEnd"];
+      if (keys.includes(key)) {
+        const numbers=keys.map(k=>Number(next[k]));
+        if (keys.every((k,i)=>{
+          const f=schema?.fields.find(item=>keyOf(item)===k);
+          return f && Number.isInteger(numbers[i]) && numbers[i]!>=f.min! && numbers[i]!<=f.max!;
+        })) {
+          const fitted=fitPanel(key.slice(6),numbers[0]!,numbers[1]!,numbers[2]!,numbers[3]!);
+          keys.forEach((k,i)=>{next[k]=fitted[i];});
         }
       }
       return next;
     });
   }
-
-  function beginEdit(key: string) {
-    setEditing(key);
-    setDraft(String(values[key] ?? ""));
-  }
-
-  function commitEdit() {
-    if (!editing) return;
+  async function save(reset=false) {
+    if (!schema || busy) return;
+    setBusy(true);
     try {
-      if (editing === "install") {
-        const path = draft.trim();
-        setEditing(null);
-        if (path) void runPlugin("install", path);
-        return;
+      if (reset) await resetProfile();
+      else {
+        const parsed={...values};
+        for (const f of schema.fields) {
+          const key=keyOf(f);
+          if (typeof parsed[key]==="string") {
+            try {parsed[key]=parseField(f,String(parsed[key]));}
+            catch {throw Error(`${f.label}: invalid ${f.type}`);}
+          }
+        }
+        await applyProfile(nest(parsed));
       }
-      if (editing.startsWith("plugin:")) {
-        const [, id, name] = editing.split(":");
-        const field = plugins.find(plugin => plugin.id === id)?.settings[name!];
-        setEditing(null);
-        if (!field) return;
-        const parsed = parseField({type: field.type as Field["type"]}, draft);
-        void runPlugin("set", id!, name!, typeof parsed === "string" ? JSON.stringify(parsed) : String(parsed));
-        return;
-      }
-      const field = schema?.fields.find(item => keyOf(item) === editing);
-      if (!field) { setEditing(null); return; }
-      applyValue(editing, parseField(field, draft));
-      setStatus("Save to apply changes.");
-      setEditing(null);
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error));
-    }
+      close();
+    } catch (e) {fail(e);}
+    finally {setBusy(false);}
   }
-
-  async function save() {
-    try {
-      await applyProfile(nest(values));
-      setStatus("Saved. Applied to the desktop.");
-      notify({title: "Desktop settings saved", body: "Changes applied without a restart"}, {always: true});
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error));
-    }
+  function group(name:string,count:number) {
+    if (!count) return;
+    if (cursor) cursor+=space.lg+space.xs;
+    rows.push(<Text key={"heading:"+name} y={cursor} {...type.title} color={color.text}>{name}</Text>);
+    cursor+=28;
+    if (form) rows.push(<Rect key={"bg:"+name} y={cursor} width={inner} height={count*52}
+      radius={radius.container} fill={color.surface} interactive={false}/>);
   }
-
-  async function resetDefaults() {
-    try {
-      await resetProfile();
-      const fresh = await readSchema();
-      setSchema(fresh);
-      setValues(Object.fromEntries(fresh.fields.map(field => [keyOf(field), field.value])));
-      setStatus("Captured values restored in the form. Save to apply.");
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  async function refreshPlugins() {
-    try { setPlugins(await pluginList()); }
-    catch (error) { setStatus(error instanceof Error ? error.message : String(error)); }
-  }
-
-  async function runPlugin(...args: string[]) {
-    try {
-      const text = await pluginCommand(...args);
-      setStatus(text.trim().split("\n")[0] || "Done");
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error));
-    }
-    await refreshPlugins();
-  }
-
-  function toggle(plugin: PluginRow, on: boolean) {
-    if (on && plugin.native && !plugin.system) { setConfirm(plugin.id); return; }
-    void runPlugin(on ? "enable" : "disable", plugin.id);
-  }
-
-  const horizontal = ["top", "bottom"].includes(String(values["panel.edge"])) ||
-    Boolean(values["panel.horizontal"]);
-
-  let cursor = 0;
-  const rows: ReactNode[] = [];
-  for (const group of schema?.groups ?? []) {
-    rows.push(<Text key={`title:${group.name}`} x={0} y={cursor} width={inner} maxLines={1}
-      {...typography.title} color={color.text} interactive={false}>{group.label}</Text>);
-    cursor += 32;
-    const fields = group.fields.map(name => schema!.fields.find(
-      field => field.group === group.name && field.name === name)).filter(Boolean) as Field[];
-    if (form) rows.push(<Rect key={`group:${group.name}`} x={0} y={cursor - 4} width={inner}
-      height={fields.length * 44 + 4} radius={radius.container} fill={color.surface} interactive={false}/>);
-    for (const field of fields) {
-      const key = keyOf(field);
-      const value = values[key];
-      const at = cursor;
-      const label = <Text x={space.sm} y={at + 9} width={controlX - space.md} maxLines={1}
-        {...typography.label} color={color.textSecondary} interactive={false}>{shown(field, horizontal)}</Text>;
-      let control: ReactNode;
-      if (field.type === "boolean") {
-        control = <Toggle x={inner - 46} y={at + 3} value={!!value} press={() => applyValue(key, !value)}/>;
-      } else if (field.type === "choice") {
-        const choices = field.choices ?? [];
-        control = <RowBox x={controlX} y={at} width={controlWidth} press={() =>
-          applyValue(key, choices[(choices.indexOf(String(value)) + 1) % choices.length])}>
-          <Text x={space.sm} y={8} width={controlWidth - 2 * space.sm} maxLines={1}
-            {...typography.label} color={color.text} interactive={false}>{String(value)}</Text>
-          <Text x={controlWidth - space.lg} y={8} width={space.md} align="center"
-            {...typography.caption} color={color.textMuted} interactive={false}>›</Text>
-        </RowBox>;
-      } else if (field.type === "integer" || field.type === "number") {
-        const number = Number(value);
-        const low = field.min ?? -32768, high = field.max ?? 32768;
-        const step = ["size", "iconSize", "windowGap"].includes(field.name) ? 2 : 1;
-        control = <>
-          <Control x={controlX} y={at} width={32} label="−"
-            press={() => applyValue(key, Math.max(low, number - step))}/>
-          <RowBox x={controlX + 40} y={at} width={controlWidth - 148} text
-            onClick={() => beginEdit(key)}>
-            <Text x={space.sm} y={8} width={controlWidth - 164} maxLines={1}
-              {...typography.label} font={typography.mono} color={color.text} interactive={false}>
-              {editing === key ? draft : String(value)}</Text>
-          </RowBox>
-          <Control x={inner - 32} y={at} width={32} label="+"
-            press={() => applyValue(key, Math.min(high, number + step))}/>
-          <Text x={controlX + 40} y={at + 32} width={controlWidth - 148} maxLines={1}
-            {...typography.micro} font={typography.mono} color={color.textMuted} interactive={false}>
-            {field.type === "integer" ? `${field.min} – ${field.max}` : ""}</Text>
-        </>;
-      } else {
-        control = <RowBox x={controlX} y={at} width={controlWidth} text onClick={() => beginEdit(key)}>
-          <Text x={space.sm} y={8} width={controlWidth - 2 * space.sm} maxLines={1}
-            {...typography.label} font={field.type === "list" ? typography.mono : typography.ui}
-            color={color.text} interactive={false}>
-            {editing === key ? draft : field.type === "list" ? JSON.stringify(value) : String(value ?? "")}</Text>
-        </RowBox>;
-      }
-      rows.push(<Group key={key}>{label}{control}</Group>);
-      cursor += 44;
-    }
-    cursor += space.md;
-  }
-
-  let pluginCursor = 0;
-  const pluginRows: ReactNode[] = [];
-  pluginRows.push(<Group key="plugins:title" y={pluginCursor}>
-    <Text x={0} y={0} width={inner - 96} {...typography.title} color={color.text} interactive={false}>Plugins</Text>
-    <Control x={inner - 80} y={0} width={80} label="Refresh" press={() => void refreshPlugins()}/>
-  </Group>);
-  pluginCursor += 44;
-  pluginRows.push(<Text key="plugins:hint" x={0} y={pluginCursor} width={inner} maxLines={1}
-    {...typography.label} color={color.textSecondary} interactive={false}>
-    {plugins.length ? `${plugins.length} installed · changes apply at once` : "No plugins found"}</Text>);
-  pluginCursor += 36;
-  pluginRows.push(editing === "install" ? <Group key="plugins:install" y={pluginCursor}>
-    <RowBox x={0} y={0} width={inner} text>
-      <Text x={space.sm} y={8} width={inner - 2 * space.sm} maxLines={1} {...typography.label}
-        color={color.text} interactive={false}>{draft || "Type a folder path and press Enter"}</Text>
-    </RowBox>
-  </Group> : <Control key="plugins:install" x={0} y={pluginCursor} width={inner}
-    label="Install from folder · type a path" press={() => { setEditing("install"); setDraft(""); }}/>);
-  pluginCursor += 48;
-  for (const plugin of plugins) {
-    const at = pluginCursor;
-    const reason = plugin.error || (plugin.enabled ? plugin.reason : "Disabled");
-    pluginRows.push(<Group key={plugin.id} y={at}>
-      <Rect x={0} y={0} width={inner} height={84} radius={radius.container} fill={color.surface}
-        border={reason === "enabled" ? {width: 1, color: color.accent} : undefined} interactive={false}>
-        <Text x={space.md} y={space.sm} width={inner - 96} maxLines={1} {...typography.label}
-          color={color.text} interactive={false}>{plugin.name} · {plugin.version}</Text>
-        <Text x={space.md} y={32} width={inner - 80} maxLines={2} {...typography.caption}
-          color={reason === "enabled" ? color.success : color.textMuted} interactive={false}>
-          {reason === "enabled" ? `${plugin.system ? "Built-in" : "User"} · ${(plugin.contributes ?? []).join(", ")}` : reason}
-        </Text>
-        <Text x={space.md} y={60} width={inner - 80} maxLines={1} {...typography.micro}
-          font={typography.mono} color={color.textMuted} interactive={false}>
-          {`Bound: ${plugin.bound?.join(", ") || "none"}`}</Text>
-      </Rect>
-      <Toggle x={inner - 54} y={4} value={plugin.enabled} press={() => toggle(plugin, !plugin.enabled)}/>
+  function row(key:string,label:string,control:ReactNode,extent:number,detail?:string) {
+    rows.push(<Group key={key} y={cursor} width={inner} height={52}>
+      {!form && <Rect width={inner} height={48} y={2} radius={radius.container} fill={color.surface} interactive={false}/>}
+      {form && <Rect x={space.lg} width={right-space.lg} height={1} fill={color.borderSubtle} interactive={false}/>}
+      <Text x={space.lg} y={detail ? 7 : 17} width={right-extent-24} {...type.label} maxLines={1}
+        color={color.text} interactive={false}>{label}</Text>
+      {detail && <Text x={space.lg} y={27} width={right-extent-24} {...type.caption}
+        color={color.textSecondary} maxLines={1} interactive={false}>{detail}</Text>}
+      <Group x={right-extent} y={10} width={extent} height={32}>{control}</Group>
     </Group>);
-    pluginCursor += 92;
-    const permissions = plugin.permissions ?? [];
-    if (permissions.length) {
-      pluginRows.push(<Text key={`${plugin.id}:perms`} x={space.md} y={pluginCursor}
-        width={inner - space.xl} maxLines={1} {...typography.micro} color={color.textMuted} interactive={false}>
-        {`Permissions: ${permissions.join(", ")}`}</Text>);
-      pluginCursor += 22;
-    }
-    for (const [name, field] of Object.entries(plugin.settings ?? {})) {
-      const key = `plugin:${plugin.id}:${name}`;
-      const at = pluginCursor;
-      pluginRows.push(<Group key={key} y={at}>
-        <Text x={space.md} y={8} width={controlX - space.md} maxLines={1} {...typography.label}
-          color={color.textSecondary} interactive={false}>{field.label}</Text>
-        <RowBox x={controlX} y={0} width={controlWidth} text onClick={() => { setEditing(key); setDraft(String((plugin.values ?? {})[name])); }}>
-          <Text x={space.sm} y={8} width={controlWidth - 2 * space.sm} maxLines={1}
-            {...typography.label} color={color.text} interactive={false}>
-            {editing === key ? draft : String((plugin.values ?? {})[name])}</Text>
-        </RowBox>
-      </Group>);
-      pluginCursor += 44;
-    }
-    pluginCursor += space.sm;
+    cursor+=52;
   }
-
-  const contentHeight = tab === "desktop" ? cursor : pluginCursor;
-
+  const free=values["panel.edge"]==="free";
+  const horizontal=free ? !!values["panel.horizontal"] : ["top","bottom"].includes(String(values["panel.edge"]));
+  function fields(name:string,keys:string[]) {
+    const list=keys.map(key=>schema?.fields.find(f=>keyOf(f)===key)).filter((f):f is Field=>!!f);
+    group(name,list.length);
+    for (const f of list) {
+      const key=keyOf(f), value=values[key];
+      const label=labels[f.name] ?? shown(f,horizontal);
+      const set=(v:unknown)=>change(key,v);
+      if (f.type==="boolean") {
+        row(key,label,<Button toggle width={46} y={3} active={!!value} press={()=>set(!value)}/>,46);
+      } else if (f.choices) {
+        const choices=f.choices;
+        const w=Math.min(92,Math.floor((inner-160)/choices.length)-4);
+        row(key,label,choices.map((v,i)=><Button key={v} x={i*(w+4)} width={w}
+          active={v===value} label={title(v)} press={()=>set(v)}/>),choices.length*(w+4)-4);
+      } else if (f.type==="integer") {
+        const n=Number(value), low=f.min!, high=f.max!;
+        row(key,label,<>
+          <Button width={32} label="−" disabled={n<=low} press={()=>set(Math.max(low,n-1))}/>
+          <Entry x={36} width={76} value={String(value)} change={set} mono/>
+          <Button x={116} width={32} label="+" disabled={n>=high} press={()=>set(Math.min(high,n+1))}/>
+        </>,148);
+      } else {
+        const text=Array.isArray(value) ? JSON.stringify(value) : String(value);
+        const swatch=f.type==="color";
+        row(key,label,<>
+          {swatch && /^#[\da-f]{6}$/i.test(text) && <Rect x={4} y={4} width={24} height={24}
+            radius={radius.pill} fill={text} border={border}/>}
+          <Entry x={swatch ? 36 : 0} width={fieldWidth-(swatch ? 36 : 0)}
+            value={text} change={set} mono={swatch || f.type==="list"}/>
+        </>,fieldWidth,f.type==="list" ? "JSON list, from 0.05 to 0.95" : undefined);
+      }
+    }
+  }
+  if (section==="theme") {
+    fields("Style",["theme.language","theme.glass","theme.compact"]);
+    fields("Colors",["theme.accent","theme.background"]);
+    fields("Typography",["theme.uiFont","theme.monoFont"]);
+    fields("Shape & motion",["theme.radius","theme.reduceMotion","theme.slideMs"]);
+  } else if (section==="panel") {
+    fields("Position",["panel.edge",...(free ? ["panel.horizontal","panel.x","panel.y"] : ["panel.align","panel.offset"]),"panel.rtl"]);
+    fields("Dimensions",["panel.size","panel.iconSize","panel.paddingStart","panel.paddingEnd"]);
+    fields("Spacing",["panel.margin","panel.windowGap"]);
+    fields("Dock",["dock.visible"]);
+  } else if (!managing) {
+    fields(section==="tiling" ? "Window placement" : section==="session" ? "Lock & notifications" : "Window previews",
+      schema?.fields.filter(f=>f.group===section).map(keyOf) ?? []);
+  } else {
+    rows.push(<Group key="install" height={32} width={inner}>
+      <Entry x={0} width={inner-100} value={path} change={setPath} placeholder="Plugin folder or example ID"
+        submit={s=>{if (s.trim()) void registry("install",s.trim());}}/>
+      <Button x={inner-92} width={92} label="Install" disabled={busy || !path.trim()}
+        press={()=>void registry("install",path.trim())}/>
+    </Group>);
+    cursor=36;
+    for (const p of plugins) {
+      const settings=Object.entries(p.settings ?? {});
+      const shortcuts=Object.entries(p.shortcuts ?? {});
+      const permissions=p.permissions?.join(", ");
+      group(p.name,1+settings.length+shortcuts.length);
+      row(p.id,p.active ? "Enabled" : p.enabled ? "Inactive" : "Disabled",
+        <Button toggle width={46} y={3} active={p.enabled} disabled={busy || !p.version} press={()=>{
+          if (!p.enabled && p.native && !p.system) setConfirm(p);
+          else void registry(p.enabled ? "disable" : "enable",p.id);
+        }}/>,46,`${p.system ? "Built-in" : "Local"} · ${p.version ?? p.id}`);
+      for (const [name,[description,keys]] of shortcuts) {
+        const missing=p.unbound?.includes(name);
+        row(`${p.id}:shortcut:${name}`,description,<Text y={8} width={fieldWidth} align="end"
+          {...type.label} color={missing ? color.warning : color.textSecondary}>
+          {keys.split("+").map(k=>k==="LOGO" ? "Super" : k.length===1 ? k.toUpperCase() : title(k.toLowerCase())).join("+")}</Text>,fieldWidth,
+          missing ? "Unavailable" : p.bound?.includes(name) ? "Bound" : undefined);
+      }
+      for (const [name,f] of settings) {
+        const value=p.values[name], key=`${p.id}:${name}`;
+        const set=(s:string)=>void registry("set",p.id,name,s);
+        if (f.type==="boolean") row(key,f.label,<Button toggle width={46} y={3} active={!!value}
+          disabled={busy} press={()=>set(String(!value))}/>,46);
+        else row(key,f.label,<PluginEntry key={String(value)} value={String(value)} save={set} width={fieldWidth}/>,fieldWidth);
+      }
+      for (const line of [p.error || p.reason && p.enabled && p.reason,permissions && `Permissions: ${permissions}`]) {
+        if (!line) continue;
+        rows.push(<Text key={`${p.id}:${cursor}`} x={8} y={cursor+6} width={inner-16} maxLines={2}
+          {...type.caption} color={line===p.error ? color.warning : color.textSecondary}>{line}</Text>);
+        cursor+=38;
+      }
+      if (!p.system && p.version) {
+        rows.push(<Button key={`update:${p.id}`} y={cursor} width={156} label="Update from source"
+          disabled={busy} press={()=>void registry("update",p.id)}/>);
+        cursor+=40;
+      }
+    }
+  }
+  const viewport=height-136;
+  const reset=confirm==="reset";
   return <Screen output={output.name}>
-    <Rect width={output.width} height={output.height} fill={color.base} opacity={0.7} onPointerDown={close}/>
-    <Rect {...popupReveal(0.5, 0.5)} x={x} y={y} width={width} height={height} radius={radius.panel}
+    <Rect width={output.width} height={output.height} fill={color.base} opacity={0.48} onPointerDown={close}/>
+    <Rect {...popupReveal(0.5,0.5)} x={x} y={y} width={width} height={height} radius={radius.panel}
       fill={glassFill} blur={blur || undefined} border={border} shadow={elevation.popup} clip>
       <FocusScope trap onEscape={close}>
-        <Text x={space.md} y={space.md + 2} width={inner - 96} maxLines={1}
-          {...typography.header} color={color.text} interactive={false}>Desktop Settings</Text>
-        <Control x={inner - 44} y={space.md} width={32} label="×" press={close}/>
-        <Group x={space.md} y={52}>
-          <Control x={0} y={0} width={112} label="Desktop" active={tab === "desktop"}
-            press={() => { setTab("desktop"); setEditing(null); }}/>
-          <Control x={120} y={0} width={112} label="Plugins" active={tab === "plugins"}
-            press={() => { setTab("plugins"); setEditing(null); void refreshPlugins(); }}/>
-        </Group>
-        <Rect x={0} y={92} width={width} height={1} fill={color.borderSubtle} interactive={false}/>
-        <Rect x={space.md} y={96} width={inner} height={height - 148}>
-          <ScrollView width={inner} height={height - 148} bounces={false}
-            contentStyle={{height: contentHeight + space.md}}>
-            <Group width={inner} height={contentHeight}>
-              {tab === "desktop" ? rows : pluginRows}
-            </Group>
+        <Rect width={rail} height={height} fill={color.surface} interactive={false}/>
+        <Rect x={rail} width={1} height={height} fill={color.borderSubtle} interactive={false}/>
+        {rail>64 && <Text x={20} y={22} {...type.title} color={color.text}>Desktop Settings</Text>}
+        {sections.map(([id,label,icon],i)=><Button key={id} icon={icon} label={rail>64 ? label : undefined}
+          x={12} y={68+i*44+(id==="plugins" ? 20 : 0)} width={rail-24} active={page===i}
+          press={()=>{setPage(i);setError("");if (id==="plugins") void registry();}}/>)}
+        <Rect x={20} y={296} width={rail-40} height={1} fill={color.border} interactive={false}/>
+        <Text x={left} y={20} {...type.header} color={color.text}>{heading}</Text>
+        <Button x={width-52} y={16} width={32} icon="ui/window-close" press={close}/>
+        <Group x={left} y={64} width={inner+12} height={viewport}>
+          <ScrollView key={section} width={inner+12} height={viewport} bounces={false} contentStyle={{height:cursor+12}}>
+            <Group width={inner} height={cursor}>{rows}</Group>
           </ScrollView>
-        </Rect>
-        <Rect x={0} y={height - 52} width={width} height={1} fill={color.borderSubtle} interactive={false}/>
-        <Text x={space.md} y={height - 36} width={inner - 284} maxLines={1}
-          {...typography.caption} color={color.textSecondary} interactive={false}>
-          {tab === "plugins" && status.startsWith("Changes apply")
-            ? "Plugin switches apply at once; text fields commit with Enter."
-            : status}</Text>
-        {tab === "desktop" ? <>
-          <Control x={inner - 272} y={height - 44} width={80} label="Reset" press={() => void resetDefaults()}/>
-          <Control x={inner - 184} y={height - 44} width={80} label="Save" press={() => void save()}/>
-        </> : null}
-        <Control x={inner - 80} y={height - 44} width={64} label="Done" press={close}/>
+        </Group>
+        <Rect x={rail} y={height-60} width={width-rail} height={1} fill={color.borderSubtle} interactive={false}/>
+        <Text x={left} y={height-44} width={inner-(managing ? 112 : 208)} maxLines={2} {...type.caption}
+          color={error ? color.warning : color.textSecondary}>{error || (busy ? "Working…" : managing ?
+            "Switches apply immediately. Press Enter to save text." : !schema ? "Loading…" :
+            schema.fields.some(f=>values[keyOf(f)]!==f.value) ? "Unsaved changes" : "")}</Text>
+        {managing ? <Button x={width-116} y={height-46} width={92} label="Refresh" disabled={busy}
+          press={()=>void registry()}/> : <>
+          <Button x={width-216} y={height-46} width={92} label="Reset…" disabled={!schema || busy} press={()=>setConfirm("reset")}/>
+          <Button x={width-116} y={height-46} width={92} label="Save" active disabled={!schema || busy} press={()=>void save()}/>
+        </>}
       </FocusScope>
+      {confirm && <FocusScope trap autoFocus onEscape={()=>setConfirm(undefined)}>
+        <Rect width={width} height={height} fill={color.base} opacity={0.7} onPointerDown={()=>setConfirm(undefined)}/>
+        <Rect x={24} y={(height-184)/2} width={width-48} height={184} radius={radius.container} fill={color.matte} border={border}>
+          <Text x={24} y={20} {...type.title} width={width-96} maxLines={1} color={color.text}>
+            {reset ? "Reset desktop settings?" : `Trust ${confirm.name}?`}</Text>
+          <Text x={24} y={56} width={width-96} maxLines={3} {...type.body} color={color.textSecondary}>
+            {reset ? "Restore the captured profile and discard unsaved changes?" :
+              "Native plugins run code with full access to your desktop and files. Only enable code you trust."}</Text>
+          <Button x={24} y={128} width={92} label="Cancel" press={()=>setConfirm(undefined)}/>
+          <Button x={width-232} y={128} width={160} label={reset ? "Restore defaults" : "Trust and enable"}
+            press={()=>{setConfirm(undefined);if (reset) void save(true);else void registry("enable",confirm.id,"--trust-native");}}/>
+        </Rect>
+      </FocusScope>}
     </Rect>
-    {confirm && <Rect x={x + space.md} y={y + height / 2 - 96} width={width - 2 * space.md} height={192}
-      radius={radius.container} fill={color.matte} border={border} shadow={elevation.popup}>
-      <Text x={space.lg} y={space.lg} width={width - 120} {...typography.title}
-        color={color.text} interactive={false}>
-        {`Trust ${plugins.find(plugin => plugin.id === confirm)?.name ?? confirm}?`}</Text>
-      <Text x={space.lg} y={56} width={width - 120} maxLines={3} {...typography.body}
-        color={color.textSecondary} interactive={false}>
-        Native plugins run code with full access to your desktop and files. Only enable code you trust.</Text>
-      <Control x={space.lg} y={132} width={112} label="Cancel" press={() => setConfirm(null)}/>
-      <Control x={width - 224} y={132} width={160} label="Trust and enable"
-        press={() => { const id = confirm; setConfirm(null); void runPlugin("enable", id, "--trust-native"); }}/>
-    </Rect>}
   </Screen>;
 }

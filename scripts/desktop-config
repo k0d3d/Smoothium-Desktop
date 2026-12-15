@@ -200,12 +200,14 @@ def schema(data, template):
                        "fields":[f["name"] for f in fields if f["group"]==group]}
                       for group in template],"fields":fields}
 
-def apply_profile(template, raw):
-    """Validate a whole profile from the native editor before an atomic write."""
+def apply_profile(template, current, raw):
+    """Preserve settings the native editor does not expose."""
     data = json.loads(raw)
     if not isinstance(data,dict):
         raise ValueError("Expected a JSON object")
-    merged = {group:{**fields,**data.get(group,{})} for group,fields in template.items()}
+    if any(group not in template or not isinstance(fields,dict) for group,fields in data.items()):
+        raise ValueError("Expected profile groups")
+    merged = {group:{**fields,**data.get(group,{})} for group,fields in current.items()}
     validate(merged,template)
     write(config,merged)
 
@@ -367,7 +369,7 @@ def main():
     elif action=="schema":
         print(json.dumps(schema(data,template),separators=(",",":")))
     elif action=="apply":
-        apply_profile(template,sys.stdin.read())
+        apply_profile(template,data,sys.stdin.read())
         print("Applied:",config)
     elif action=="edit":
         return edit(data,template)

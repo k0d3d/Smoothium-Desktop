@@ -41,7 +41,7 @@ async function copyImage(png:Buffer) {
 }
 
 type Selection = Rectangle & {output:string; ready:boolean};
-function Capture({outputs,target,blocked,dismiss,form,Action,notify,tokens,settings,subscribe}:OverlayProps) {
+function Capture({outputs,target,blocked,form,Action,notify,tokens,settings,subscribe}:OverlayProps) {
   const {blur,border,color,elevation,glassFill,type} = tokens;
   const [frames,setFrames] = useState<Map<string,Screenshot>>();
   const [box,select] = useState<Selection>();
@@ -65,7 +65,7 @@ function Capture({outputs,target,blocked,dismiss,form,Action,notify,tokens,setti
 
   useEffect(()=>subscribe(async key => {
     if (blocked || job.current || !target) return;
-    dismiss();
+    // Capture the scene as presented, including open sheets and unsaved edits.
     const {signal} = job.current = new AbortController();
     try {
       if (key === "screen") {

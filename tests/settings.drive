@@ -1,4 +1,5 @@
 extent 1024 768
+spawn /usr/libexec/xdg-desktop-portal --replace > "$SMOOTHIUM_TEST_SCRATCH/portal.log" 2>&1
 sleep 2500
 chord super+s
 sleep 700
@@ -7,28 +8,51 @@ click left
 sleep 1500
 spawn grim "$SMOOTHIUM_TEST_SCRATCH/desktop.png"
 sleep 250
-move 848 178
+move 190 240
+click left
+sleep 350
+move 848 182
 click left
 sleep 600
 spawn grim "$SMOOTHIUM_TEST_SCRATCH/toggled.png"
 sleep 250
-move 323 102
+chord super+shift+r
+sleep 500
+key Escape
+sleep 400
+chord super+shift+r
+sleep 500
+move 160 80
+down left
+glide 800 480 300
+up left
+sleep 450
+key Return
+sleep 700
+spawn wl-paste -t image/png > "$SMOOTHIUM_TEST_SCRATCH/region.png"
+sleep 300
+move 190 392
 click left
 sleep 1600
 spawn grim "$SMOOTHIUM_TEST_SCRATCH/plugins.png"
 sleep 250
-move 848 276
+move 738 394
+click left
+chord ctrl+a
+type fra
+key Return
+sleep 700
+move 848 236
 click left
 sleep 1100
 spawn sdk/bin/smoothium.mjs plugin list --json > "$SMOOTHIUM_TEST_SCRATCH/plugins.json"
 sleep 250
-move 848 276
-click left
-sleep 700
-move 202 102
+move 190 196
 click left
 sleep 600
-move 724 706
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/panel.png"
+sleep 300
+move 840 674
 click left
 sleep 1200
 spawn cp "$DESKTOP_CONFIG" "$SMOOTHIUM_TEST_SCRATCH/saved.json"
