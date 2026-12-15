@@ -296,7 +296,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   };
   const pluginBlocked = sharingPrompt || !!trigger || view!=="desktop";
   return (
-    <PluginHost outputs={outputs} target={pluginTarget} blocked={pluginBlocked}
+    <PluginHost outputs={outputs} target={pluginTarget} blocked={pluginBlocked} captureBlocked={sharingPrompt}
       workspaces={pluginWorkspaces}
       open={key=>openOn(overviewOutput.name,key)}>
       {outputs.map(output => <Reserve key={output.name} output={output.name}

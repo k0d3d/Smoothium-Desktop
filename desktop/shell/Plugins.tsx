@@ -15,7 +15,7 @@ import portal from "../system/helpers/plugin-shortcuts.py?url";
 import { baseline, form, theme } from "../settings.js";
 import { notify } from "../system/notifications.js";
 import * as tokens from "../ui/tokens.js";
-import { overlayStack } from "../policy/overlayLayers.js";
+import { isOverlayBlocked, overlayStack } from "../policy/overlayLayers.js";
 import { Action, Row } from "./PanelParts.js";
 
 type Settings = Record<string,string|number|boolean>;
@@ -51,7 +51,7 @@ type Workspaces = {
   restore?:(id:number,spec:RestoreSpec)=>void;
 };
 type Session = {
-  outputs:OutputInfo[]; target:OutputInfo; blocked:boolean;
+  outputs:OutputInfo[]; target:OutputInfo; blocked:boolean; captureBlocked?:boolean;
   workspaces:Workspaces;
 };
 const ui = {form, tokens, Action, notify, reduceMotion:theme.reduceMotion};
@@ -270,7 +270,8 @@ export function PluginHost({children,open,...session}:Session & {
               setPlugins(list=>list.filter(item=>item!==plugin));
             },
             async invoke(key) {
-              if (stopped || cache.get(p.id)!==plugin || current.current.session.blocked) return;
+              const s = current.current.session;
+              if (stopped || cache.get(p.id)!==plugin || isOverlayBlocked(p.overlayLayer, s.blocked, s.captureBlocked)) return;
               try {
                 const action=p.widget.actions?.[key];
                 if (action?.type==="open") current.current.open(plugin.key);
@@ -330,12 +331,13 @@ export function PluginHost({children,open,...session}:Session & {
     {plugins.map(p=>p.contributes.includes("shortcuts") &&
       <Boundary key={"shortcut:"+p.id+p.digest} plugin={p}>
         {p.module.nativeShortcuts
-          ? !session.blocked && <NativeShortcuts plugin={p}/> : <Shortcuts plugin={p}/>}
+          ? !isOverlayBlocked(p.overlayLayer, session.blocked, session.captureBlocked) && <NativeShortcuts plugin={p}/> : <Shortcuts plugin={p}/>}
       </Boundary>)}
     {overlays.map(p=>{
       const Overlay=p.module.render!;
       return <Boundary key={"overlay:"+p.id+p.digest} plugin={p}>
-        <Overlay {...ui} {...session} settings={p.values} subscribe={p.subscribe}
+        <Overlay {...ui} {...session} blocked={isOverlayBlocked(p.overlayLayer, session.blocked, session.captureBlocked)}
+          settings={p.values} subscribe={p.subscribe}
           setSetting={(key,value)=>updateSetting(p,key,value)}/>
       </Boundary>;
     })}

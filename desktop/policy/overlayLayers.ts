@@ -16,3 +16,11 @@ export function overlayStack<T extends {overlayLayer?: string}>(plugins: readonl
     .sort((a, b) => a.rank - b.rank || a.index - b.index)
     .map(item => item.plugin);
 }
+
+/**
+ * Capture-layer overlays (such as Screenshot) remain available over Overview,
+ * Altscape Overview, and Switchboard; only lock / share-picker prompts block them.
+ */
+export function isOverlayBlocked(layer: string | undefined, blocked: boolean, captureBlocked = false): boolean {
+  return layer === "capture" ? captureBlocked : blocked;
+}

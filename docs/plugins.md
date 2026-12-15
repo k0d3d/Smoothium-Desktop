@@ -42,6 +42,8 @@ smoothium plugin set memory-meter label "RAM in use"
 smoothium plugin update memory-meter
 smoothium plugin disable memory-meter
 smoothium plugin set screenshot language eng
+smoothium plugin panel altscape hide
+smoothium plugin panel altscape show
 ```
 
 `install` accepts a local directory or an example ID from `examples/plugins`.
@@ -130,10 +132,12 @@ Return effect cleanups for any resources the plugin owns.
 Scene order is depth: plugins never set a numeric z-index. Overlays render
 above the shell in declared layer order. `overlayLayer` is `"modal"` by
 default; `"capture"` is reserved for built-in capture plugins, so the
-screenshot selector always sits above an open switcher or dialog. An overlay
-is not handed shell popup state or a dismiss callback: it cannot close the
-sheet underneath. Each overlay owns its keyboard grab while open, so Escape
-cancels the topmost overlay and leaves the surface below intact.
+screenshot selector always sits above open sheets, Switchboard, Altscape
+switchers and Altscape/built-in Overviews (blocked only by the lock screen,
+polkit prompts and ScreenCast picker). An overlay is not handed shell popup
+state or a dismiss callback: it cannot close the surface underneath. Each
+overlay owns its keyboard grab while open, so Escape cancels only the topmost
+overlay and leaves the surface below intact.
 
 Native overlays also receive `reduceMotion`, `setSetting(key, value)` (validated
 by the registry) and `workspaces`. The latter exposes stable workspace IDs in
@@ -157,13 +161,52 @@ The host removes a plugin on import, render or dispatched action errors.
 Correct the source and update it, or disable and re-enable to retry.
 React error boundaries cannot isolate a blocking native loop or a process exit.
 
+## Built-in plugins
+
+Every built-in plugin lives under `desktop/plugins/<id>` with its own `README.md`
+and `plugin.json`. Any plugin that contributes `panel` can also hide its panel
+icon in **Desktop Settings → Plugins → Show icon in panel** (or via
+`smoothium plugin panel <id> hide`) without disabling its shortcuts, overview or
+background service.
+
+| Plugin | ID | Default | Contributes | Docs |
+| --- | --- | --- | --- | --- |
+| **Screenshot** | `screenshot` | Enabled | `overlay` (`capture`), `actions`, `shortcuts` | [README](../desktop/plugins/screenshot/README.md) |
+| **Altscape** | `altscape` | Enabled | `panel`, `overview`, `overlay` (`modal`), `actions`, `shortcuts` | [README](../desktop/plugins/altscape/README.md) |
+| **KDE Connect** | `kdeconnect` | Enabled | `panel` | [README](../desktop/plugins/kdeconnect/README.md) |
+| **Window Session** | `window-session` | Enabled | `panel`, `service`, `actions` | [README](../desktop/plugins/window-session/README.md) |
+| **Workspace Indicator** | `workspaces` | Disabled | `panel` | [README](../desktop/plugins/workspaces/README.md) |
+
+## Screenshot
+
+The built-in **Screenshot** plugin ([README](../desktop/plugins/screenshot/README.md))
+provides interactive region capture, full-output copy and Tesseract OCR. It runs
+in the reserved `capture` overlay layer, so it opens directly on top of panel
+sheets, Quick Settings, Switchboard, Altscape switchers and Altscape/built-in
+Overviews—freezing the live presented scene across all outputs before drawing
+its selection HUD. Cancelling with `Escape` closes only the capture overlay and
+leaves the overview or sheet underneath intact.
+
+- **Shortcuts:** `Super+Shift+R` (drag region to **Copy**, **Save** or **OCR**),
+  `Super+Shift+S` (copy active monitor), plus the shell's `Print` key (save full
+  monitor to `~/Pictures/Screenshots/` and copy).
+- **In-selection keys:** `Enter`/`C` copies PNG to clipboard (transient toast,
+  excluded from Notifications history), `S` saves PNG to
+  `$XDG_PICTURES_DIR/Screenshots/` (recorded in Notifications), `O` runs
+  Tesseract OCR and copies the text, `Escape` cancels.
+- **Setting:** `language` (default `"eng"`, overridden by `SMOOTHIUM_OCR_LANG`).
+  Set `SMOOTHIUM_SCREENSHOT=0` in the environment to disable it.
+
 ## Altscape
 
-Altscape is a built-in native plugin: a filterable window switcher with live
-previews, ported from [omarchy-altscape](https://github.com/qempexe/omarchy-altscape)
-as an SDK world component, not by hosting Quickshell or emulating Hyprland
-plugins. It is enabled by default and stays available in baseline mode; disable
-it in **Desktop Settings → Plugins** if you prefer the built-in switcher alone.
+Altscape ([README](../desktop/plugins/altscape/README.md)) is a built-in native
+plugin: a filterable window switcher with live previews, ported from
+[omarchy-altscape](https://github.com/qempexe/omarchy-altscape) as an SDK world
+component, not by hosting Quickshell or emulating Hyprland plugins. It is enabled
+by default and stays available in baseline mode; disable it in **Desktop
+Settings → Plugins** if you prefer the built-in switcher alone, or turn off
+**Show icon in panel** to keep `Super` Overview and `Super+Alt+Tab` without a
+panel button.
 
 **Open it with Super+Alt+Tab.** Hold Super+Alt and tap Tab to advance,
 Shift+Tab to reverse. Release Alt to switch when *Switch on release* is on.
@@ -187,6 +230,10 @@ gallery. Choose a layout to save it and open the live switcher, or use
 **Open window switcher** for the saved layout. **Motion & settings** controls
 opening, closing, selection, duration, workspace scope, monitor scope, blur,
 release and titles. The desktop's reduced-motion setting overrides animations.
+Window cards support dragging onto workspace strip pills or between workspace
+previews in `overview` to move windows across workspaces, and hovering a card
+shows a close badge (`×`). Screenshot capture (`Super+Shift+R`, `Super+Shift+S`,
+`Print`) works directly on top of Altscape Overviews.
 
 **Overview** (default) maps windows onto miniature desktops using their real
 floating, tiled, maximized or fullscreen frames. **Columns** groups by workspace.
@@ -228,7 +275,8 @@ the overlay and no QML or external service.
 
 ## KDE Connect (GSConnect backend)
 
-The built-in **KDE Connect** plugin adds a phone face to the panel and a native
+The built-in **KDE Connect** plugin ([README](../desktop/plugins/kdeconnect/README.md))
+adds a phone face to the panel and a native
 device sheet for KDE Connect devices. It avoids bundling a second KDE Connect
 implementation: it reuses the installed **GSConnect** extension's existing
 session service (`org.gnome.Shell.Extensions.GSConnect`) over D-Bus, so paired
@@ -265,19 +313,49 @@ Quickshell, KDE Plasma or Hyprland dependency.
 
 ## Window Session
 
-The built-in **Window Session** plugin (`window-session`) remembers per-app
-window geometry (size, position, monitor, tiled/pinned side, maximized and
-fullscreen states) and snapshots the open session to
+The built-in **Window Session** plugin (`window-session`,
+[README](../desktop/plugins/window-session/README.md)) remembers per-app window
+geometry (size, position, monitor, tiled/pinned side, maximized and fullscreen
+states) and snapshots the open session to
 `$XDG_DATA_HOME/smoothium/window-session.json` so apps can be restored and
 optionally relaunched on login.
 
 It contributes `service` (headless background observer/restorer), `panel` (face
-and interactive session sheet) and `actions` (`save`, `relaunch`). When a new
+and scrollable session sheet) and `actions` (`save`, `relaunch`). When a new
 top-level window opens, it applies the matching queued session slot or the
 remembered geometry through `workspaces.restore()`. Enabling **Relaunch apps on
 login** (in the panel sheet or **Desktop Settings → Plugins → Window Session**)
 re-launches included saved `.desktop` applications once per fresh standalone
-login session (tracked by compositor instance ID so hot reloads never re-launch
-apps), skips apps that are already running, and lets you mark individual apps
-as **Login** or **Skip** right from the sheet. The panel icon can be hidden in
-**Desktop Settings → Plugins** while the background service keeps running.
+login session (tracked by compositor instance ID in `$XDG_RUNTIME_DIR` so hot
+reloads never re-launch apps), skips apps that are already running, and lets you
+mark individual apps as **Login** or **Skip** right from the sheet. The panel
+icon can be hidden in **Desktop Settings → Plugins** while the background
+service keeps running.
+
+| Setting | Default | Does |
+| --- | --- | --- |
+| `remember-geometry` | `true` | Restore remembered size, position, tiled/pinned side, maximized and fullscreen states |
+| `remember-monitor` | `true` | Restore remembered monitor (and home monitor on reconnect) |
+| `remember-workspace` | `false` | Restore remembered workspace when manually opening an app |
+| `relaunch-on-login` | `false` | Automatically relaunch included saved apps on fresh standalone login |
+| `auto-save-session` | `true` | Continuously snapshot open windows (protected against empty logout cascades) |
+| `relaunch-delay` | `2` (0–30 s) | Delay after login before launching saved apps |
+
+Pure matching, snapshot and relaunch logic lives in
+[`desktop/policy/windowSession.ts`](../desktop/policy/windowSession.ts), covered
+by `desktop/policy/windowSession.test.mjs`.
+
+## Workspace Indicator
+
+The built-in **Workspace Indicator** plugin (`workspaces`,
+[README](../desktop/plugins/workspaces/README.md)) is **disabled by default** so
+the panel stays minimal unless you want an explicit workspace indicator. Enable
+it in **Desktop Settings → Plugins → Workspace Indicator** or with
+`smoothium plugin enable workspaces`.
+
+- **Panel face:** Shows compact workspace dots (with an accent active pill) or a
+  monospace `index/count` ratio; scrolling the mouse wheel over it steps between
+  workspaces.
+- **Popover sheet:** Lists all workspaces with live window counts and clicks to
+  switch directly.
+- **Setting:** `style` (`"dots"` default, or `"number"`).

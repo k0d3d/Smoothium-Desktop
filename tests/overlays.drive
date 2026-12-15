@@ -17,3 +17,19 @@ key Escape
 sleep 700
 spawn grim "$SMOOTHIUM_TEST_SCRATCH/closed.png"
 sleep 350
+key Super_L
+sleep 900
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/overview.png"
+sleep 350
+chord super+shift+r
+sleep 700
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/overview-capturing.png"
+sleep 250
+key Escape
+sleep 700
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/overview-kept.png"
+sleep 350
+key Escape
+sleep 700
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/overview-closed.png"
+sleep 350

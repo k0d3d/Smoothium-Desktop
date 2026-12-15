@@ -74,7 +74,7 @@ function Capture({outputs,target,blocked,Action,notify,tokens,settings,subscribe
         if (signal.aborted) return;
         await copyImage(png);
         close();
-        notify({title:"Screen copied",body:target.name},{always:true});
+        notify({title:"Screen copied",body:target.name,transient:true},{always:true});
       } else {
         // Read pixels before drawing any selection chrome, including on secondary displays.
         const shots = await Promise.all(outputs.map(async o =>
