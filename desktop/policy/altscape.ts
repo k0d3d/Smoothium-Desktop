@@ -15,6 +15,7 @@ export const layouts = [
 
 export type Layout = (typeof layouts)[number];
 export type Scope = "all" | "current" | "other" | number;
+export type MonitorScope = "all" | "current";
 export type Direction = "left" | "right" | "up" | "down";
 
 export interface Rect {
@@ -31,6 +32,8 @@ export interface WindowItem {
   width: number;
   height: number;
   workspace: number;
+  /** Name of the output this window is on, when supplied by the desktop. */
+  monitor?: string;
   frame: Rect;
 }
 
@@ -91,13 +94,18 @@ export function ordered(
   stack: readonly number[],
   active: number,
   scope: Scope,
+  monitorScope: MonitorScope = "all",
+  currentMonitor = "",
 ): WindowItem[] {
   const rank = new Map(stack.map((id, i) => [id, i]));
   return windows
     .filter(
       (w) =>
-        scope === "all" ||
-        (scope === "other" ? w.workspace !== active : w.workspace === (scope === "current" ? active : scope)),
+        (scope === "all" ||
+          (scope === "other"
+            ? w.workspace !== active
+            : w.workspace === (scope === "current" ? active : scope))) &&
+        (monitorScope === "all" || w.monitor === currentMonitor),
     )
     .sort((a, b) => (rank.get(b.id) ?? -1) - (rank.get(a.id) ?? -1));
 }

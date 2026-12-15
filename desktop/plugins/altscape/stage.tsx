@@ -24,6 +24,7 @@ import {
   slice,
   type DropTarget,
   type Layout,
+  type MonitorScope,
   type Rect as BoxRect,
   type Scope,
   type WindowItem,
@@ -41,6 +42,7 @@ import {
   effectOf,
   entranceOf,
   label,
+  monitorScopeName,
   selectionStyle,
   stagePose,
   stageRest,
@@ -190,6 +192,7 @@ export interface StageProps {
   workspaces: OverlayProps["workspaces"];
   layout: Layout;
   scope: Scope;
+  monitorScope?: MonitorScope;
   query: string;
   selected: number;
   turn: number;
@@ -204,6 +207,7 @@ export interface StageProps {
   onClose: () => void;
   onCycleLayout: (delta: number) => void;
   onNextScope?: () => void;
+  onNextMonitor?: () => void;
   onSelectWorkspace: (id: number, isEmptyLast: boolean) => void;
   onToggleApps?: () => void;
 }
@@ -219,6 +223,7 @@ export function AltscapeStage(props: StageProps) {
     workspaces: ws,
     layout,
     scope,
+    monitorScope = "all",
     query,
     selected,
     turn,
@@ -233,6 +238,7 @@ export function AltscapeStage(props: StageProps) {
     onClose,
     onCycleLayout,
     onNextScope,
+    onNextMonitor,
     onSelectWorkspace,
     onToggleApps,
   } = props;
@@ -377,6 +383,8 @@ export function AltscapeStage(props: StageProps) {
   const cardCorner = layout === "compact" || layout === "list" ? radius.control : radius.container;
   const scopeName =
     typeof scope === "number" ? `Workspace ${ws.order.indexOf(scope) + 1}` : scopeNames[scope];
+  const monitorName = monitorScopeName(monitorScope);
+  const dualFilters = mode === "switcher" && Boolean(onNextScope && onNextMonitor);
 
   const rank = new Map(ws.stack.map((id, i) => [id, i]));
 
@@ -516,7 +524,10 @@ export function AltscapeStage(props: StageProps) {
           <Text
             x={42}
             y={15}
-            width={Math.max(48, headerW - (mode === "switcher" ? 316 : 256))}
+            width={Math.max(
+              48,
+              headerW - (mode === "switcher" ? (dualFilters ? 398 : 316) : 256),
+            )}
             maxLines={1}
             {...type.label}
             color={dropHint ? color.text : query ? color.text : color.textSecondary}
@@ -525,7 +536,7 @@ export function AltscapeStage(props: StageProps) {
             {dropHint || query || "Type to filter windows…"}
           </Text>
           <Text
-            x={headerW - (mode === "switcher" ? 268 : 204)}
+            x={headerW - (mode === "switcher" ? (dualFilters ? 344 : 268) : 204)}
             y={16}
             width={88}
             align="end"
@@ -539,11 +550,17 @@ export function AltscapeStage(props: StageProps) {
             {n} {n === 1 ? "window" : "windows"}
           </Text>
           {mode === "switcher" && onNextScope ? (
-            <Action x={headerW - 172} y={4} width={164} height={40} press={onNextScope}>
+            <Action
+              x={headerW - (dualFilters ? 266 : 172)}
+              y={4}
+              width={dualFilters ? 134 : 164}
+              height={40}
+              press={onNextScope}
+            >
               <Text
-                x={8}
+                x={dualFilters ? 0 : 8}
                 y={12}
-                width={122}
+                width={dualFilters ? 134 : 122}
                 maxLines={1}
                 align="center"
                 {...type.caption}
@@ -552,19 +569,21 @@ export function AltscapeStage(props: StageProps) {
               >
                 {scopeName}
               </Text>
-              <Text
-                x={132}
-                y={13}
-                width={26}
-                align="end"
-                font={type.mono}
-                size={11}
-                weight={500}
-                color={color.textMuted}
-                interactive={false}
-              >
-                F2
-              </Text>
+              {!dualFilters && (
+                <Text
+                  x={132}
+                  y={13}
+                  width={26}
+                  align="end"
+                  font={type.mono}
+                  size={11}
+                  weight={500}
+                  color={color.textMuted}
+                  interactive={false}
+                >
+                  F2
+                </Text>
+              )}
             </Action>
           ) : (
             <Text
@@ -580,6 +599,22 @@ export function AltscapeStage(props: StageProps) {
             >
               Esc  Close
             </Text>
+          )}
+          {mode === "switcher" && onNextMonitor && (
+            <Action x={headerW - 124} y={4} width={116} height={40} press={onNextMonitor}>
+              <Text
+                x={0}
+                y={12}
+                width={116}
+                maxLines={1}
+                align="center"
+                {...type.caption}
+                color={color.text}
+                interactive={false}
+              >
+                {monitorName}
+              </Text>
+            </Action>
           )}
         </Rect>
 

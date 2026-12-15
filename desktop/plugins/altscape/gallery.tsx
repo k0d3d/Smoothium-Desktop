@@ -25,10 +25,11 @@ import {
   type SelectionEffect,
 } from "./motion.js";
 
-export { effects, entrances, label, layoutOf, scopes } from "./motion.js";
+export { effects, entrances, label, layoutOf, monitorScopes, monitorScopeName, scopes } from "./motion.js";
 
 type SheetProps = Pick<OverlayProps, "settings" | "tokens" | "Action" | "reduceMotion" | "form"> & {
   invoke: (key: string) => void | Promise<void>;
+  setHeight?: (height: number) => void;
 };
 
 interface MiniCard {
@@ -404,7 +405,7 @@ function ModeArt({
   );
 }
 
-export function Gallery({ settings, tokens, invoke, reduceMotion, form }: SheetProps) {
+export function Gallery({ settings, tokens, invoke, reduceMotion, form, setHeight }: SheetProps) {
   const { color, easing, radius, space, type } = tokens;
   const [options, setOptions] = useState(false);
   const [hoveredLayout, setHoveredLayout] = useState<Layout | null>(null);
@@ -414,6 +415,10 @@ export function Gallery({ settings, tokens, invoke, reduceMotion, form }: SheetP
   const motion = effectOf(settings.motion);
   const speedMs = Number(settings.speed) || 180;
   const animate = !reduceMotion && motion !== "none";
+
+  useEffect(() => {
+    setHeight?.(options ? 532 : 500);
+  }, [options, setHeight]);
 
   // Only tick preview animation while the Motion & settings subpage is visible.
   useEffect(() => {
@@ -432,6 +437,7 @@ export function Gallery({ settings, tokens, invoke, reduceMotion, form }: SheetP
       ["motion", "Selection", false],
       ["speed", "Duration (ms)", true],
       ["scope", "Workspaces", false],
+      ["monitor", "Monitors", false],
       ["backdrop", "Blur backdrop", false],
       ["switch-on-release", "Switch on release", false],
       ["titles", "Window titles", false],

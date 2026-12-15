@@ -270,7 +270,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
         return windows.flatMap(w=>{
           if(!placements[w.id]) return [];
           const {box}=frame(state,w.id,placements[w.id],area,output);
-          return [{...w,workspace,frame:{x:(output.x+box.x-x)/width,y:(output.y+box.y-y)/height,
+          return [{...w,workspace,monitor:output.name,frame:{x:(output.x+box.x-x)/width,y:(output.y+box.y-y)/height,
             width:box.width/width,height:box.height/height}}];
         });
       }));

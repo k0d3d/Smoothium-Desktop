@@ -90,13 +90,22 @@
       "default": true
     },
     "scope": {
-      "label": "Show windows from",
+      "label": "Workspaces",
       "type": "string",
       "default": "all",
       "choices": [
         "all",
         "current",
         "other"
+      ]
+    },
+    "monitor": {
+      "label": "Monitors",
+      "type": "string",
+      "default": "all",
+      "choices": [
+        "all",
+        "current"
       ]
     },
     "preview": {

@@ -108,6 +108,8 @@ class Plugins(unittest.TestCase):
         self.assertIn("shortcuts", item["contributes"])
         self.assertEqual(item["shortcuts"]["open"][1], "LOGO+ALT+Tab")
         self.assertEqual(item["values"]["layout"], "overview")
+        self.assertEqual(item["values"]["scope"], "all")
+        self.assertEqual(item["values"]["monitor"], "all")
         self.env["DESKTOP_BASELINE"] = "1"
         self.assertTrue(self.catalog()["altscape"]["active"])
 

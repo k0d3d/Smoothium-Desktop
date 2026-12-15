@@ -22,6 +22,11 @@ export const entrances = ["zoom", "fade", "slide", "rise", "drop", "unfold", "no
 export type StageEffect = (typeof entrances)[number];
 
 export const scopes = ["all", "current", "other"] as const;
+export const monitorScopes = ["all", "current"] as const;
+
+export function monitorScopeName(value: unknown): "All monitors" | "This monitor" {
+  return value === "current" ? "This monitor" : "All monitors";
+}
 
 export const label = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 

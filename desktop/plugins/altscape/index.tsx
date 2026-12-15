@@ -18,9 +18,10 @@ import {
   shortestTurn,
   type Direction,
   type Layout,
+  type MonitorScope,
   type Scope,
 } from "../../policy/altscape.js";
-import { effects, entrances, layoutOf, scopes } from "./motion.js";
+import { effects, entrances, layoutOf, monitorScopes, scopes } from "./motion.js";
 import { Gallery } from "./gallery.js";
 import { OverviewProvider } from "./overview.js";
 import { AltscapeStage } from "./stage.js";
@@ -37,10 +38,14 @@ function Switcher(props: OverlayProps) {
   const [layout, setLayout] = useState<Layout>(() => layoutOf(settings.layout));
   const defaultScope = scopes.find((s) => s === settings.scope) ?? "all";
   const [scope, setScope] = useState<Scope>(defaultScope);
+  const defaultMonitor: MonitorScope = settings.monitor === "current" ? "current" : "all";
+  const [monitorScope, setMonitorScope] = useState<MonitorScope>(defaultMonitor);
 
   const activeOpen = open && !blocked;
   const { clients: windows, aspect } = activeOpen ? ws.windows() : { clients: [], aspect: 16 / 9 };
-  const shown = ordered(windows, ws.stack, ws.active, scope).filter((w) => matches(w, query));
+  const shown = ordered(windows, ws.stack, ws.active, scope, monitorScope, target.name).filter((w) =>
+    matches(w, query),
+  );
   const n = shown.length;
   const selected = Math.max(0, Math.min(index, n - 1));
   const current = shown[selected];
@@ -119,10 +124,15 @@ function Switcher(props: OverlayProps) {
     if (id !== undefined) ws.activate(id);
   }
 
+  const saving = useRef<Promise<void>>(Promise.resolve());
   function save(key: string, value: string | number | boolean) {
-    void props
-      .setSetting(key, value)
-      .catch(() => props.notify({ title: "Altscape", body: `Could not save ${key}` }));
+    saving.current = saving.current.then(async () => {
+      try {
+        await props.setSetting(key, value);
+      } catch {
+        props.notify({ title: "Altscape", body: `Could not save ${key}` });
+      }
+    });
   }
 
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -144,7 +154,18 @@ function Switcher(props: OverlayProps) {
   }
 
   function nextScope() {
-    resetScope(typeof scope === "number" ? "all" : scopes[(scopes.indexOf(scope) + 1) % scopes.length]);
+    const next: Scope =
+      typeof scope === "number" ? "all" : scopes[(scopes.indexOf(scope) + 1) % scopes.length];
+    resetScope(next);
+    if (typeof next === "string") save("scope", next);
+  }
+
+  function nextMonitorScope() {
+    const next: MonitorScope = monitorScope === "current" ? "all" : "current";
+    setMonitorScope(next);
+    setIndex(0);
+    setTurn(0);
+    save("monitor", next);
   }
 
   useEffect(() => {
@@ -154,6 +175,11 @@ function Switcher(props: OverlayProps) {
   }, [settings.layout]);
 
   useEffect(() => resetScope(defaultScope), [defaultScope]);
+  useEffect(() => {
+    setMonitorScope(defaultMonitor);
+    setIndex(0);
+    setTurn(0);
+  }, [defaultMonitor]);
   useEffect(() => {
     if (blocked) cancel();
   }, [blocked]);
@@ -175,9 +201,11 @@ function Switcher(props: OverlayProps) {
               ? [100, 140, 180, 240, 320, 450]
               : name === "scope"
                 ? scopes
-                : typeof value === "boolean"
-                  ? [true, false]
-                  : entrances;
+                : name === "monitor"
+                  ? monitorScopes
+                  : typeof value === "boolean"
+                    ? [true, false]
+                    : entrances;
         save(name, choices[(choices.indexOf(value) + 1) % choices.length]);
         return;
       }
@@ -190,13 +218,21 @@ function Switcher(props: OverlayProps) {
       // A tap can finish before the overlay mounts. Use the action source rather
       // than inferring shortcut ownership from the current modifier snapshot.
       held.current = key === "open" || key === "previous";
-      const list = ordered(ws.windows().clients, ws.stack, ws.active, defaultScope);
+      const list = ordered(
+        ws.windows().clients,
+        ws.stack,
+        ws.active,
+        defaultScope,
+        defaultMonitor,
+        target.name,
+      );
       const first = list.findIndex((w) => w.id === focused);
       const startIndex =
         key === "previous" ? Math.max(0, list.length - 1) : first === 0 && list.length > 1 ? 1 : 0;
       setIndex(startIndex);
       setTurn(startIndex);
       setScope(defaultScope);
+      setMonitorScope(defaultMonitor);
       setQuery("");
       setOpen(true);
     }),
@@ -239,6 +275,7 @@ function Switcher(props: OverlayProps) {
           if (key === "bracketleft" || key === "bracketright")
             return cycle(key === "bracketleft" ? -1 : 1);
           if (key === "F2") return nextScope();
+          if (key === "F3") return nextMonitorScope();
           if (!query && /^[1-9]$/.test(key) && ws.order[Number(key) - 1])
             return visit(ws.order[Number(key) - 1]);
           if (key === "BackSpace") {
@@ -271,6 +308,7 @@ function Switcher(props: OverlayProps) {
           workspaces={ws}
           layout={layout}
           scope={scope}
+          monitorScope={monitorScope}
           query={query}
           selected={selected}
           turn={turn}
@@ -285,6 +323,7 @@ function Switcher(props: OverlayProps) {
           onClose={cancel}
           onCycleLayout={cycle}
           onNextScope={nextScope}
+          onNextMonitor={nextMonitorScope}
           onSelectWorkspace={(id, isEmptyLast) => (isEmptyLast || scope === id ? visit(id) : resetScope(id))}
         />
       )}

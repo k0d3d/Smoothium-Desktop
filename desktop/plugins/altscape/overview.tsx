@@ -11,8 +11,10 @@ import {
   shortestTurn,
   type Direction,
   type Layout,
+  type MonitorScope,
+  type Scope,
 } from "../../policy/altscape.js";
-import { layoutOf } from "./motion.js";
+import { layoutOf, scopes } from "./motion.js";
 import { AltscapeStage } from "./stage.js";
 
 /**
@@ -67,8 +69,17 @@ export function OverviewProvider(props: OverviewProps) {
     change(layouts[(layouts.indexOf(layout) + delta + layouts.length) % layouts.length]);
   }
 
+  const workspaceScope: Scope = scopes.find((s) => s === settings.scope) ?? "all";
+  const monitorScope: MonitorScope = settings.monitor === "current" ? "current" : "all";
   const { clients: windows, aspect } = ws.windows();
-  const shown = ordered(windows, ws.stack, ws.active, "all").filter((w) => matches(w, query));
+  const shown = ordered(
+    windows,
+    ws.stack,
+    ws.active,
+    workspaceScope,
+    monitorScope,
+    output.name,
+  ).filter((w) => matches(w, query));
   const n = shown.length;
   const selected = Math.max(0, Math.min(index, n - 1));
   const current = shown[selected];
@@ -192,7 +203,8 @@ export function OverviewProvider(props: OverviewProps) {
         aspect={aspect}
         workspaces={ws}
         layout={layout}
-        scope="all"
+        scope={workspaceScope}
+        monitorScope={monitorScope}
         query={query}
         selected={selected}
         turn={turn}

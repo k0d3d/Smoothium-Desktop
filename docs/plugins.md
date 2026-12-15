@@ -182,8 +182,8 @@ the built-in windows Overview as fallback.
 The panel face (two-panel glyph, between the apps and the tray) opens a
 gallery. Choose a layout to save it and open the live switcher, or use
 **Open window switcher** for the saved layout. **Motion & settings** controls
-opening, closing, selection, duration, scope, blur, release and titles.
-The desktop's reduced-motion setting overrides animations.
+opening, closing, selection, duration, workspace scope, monitor scope, blur,
+release and titles. The desktop's reduced-motion setting overrides animations.
 
 **Overview** (default) maps windows onto miniature desktops using their real
 floating, tiled, maximized or fullscreen frames. **Columns** groups by workspace.
@@ -198,13 +198,18 @@ again to visit. The `+` enters Smoothium's trailing empty workspace.
 | Enter / click | Switch to the selected window |
 | Delete / middle click | Close a window |
 | `[` / `]` | Cycle Grid, Strip, Carousel, Ring, List, Overview, Stack, Dock, Compact, Spread, Columns and Fan |
-| F2 / scope button | Cycle all, current and other workspaces |
+| F2 / workspaces button | Cycle all workspaces, this workspace, other workspaces |
+| F3 / monitors button | Toggle all monitors and this monitor |
 | 1–9 with no query | Visit a numbered workspace |
 | Escape | Clear the filter, then cancel |
 
-Windows follow the desktop stack, frontmost first. `other` excludes the entire
-active workspace. Live `Mirror` previews require no saved screen capture.
-Set `preview` (120–520 px) and `gap` (0–48 px) in plugin settings.
+Windows follow the desktop stack, frontmost first. Workspace scope supports
+all workspaces, the current workspace and other workspaces (`other` excludes
+the entire active workspace). Monitor scope supports all monitors or only the
+monitor where the switcher/overview opened. Both filters combine and persist
+to the plugin settings, and the Super Overview respects both. Live `Mirror`
+previews require no saved screen capture. Set `preview` (120–520 px) and `gap`
+(0–48 px) in plugin settings.
 `motion` accepts lift, grow, bounce, glow, spotlight, outline or none.
 `opening` and `closing` accept zoom, fade, slide, rise, drop, unfold or none.
 `speed` is in milliseconds (40–600). The panel's layout gallery animates all

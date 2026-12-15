@@ -34,6 +34,7 @@ test("the filter matches titles, app ids and labels regardless of case", () => {
 });
 
 const clients = windows.map((w,i)=>({...w,workspace:i===2?7:4,
+  monitor:i===1?"HDMI-A-1":"DP-1",
   frame:{x:i*.25,y:.2,width:.4,height:.6}}));
 
 test("scope uses workspace identity, including unfocused siblings, and frontmost first", () => {
@@ -42,6 +43,16 @@ test("scope uses workspace identity, including unfocused siblings, and frontmost
   assert.deepEqual(ids("other"),[3]);
   assert.deepEqual(ids("current"),[2,1]);
   assert.deepEqual(ids(7),[3]);
+});
+
+test("monitor scope filters windows and combines with workspace scope", () => {
+  const ids = (scope, monitor, output) => ordered(clients, [1, 2, 3], 4, scope, monitor, output).map(w => w.id);
+  assert.deepEqual(ids("all", "all", "DP-1"), [3, 2, 1]);
+  assert.deepEqual(ids("all", "current", "DP-1"), [3, 1]);
+  assert.deepEqual(ids("all", "current", "HDMI-A-1"), [2]);
+  assert.deepEqual(ids("current", "current", "DP-1"), [1]);
+  assert.deepEqual(ids("current", "current", "HDMI-A-1"), [2]);
+  assert.deepEqual(ids("other", "all", "DP-1"), [3]);
 });
 
 test("all twelve visualisers have distinct geometry and the fan rotates",()=>{

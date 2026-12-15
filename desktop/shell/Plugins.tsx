@@ -22,7 +22,7 @@ type Settings = Record<string,string|number|boolean>;
 type Listener = (key:string)=>void|Promise<void>;
 type Workspaces = {
   active:number; order:readonly number[]; stack:readonly number[];
-  windows:()=>{clients:(WindowInfo & {workspace:number;frame:Rectangle})[];aspect:number};
+  windows:()=>{clients:(WindowInfo & {workspace:number;monitor:string;frame:Rectangle})[];aspect:number};
   activate:(id:number)=>void; visit:(id:number)=>void;
   move?:(id:number,workspace:number,output?:string)=>void;
 };
