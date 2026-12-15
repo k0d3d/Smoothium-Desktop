@@ -12,6 +12,8 @@
 
 **Non-goals.** No change to the GNOME workflow baseline (dynamic horizontal workspaces across all outputs, full-width top bar, right dock); no new tiling or window-management model; no theme marketplace; no animation showcase; no DOM/CSS chrome; no per-application theming; no new icon set.
 
+**Native chrome.** Preferences and management that change the shell are shell surfaces: native Smoothium TSX in the same scene, tokens, focus order and input model as the panel. Desktop Settings is the reference implementation. Do not build the primary settings UI as a GTK/libadwaita app, a browser page or another companion window. A second toolkit brings a second theme, font stack, scale and focus model, and its window sits outside the compositor's shell scene, so the shell cannot keep it present for capture, lock or modal layering. Toolkit helpers may remain CLI or headless fallbacks; they have no visual authority.
+
 ### 1.1 What the shell is made of
 
 Smoothium is a C/wlroots Wayland compositor. The shell is React/TSX, rendered by a custom scene engine into scene nodes. There is no DOM, no CSS, no cascade, and no stylesheet. Every visual rule below is a prop on a host node or a value from a TypeScript token module.
@@ -59,7 +61,7 @@ Host nodes used by the desktop:
 | per-output chrome | one `<Screen output={name}>` per output | Never draw chrome in world space. |
 | responsive | `useOutputs()` width/height, profile `theme.compact` | No media queries. |
 | scroll | `onWheel` + offset state, or the SDK `ScrollView` | No `overflow: auto`. |
-| modal scrim | full-output `Rect`, `fill={color.base}`, `opacity={0.7}` | Uses frozen tokens; no separate scrim token. |
+| modal scrim | full-output `Rect`, `fill={color.base}`, `opacity={0.48}` for a working modal; `0.7` for a consent or destructive confirmation | Two depths, one token. A working modal keeps the desktop legible through glass; a confirmation separates crisp content from the sheet underneath. |
 | tooltip | SDK `<Tooltip>` (top/bottom only) or the rail's left-side tooltip primitive | Dock tooltips need `placement="left"`, which the SDK tooltip does not offer. |
 | window chrome | `Window` `radius`, `border`, `shadow` | A window's border is drawn outside its box; it does not cut content. |
 
@@ -119,7 +121,7 @@ export const type = { micro: { size: 11, weight: 500, lineHeight: 1.2 }, … };
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `base` | `#0B0D12` | Output ground, modal scrim at 70% opacity. |
+| `base` | `#0B0D12` | Output ground; modal scrim at 48% behind a working sheet and 70% behind a consent or destructive confirmation. |
 | `glass` | `#12151CAD` | Bar, dock rail, popovers (68% opaque). |
 | `matte` | `#12151C` | Performance fallback, Switchboard, tooltips, banners over live content. |
 | `surface` | `#FFFFFF0D` | Cards, rows, tracks inside a surface. |
@@ -140,6 +142,8 @@ export const type = { micro: { size: 11, weight: 500, lineHeight: 1.2 }, … };
 Accent is not a token literal; `tokens.ts` derives it from the profile at startup and exposes `color.accent`. Do not use a second accent hue anywhere.
 
 Angle convention for paints and the rim: `0` runs left to right, `90` runs top to bottom. With `from` bright and `to` dark at `90`, the top edge catches the light and the bottom falls away. If the gradient reads too flat, add a 1px top highlight line inset by the panel radius (`20`) in `#FFFFFF33`; do not square off the corners. In code the rim is `tokens.border`; the flat colour is `tokens.color.border`.
+
+Chrome never hardcodes a colour. The only non-token paints allowed are **content previews**: the actual accent swatch beside an editable `#RRGGBB` value, a wallpaper or theme preview, or a user-supplied colour shown as data. A preview never becomes the fill, rim or label colour of its row or control.
 
 ### 3.2 Spacing
 
@@ -242,7 +246,7 @@ The rim is a paint, not a CSS border: the edge is 1px `#FFFFFF33 → #FFFFFF0A` 
 
 | | Do | Don't |
 | --- | --- | --- |
-| Accent | 1px accent rim on focus, selection and the focused window; the 16×6 workspace thumb; the 4px running dot; an accent icon on an active toggle. | A solid accent fill on a 168×56 tile, a row, a primary button or the Quick Settings panel; accent as a hover fill; accent body or label text; a second accent hue. A primary action is `surfacePressed` + 1px accent rim + `text` label. |
+| Accent | 1px accent rim on focus, selection and the focused window; the 3×16 navigation marker; the 16×6 workspace thumb; the 4px running dot; an active toggle's thumb; an accent icon on an active control; Form's 25% active-item wash; a swatch previewing user data. | A solid or opaque accent fill on a tile, row, tab, primary button or panel; accent as a hover fill; accent body, label, section-heading or navigation text; a second accent hue. A Lens primary action is `surfacePressed` + 1px accent rim + `text` label; a Form primary action uses the same rim over a 25% accent wash on the neutral surface. Never raise that wash above 25% — it is a tint, not a plate. |
 | Icons | Full-colour application icons with their own silhouette; `fit="contain"`; symbolic Adwaita only for launchers, actions and status. | Any radius/clip mask on an app icon; a coloured plate behind it; a tint shader over it; substituting a symbolic glyph for an application icon. |
 
 Never describe glass as free. Profile it on the integrated GPU before making the claim: `SMOOTHIUM_FRAME_LOG=1`, glass on and off, p95 frame time and compositor CPU. Matte is the fallback, at the same geometry.
@@ -328,6 +332,20 @@ Apply the concentric rule from 3.3. A popover is 20 outside and 12 padding, so i
 - The workspace track is one hit surface, `18n + 4` wide and 28 high: 4px end padding, 14px cells, 4px gaps, pitch 18. The pointer's local x maps to `clamp(floor((x − 4) / 18), 0, n − 1)`; the end padding selects the nearest end workspace. Do not add per-cell handlers.
 - Popovers are 20/12/8: radius 20, padding 12, inner controls 8. The same rule applies to Quick Settings, Calendar, notifications, clipboard, Displays, dock previews, the Share picker and Switchboard.
 
+### 4.8 Settings composition: navigate, then edit
+
+Desktop Settings is the reference composition for every multi-domain management sheet. Its choices are rules, not a one-off layout.
+
+- **Navigation over tabs or one long form.** A vertical sidebar lists the top-level domains (Appearance, Panel & Dock, Tiling, Switcher, Session, Plugins), each with a symbolic icon and a visible name. One click changes domain; header, sidebar and footer stay fixed and only the body scrolls. Top-level tabs stop scaling at a few peers and push the real map into a second layer, while one long sheet hides the boundaries between domains. Use tabs only for two or three local views inside one domain, never as the primary map of settings.
+- **One header, one body, one footer.** The page heading names the current domain at 18/600 `text`. Section headings inside the body are 15/600 `text` — never accent, never a badge. The footer owns the commit action and a single live status line: unsaved state, busy state or validation error.
+- **Rows are a grammar, not cards.** Pair one sentence-case label, describing what will change rather than the stored key, with one control. Optional explanation is a `caption` line under the label, never a hover-only info icon. Rows sit on a 52px pitch. Lens draws each row as an independent 48-high `radius.container` block and leaves 4px of air around it. Form draws the whole group on one `radius.container` surface with inset `borderSubtle` hairlines. Controls inside rows stay 32 high at `radius.control`. Do not nest cards inside cards.
+- **The control matches the value.** A boolean is a toggle; two to five short exclusive alternatives are visible segmented buttons on the row; a bounded number is a − monospace readout + stepper; a colour is a real swatch beside its `#RRGGBB` monospace field; free text is an inline native `TextField`. Do not make a row cycle on click to hide its alternatives, do not make a slider the only way to set an exact number, and do not open another window or system dialog for a value that fits in the row. Steppers stop at the schema bounds; typed values are parsed at commit.
+- **Inline editing, not prompt stacks.** Clicking a text or number value focuses the value in place. Install-from-folder is an inline field in the sheet, not a file dialog. Invalid input reports its error in the footer with `warning` plus words; focus remains in the sheet and nothing is written.
+- **Two commit models, never mixed on one page.** Profile fields are a draft: changes may preview dependent values such as panel fit, the footer shows `Unsaved changes`, `Reset…` asks for confirmation, and Save validates the whole profile as one atomic write before closing. The validator is authoritative and the sheet renders from its schema; values not exposed by the schema must survive unchanged. Plugin operations are commands: switches apply immediately, text commits with Enter, busy work reads `Working…` and disables conflicting controls. An immediate-action page has Refresh, not Save.
+- **Accent locates; text names.** The active sidebar item uses a neutral fill plus a 3×16 accent marker in Lens, and Form's 25% active-item wash; its label stays `text`. Page titles, section headings, navigation titles and action labels never use accent colour. Selected controls never become an opaque accent slab. A selected toggle is a neutral body plus rim and thumb (Form tints the body at 25%); the thumb's position and, for plugin availability, a status word (`Enabled`, `Inactive`, `Disabled`) carry the state, so colour is not the only cue.
+- **Risk and security are a second layer.** Permissions are visible literal text, not badges or an info icon. Trusting native code or restoring defaults opens a nested confirmation above the current sheet: a second 70% `base` scrim, an opaque `matte` card at `radius.container`, the plugin name or consequence as the heading, and Cancel beside the consequence action. A control that opens a confirmation ends in an ellipsis (`Reset…`); the confirming action states what it does (`Restore defaults`, `Trust and enable`). The confirmation owns focus, and Escape cancels only it.
+- **Capture reads the presented scene.** A screenshot overlay captures the compositor frame without dismissing or mutating sheets underneath. Cancelling a region overlay returns to the same page and unsaved draft. This is why shell preferences are native scene nodes (Section 1) and why an overlay must never clear global popup state to get a clean picture.
+
 ---
 
 ## 5. Component specifications
@@ -338,7 +356,7 @@ Widths in this section are implementation-current, not owner-frozen; only the 20
 
 **Chrome surface** (`bar`, rail, popover): `fill={glassFill}` and `blur={24}` when `theme.glass`, otherwise `matte` with no `blur`; the gradient rim (`tokens.border`, called the edge here); the elevation for its class. The bar is the exception: radius 0, no shadow, and a 1px bottom hairline instead of a full rim (Section 5.2).
 
-**Card/row inside a surface**: `fill={surface}` at rest, `surfaceHover` under the pointer, `surfacePressed` while pressed and for the body of an active toggle; radius 8; 8px or 12px padding; no border unless selected (then a 1px `accent` rim). Active states use the rim and, where an icon exists, an accent icon; never a solid accent fill or accent label text.
+**Card/row inside a surface**: `fill={surface}` at rest, `surfaceHover` under the pointer, `surfacePressed` while pressed and for the body of an active toggle; radius 8; 8px or 12px padding; no border unless selected (then a 1px `accent` rim). Active states use the rim and, where an icon exists, an accent icon; Form adds a 25% accent wash over the neutral fill (Section 3.9). Never use an opaque accent fill or accent label text.
 
 **Icon button**: 28×28 hit area, radius 6, 16px icon (18 inside popovers), centred; no fill at rest, `surfaceHover` on hover, `surfacePressed` pressed; active = `surface` + 1px `accent` rim + `accent` icon. The pressed fill applies on pointer down with `instant`; the release eases in 80ms.
 
@@ -464,21 +482,26 @@ Day cells are 32×32, which meets the 28px minimum.
 
 ### 5.9a Desktop Settings sheet
 
+Composition and control rules live in Section 4.8. This is the concrete recipe for `desktop/shell/Settings.tsx`; it is the reference for new management sheets.
+
 | Property | Value |
 | --- | --- |
-| Surface | Centred modal up to 800×640, `radius.panel` (20), `glassFill` + `blur`, rim `border`, `shadow.popup`; scrim `fill={base} opacity={0.48}` |
-| Navigation | 196px sidebar with symbolic icons, 12px inset and active marker. Collapse to a 64px icon rail below 680px. |
-| Body | Page title 18/600, scrollable groups with 15/600 headings, rows on a 52px pitch |
-| Row | Label 13/500 `text`; control 32 high, `radius.control` (8), `surface` at rest, `surfaceHover` under pointer, `surfacePressed` pressed, 1px `accent` rim on keyboard focus or selection |
-| Numeric readout | `theme.monoFont`, 13/500 `text`, between adjacent step buttons |
-| Toggle | 46×26 pill, `radius.pill`; neutral body is `surfacePressed`, the on thumb is a small accent circle and the on state adds a 1px `accent` rim; Form also tints the body |
-| Group | Lens: separate rows on the sheet. Form: one `surface` group with aligned rows |
-| Footer | Status 12/500 `textSecondary`; Reset / Save or Refresh; failure text uses `warning` |
-| Motion | `popupReveal(0.5, 0.5)`; reduced-motion-aware snappy hover, press instant with 0.97 scale |
-| Keyboard | `FocusScope` trap, Tab traverses controls. Escape belongs to the topmost grab so cancelling capture preserves Settings. |
+| Surface | Centred working modal, at most 800×640 and always inside `output − 32`; `radius.panel` (20), `glassFill` + `blur`, rim `border`, `shadow.popup`; outer scrim `fill={base} opacity={0.48}` |
+| Navigation | Full-height 196px sidebar filled `surface` with a 1px `borderSubtle` divider. Title "Desktop Settings" 15/600 `text`; below it six icon+label destinations with 40px targets. Active item = neutral `surfacePressed` + 3×16 `accent` marker; Form uses its 25% active-item wash. The sheet collapses the sidebar to a 64px icon rail below 680px of sheet width; the page heading keeps the location named. |
+| Header | Current page name 18/600 `text`; Close is a 32×32 icon-only control at the top right. |
+| Body | Only the body scrolls between the fixed sidebar and footer. Section headings 15/600 `text`; rows on a 52px pitch. |
+| Row | Label 13/500 `text`; optional detail 12/500 `textSecondary` beneath it. Control 32 high, `radius.control` (8), `surface` at rest, `surfaceHover` under pointer, `surfacePressed` pressed, 1px `accent` rim on keyboard focus or selection. |
+| Choices | Two to five short exclusive options are all visible as 32-high segmented buttons; the selected one keeps `text`, a 1px `accent` rim and either neutral `surfacePressed` (Lens) or a 25% accent wash (Form). No cycling field. |
+| Numeric readout | `theme.monoFont`, 13/500 `text`, between adjacent 32×32 − and + buttons; the value itself is an inline `TextField`. |
+| Toggle | 46×26 pill, `radius.pill`; neutral body is `surfacePressed` in Lens, the on state adds a 1px `accent` rim and a small `accent` thumb. Form also tints the body by 25%. |
+| Text and colour | Inline native `TextField` at 32 high with 1px `borderSubtle`, `surface` and the shared fill transition; text uses `type.label`, code/list values use `type.mono`. A colour row shows a 24px swatch of the current value before the monospace hex field. |
+| Group | Lens: independent 48-high `radius.container` rows with 4px air. Form: one `radius.container` `surface` group per section with aligned rows and 16px-inset `borderSubtle` hairlines. Controls stay `radius.control`. |
+| Footer | Divider, 12/500 status line (`textSecondary`; `warning` for errors) and one 32-high commit set: `Reset…` + `Save` on the profile page, `Refresh` on Plugins. Profile status names `Unsaved changes`; live commands read `Working…` while busy. |
+| Confirmation | Nested over the sheet: full-sheet `base` at 70% scrim, opaque `matte` card at `radius.container` with `radius` border, heading 15/600, body 13/400 `textSecondary`, Cancel and the consequence action at 32 high. |
+| Motion | `popupReveal(0.5, 0.5)`; hover fill eases at 80–150ms, press is instant with scale 0.97, release eases; `theme.reduceMotion` collapses all of it to instant. |
+| Keyboard | `FocusScope` trap; Tab reaches every control in visual order; Enter/Space activates, Enter commits text; Escape cancels the topmost confirmation or closes the sheet. Never register a global Escape shortcut ahead of the sheet's focus trap or a capture overlay's grab. |
 
-Accent is never a large fill here: no solid-accent tabs, buttons or selected rows.
-The Python CLI owns the field schema and validation; the sheet only renders them.
+No solid-accent tabs, buttons or selected rows. The sidebar's 3px marker is a locator, not a fill; a plugin's permissions string is text, not decoration. The profile tool owns the field schema and validation; the sheet only renders it and must preserve every profile value it does not expose. Plugin commands and profile drafts never share a Save button.
 
 ### 5.10 Notifications popup
 
@@ -642,7 +665,8 @@ The accent rim is the focus indicator for windows; the same 1px accent is the ke
 | Rest | `surface` for cards; transparent for icon buttons | — |
 | Hover | `surfaceHover`; tooltip after 400ms on icon-only controls | 80ms fill |
 | Pressed | `surfacePressed` + `scale(0.97)` about the centre; appears on pointer down | `instant` on down; 80ms on release |
-| Selected | `surfacePressed` + 1px `accent` rim, `text`; an `accent` icon where one exists; no solid accent fill | 80ms |
+| Selected (Lens) | `surfacePressed` + 1px `accent` rim, `text`; an `accent` icon where one exists; no solid accent fill | 80ms |
+| Selected (Form) | 25% accent wash on the neutral surface + 1px `accent` rim, `text`; never an opaque fill | 80ms |
 | Keyboard focus | 1px `accent` rim, no fill change | 80ms |
 | Disabled | `opacity={0.4}`, no pointer handlers, `cursor="default"` | none |
 | Running | Dock dot present, `textSecondary` | 150ms on appear |
@@ -654,9 +678,10 @@ Rules:
 - Press is immediate: set the held state on `onPointerDown` and render it with `instant`. Only the release eases (80ms). A pressed state that ramps in over 150–220ms feels broken.
 - Hover may ease at 80–150ms. Hover and keyboard focus are different signals: hover changes fill; keyboard focus adds the rim. Do not show a rim on pointer press alone.
 - Every state that changes colour also changes shape, weight or an icon. Never rely on colour alone: the dock dot, the 1px rim, the selection fill and the bold label are distinct cues.
-- Accent is a rim, a thumb, a dot or a small icon — never a large fill. `scale(0.97)` is the only press transform other than the dock's 1.06 hover lift.
-- Focus order follows render order. Popups trap focus with `useFocusable`/`FocusScope` and return it to the trigger on close.
-- Escape closes the topmost popup; Enter activates the focused control; arrows move within a list or segmented control.
+- Accent is a rim, a thumb, a dot, a small icon or a 3px navigation marker — never a large fill. Form's active-item tint is the sole broad use, capped at 25% over the neutral surface. `scale(0.97)` is the only press transform other than the dock's 1.06 hover lift.
+- Drafts and commands are separate state machines. A page that edits a saved profile commits with one explicit Save and marks unsaved changes in its footer; a page of live operations has no Save and reports `Working…` while a command is in flight. Never make a toggle silently belong to a draft it does not save.
+- Focus order follows render order. Popups trap focus with `useFocusable`/`FocusScope` and return it to the trigger on close. A modal sheet's schema-defined draft is preserved while an overlay above it opens and closes.
+- Escape belongs to the topmost layer that owns keyboard focus or a grab. Never route a global Escape shortcut ahead of a newer `FocusScope` or overlay capture; cancelling capture returns to the surface underneath without closing, clearing or re-rendering it away.
 
 ---
 
@@ -761,6 +786,12 @@ Rules:
 12. When you change a primitive or a token, update the design board (`desktop/design.tsx`) in the same change.
 13. Chrome is per output: draw the bar on every output; open a popover on the output whose trigger was clicked, and keep the clipboard/bell tray (`Services`) on that chrome output.
 14. Widths in Section 5 are measured from the current implementation, not frozen. Only the 20/12/8 radius/padding rule and the one-margin geometry are frozen; when a width changes, update Section 5, the inventory and the status list together.
+15. Build settings and management as native Smoothium surfaces, not GTK, libadwaita or browser windows. Multi-domain preferences use the sidebar, fixed header/footer and single scrolling body from Section 4.8; top-level tabs are not a substitute.
+16. Use the control the value deserves: toggle, visible segmented choice, − mono readout + stepper, swatch + hex, or inline native `TextField`. Do not cycle a row to hide its alternatives or open another window or file dialog for a single value.
+17. Never mix commit models on one settings page. Saved-profile fields are an explicit draft with Save, unsaved status and confirmed Reset; operational commands apply immediately, disable conflicts while busy and use Enter to commit text. Render from the same schema the validator uses and preserve every value the UI does not show.
+18. Read settings from the presented scene: capture overlays must not dismiss or alter the sheet underneath, and Escape belongs to the topmost focus scope or input grab. Keep the sheet mounted and its unsaved draft intact across Cancel, failed capture and confirmation dismissal.
+19. Write headings, navigation titles and action labels in `text`, not accent. Accent locates (rim, thumb, dot, 3px nav marker) or, in Form only, tints an active item at 25%; it never becomes an opaque plate. Preview colours such as a swatch are content, not chrome.
+20. Shell-native settings are not a one-off. A new management panel reuses the sidebar, row grammar, footer status, inline edit flow and confirmation layer from Section 4.8 rather than inventing its own dialog stack.
 
 ### 9.2 Verification
 
@@ -807,9 +838,13 @@ Then repeat into `after/` and compare. The desktop hook writes `<output-name>.pn
 - [ ] Bar height, rail geometry (`W−72`, `bar+16`), 72 reserve and popover widths match Sections 3–5.
 - [ ] Popovers are 20/12/8, with no row stagger in Quick Settings; Quick Settings and dock previews sit 16px left of the rail, the rest centre on their trigger.
 - [ ] App icons are unmasked and untinted; only symbolic launchers/actions use the symbolic set.
-- [ ] Accent appears only as a rim, the workspace thumb, the running dot or a small active icon; no large accent fill.
+- [ ] Accent appears only as a rim, thumb, dot, active icon, 3px navigation marker or Form's 25% active-item wash; never opaque, never on a heading, nav title or action label.
 - [ ] Press appears on pointer down without a ramp; only the release eases.
 - [ ] Hover, pressed, selected, focused, disabled and running states are all defined and keyboard reachable.
+- [ ] Multi-domain settings are native sheets with sidebar navigation, a fixed header/footer and one scrolling body; no toolkit window, browser page or primary top-level tabs.
+- [ ] Settings controls follow the Section 4.8 grammar: visible segmented choices, − mono readout + stepper, colour swatch + hex, inline text field; no cycling fields or secondary prompt windows.
+- [ ] Saved-profile drafts and immediate commands stay separate: Save validates atomically and preserves unexposed values; live pages have Refresh, not Save; Reset… and native trust confirm in a nested layer; errors are footer text in `warning`.
+- [ ] An overlay captures the scene as presented; cancelling never dismisses the sheet underneath or loses its draft. Escape is owned by the topmost focus scope or input grab, not a global shortcut ahead of it.
 - [ ] Hit areas are at least 28×28 (the one-workspace track excepted) and the workspace track is one hit surface.
 - [ ] Motion uses tokens; exits are faster; reduced motion collapses to instant/80ms opacity.
 - [ ] Text uses `theme.uiFont` or `theme.monoFont`, never pure white, 13px body minimum; glass is checked over white.
@@ -823,7 +858,7 @@ Then repeat into `after/` and compare. The desktop hook writes `<output-name>.pn
 
 ### 10.1 Decided
 
-Everything in Sections 2–8. The right dock stays right as a floating 56px glass rail; the GNOME workflow baseline stays. Glass is on by default at 68% with a matte fallback. Inter + JetBrains Mono are the current candidate fonts and are profile-configurable. The tokens, primitives and motion modules exist in `desktop/ui/`; the design board exists at `desktop/design.tsx`.
+Everything in Sections 2–8. The right dock stays right as a floating 56px glass rail; the GNOME workflow baseline stays. Glass is on by default at 68% with a matte fallback. Inter + JetBrains Mono are the current candidate fonts and are profile-configurable. The tokens, primitives and motion modules exist in `desktop/ui/`; the design board exists at `desktop/design.tsx`. Shell preferences are native Smoothium surfaces, not toolkit windows; Desktop Settings is the reference for sidebar navigation, grouped rows, visible choices, separate draft and live commit models, locator-only accent and capture-safe layering.
 
 ### 10.2 Implemented today
 
@@ -835,6 +870,7 @@ Everything in Sections 2–8. The right dock stays right as a floating 56px glas
 | Popups | Implementation-current widths: Quick Settings 364, Calendar 312, notification banners 360, Notifications 384, Clipboard 520, Displays 620, Share 492, dock previews 300. QS/Calendar/Displays/Share/dock previews use radius 20, Notifications and Clipboard are still 14; widths are measured, not frozen, and padding is not yet 20/12/8 everywhere. |
 | Overview / Switchboard | Overview opens on the pointer output; both are functional with live previews, search, keyboard and drag; their surfaces and radii are still hardcoded. |
 | Windows | 16px gaps, radius 12 (`theme.radius`), flat 1px border with accent focus, `elevation.window` shadow. |
+| Desktop Settings | Native Smoothium sheet in `desktop/shell/Settings.tsx` from the `scripts/desktop-config` schema: sidebar destinations, Lens/Form grouped rows, visible segmented choices, mono steppers, colour swatches, inline text fields, fixed footer status and nested Reset/trust confirmation. Profile fields Save as one validated atomic write and reload live; plugin switches and text commands operate immediately; capture cancellation preserves the open sheet and its draft. |
 | Capture | `Print` writes `$XDG_PICTURES_DIR/Screenshots/Smoothium-<timestamp>.png` for the pointer output and copies the PNG to the clipboard. |
 | Design board | `desktop/design.tsx` renders tokens, type roles and the new primitives; `tests/design-smoke.sh` checks it at 1200×900; `DESIGN_SHOT=/tmp/design` saves `design.png`. |
 | Tests | Reducer tests, token/settings tests, `tsc -p desktop`, `tests/desktop-smoke.sh`, `tests/design-smoke.sh`, the `DESKTOP_SHOT` hook. |
@@ -853,6 +889,7 @@ Everything in Sections 2–8. The right dock stays right as a floating 56px glas
 | ThemeProvider | The desktop still does not wrap its tree, so SDK `Slider` draws the light theme. Build a theme from the tokens and wrap the shell. |
 | Design board | Exists and covers tokens/type/`Workspaces`/`IconButton`; it needs a tile per popover, dock rail, tooltip, window frame and state once those land. |
 | Legacy keys / docs | `theme.radius` and `theme.slideMs` remain; the opacity keys are still read. README still describes the Terminal button and old dock width, and the smoke geometry assertions will move again when the rail/popover sizes land. |
+| Settings refinements | Below 680px of sheet width the sidebar collapses to icons without hover/focus tooltips; the toggle's interactive rect is 46×26 against the 28px minimum hit target; bounded plugin integer settings still render as text fields rather than steppers; and hover fill uses the 220ms `snappy` token rather than the 80–150ms target. Add names for icon-only destinations, expand the toggle target without changing the drawn pill, use steppers for bounded plugin integers, and align hover timing. |
 
 Do not claim the migration is complete in a summary. The bar and rail are the first surfaces; popups, Overview and Switchboard follow.
 
@@ -889,6 +926,7 @@ These are target paths. The migration has not created all of them; today's equiv
 | `Card`, `Row`, `ToggleTile`, `SliderRow` | Recurring popover/list composition at radius 8. | same | Inline `Button`/`Rect` helpers per file. |
 | Tokens | Colors, spacing, radii (including `panel: 20`), type, icons, elevation, motion, blur, gradient rim, dock metrics. | `desktop/ui/tokens.ts` | Exists; glass `#12151CAD`, `dock.inset: 16`, `workspaces.hitWidth: 14`. |
 | Motion tokens | Named `tween`/`spring` constants, `popupReveal()`, reduced-motion handling. | `desktop/ui/motion.ts` | Exists. |
+| SettingsSheet | Native management composition: sidebar destinations, section/row grammar, fixed footer status, inline controls and nested confirmation. | `desktop/shell/Settings.tsx` + `desktop/policy/settingsForm.ts` | Exists; reference implementation for Section 4.8 and the visual contract in Section 5.9a. |
 | Design board | Gallery of every token, role and primitive, used for review and screenshots. | `desktop/design.tsx` | Exists; `tests/design-smoke.sh`; `DESIGN_SHOT=/tmp/design` saves `design.png`. |
 | Existing models | Workspaces, dock grouping, activities, displays, share sources, session policy. | `desktop/*.ts` | Present and tested; keep them UI-free. |
 
