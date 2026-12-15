@@ -182,8 +182,10 @@ export function Panel(props:Props) {
           const isLaunching=!!(item && launching[item.key]);
           const isAttention=!!(item && attentionKeys.has(item.key));
           const divider=item && pinned.length && item===items[pinned.length];
-          const mark=active ? 12 : 4;
-          const lane=far ? target+paddingEnd-5 : 1-paddingStart;
+          const activeMark = active || isLaunching;
+          const markLen = activeMark ? 10 : 3;
+          const markThick = activeMark ? 2 : 3;
+          const lane = far ? target + paddingEnd - markThick - 1 : 1 - paddingStart;
           const step=horizontal && placement.rtl ? cell-4 : -4;
           const center=Math.round((target-24)/2);
           const hopDist=isLaunching && pulse ? (far ? -4 : 4) : 0;
@@ -194,10 +196,10 @@ export function Panel(props:Props) {
             {!!divider && <Rect x={horizontal ? step : center} y={horizontal ? center : step} width={horizontal ? 1 : 24}
               height={horizontal ? 24 : 1} fill={color.borderSubtle} interactive={false}/>}
             {(!!item?.ids.length || isLaunching || isAttention) && <Rect
-              x={horizontal ? target/2-mark/2 : lane} y={horizontal ? lane : target/2-mark/2}
-              width={horizontal ? mark : 4} height={horizontal ? 4 : mark} radius={2}
-              opacity={isLaunching && !item?.ids.length ? (pulse ? 1 : 0.35) : 1}
-              fill={isAttention ? color.warning : (active || isLaunching) ? color.accent : color.textSecondary}
+              x={horizontal ? Math.round((target-markLen)/2) : lane} y={horizontal ? lane : Math.round((target-markLen)/2)}
+              width={horizontal ? markLen : markThick} height={horizontal ? markThick : markLen} radius={radius.pill}
+              opacity={isLaunching && !item?.ids.length ? (pulse ? 1 : 0.35) : activeMark || isAttention ? 1 : 0.72}
+              fill={isAttention ? color.warning : activeMark ? color.accent : color.textSecondary}
               transition={theme.reduceMotion ? instant : tween(0.18,easing.snappy)}
               interactive={false}/>}
             <Rect width={target} height={target}>
