@@ -15,7 +15,7 @@ import { groupNotifications, isUnsavedCopyNotice } from "../policy/notificationG
 import { launchApplication, useApplications, type ApplicationInfo } from "../system/applications.js";
 import { useTime } from "../system/clock.js";
 import {
-  absorb, clearHistory, dismiss, dismissAll, forget, hold, invoke, notify, setFullscreen,
+  absorb, clearHistory, dismiss, dismissAll, forget, forgetCard, hold, invoke, notify, setFullscreen,
   setQuiet, useHistory, useNotices, useNoticeTimings, type LiveTiming, type Notice,
 } from "../system/notifications.js";
 import watcher from "../system/helpers/indicators.py?url";
@@ -524,11 +524,13 @@ export function Services({output, popup, open, active, fullscreen, windows, acti
       focusNoticeTarget(notice, windows, apps, activate);
     } else {
       focusNoticeTarget(notice, windows, apps, activate);
+      forgetCard(notice.id);
       dismiss(notice.id);
     }
   }
 
   function openHistoryNotice(notice: Notice) {
+    forget(notice.id);
     open(null);
     focusNoticeTarget(notice, windows, apps, activate);
   }

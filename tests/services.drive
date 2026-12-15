@@ -10,7 +10,7 @@ chord super+v
 sleep 400
 spawn grim "$SMOOTHIUM_TEST_SCRATCH/notices.png"
 sleep 200
-move 760 374
+move 760 414
 click left
 sleep 300
 key Escape

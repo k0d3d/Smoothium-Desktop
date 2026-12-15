@@ -381,6 +381,7 @@ export function invoke(id: number, key: string): void {
   const live = store.live.find((each) => each.notice.id === id);
   if (!live) return;
   if (live.notice.remote !== undefined && !live.restored) send({ t: "action", id: live.notice.remote, key });
+  store.history = store.history.filter((past) => past.card !== id);
   close([id], "dismissed");
 }
 
@@ -414,6 +415,14 @@ export function replayHistory(): void {
 /** Takes one entry out of the history. */
 export function forget(id: number): void {
   store.history = store.history.filter((past) => past.id !== id);
+  changed();
+}
+
+/** Removes the history entry associated with live toast card CARD_ID (when attended to). */
+export function forgetCard(cardId: number): void {
+  const next = store.history.filter((past) => past.card !== cardId);
+  if (next.length === store.history.length) return;
+  store.history = next;
   changed();
 }
 
