@@ -176,6 +176,7 @@ export function AltscapeStage(props: StageProps) {
   const apps = useApplications();
   const [hovered, setHovered] = useState<number | null>(null);
   const [draggingId, setDraggingId] = useState<number | null>(null);
+  const [dragGrab, setDragGrab] = useState<{ x: number; y: number } | null>(null);
   const [dropTargetWs, setDropTargetWs] = useState<number | null>(null);
   // Toggling a subpixel offset after a cancelled drag forces the compositor
   // to spring the card cleanly back from its dropped drag position.
@@ -324,7 +325,10 @@ export function AltscapeStage(props: StageProps) {
   }
 
   function handleDrag(id: number, base: BoxRect, e: StageDragEvent) {
-    if (draggingId !== id) setDraggingId(id);
+    if (draggingId !== id) {
+      setDraggingId(id);
+      setDragGrab({ x: e.grabX ?? base.width / 2, y: e.grabY ?? base.height / 2 });
+    }
     const px = e.x + (e.grabX ?? base.width / 2);
     const py = e.y + (e.grabY ?? base.height / 2);
     const hit = dropWorkspace(dropTargets, px, py);
@@ -333,6 +337,7 @@ export function AltscapeStage(props: StageProps) {
 
   function handleDragEnd(id: number, workspaceId: number, base: BoxRect, e: StageDragEvent) {
     setDraggingId(null);
+    setDragGrab(null);
     setDropTargetWs(null);
     if (!dragMoved(e, base.x, base.y)) {
       onActivate(id);
@@ -768,7 +773,7 @@ export function AltscapeStage(props: StageProps) {
               : Math.min(cardCorner, base.height * 0.14, base.width * 0.1);
           const mirrorR = Math.max(2, Math.min(radius.control, r - 3));
           const cardOpacity = isDragging
-            ? 0.92
+            ? 0.88
             : Math.max(0, Math.min(1, opacity * sel.opacityFactor));
           const liftY =
             isDragging || layout === "list"
@@ -776,14 +781,23 @@ export function AltscapeStage(props: StageProps) {
               : layout === "overview"
                 ? Math.max(-2, sel.liftY * 0.25)
                 : sel.liftY;
+          const dragThumbScale = Math.min(
+            0.88,
+            168 / Math.max(1, Math.max(base.width, base.height)),
+          );
           const scaleBoost = isDragging
-            ? 0.92
+            ? dragThumbScale / Math.max(0.1, cardScale)
             : layout === "list"
               ? 1
               : layout === "overview"
                 ? Math.min(1.014, sel.scaleBoost)
                 : sel.scaleBoost;
           const totalScale = cardScale * scaleBoost;
+          // Keep the grabbed pixel glued to the cursor as the card shrinks into a drag thumbnail.
+          const dragTx =
+            isDragging && dragGrab ? (dragGrab.x - base.width / 2) * (1 - totalScale) : 0;
+          const dragTy =
+            isDragging && dragGrab ? (dragGrab.y - base.height / 2) * (1 - totalScale) : 0;
           const cardFill =
             layout === "list"
               ? active
@@ -830,8 +844,8 @@ export function AltscapeStage(props: StageProps) {
                 draggable={canDrag}
                 transition={motions.cardTransition}
                 transform={cardTransform(
-                  0,
-                  liftY,
+                  dragTx,
+                  liftY + dragTy,
                   isDragging ? 0 : rotateY,
                   isDragging ? 0 : angle,
                   totalScale,
