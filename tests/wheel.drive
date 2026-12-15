@@ -1,0 +1,21 @@
+extent 1280 720
+sleep 1800
+chord super+Return
+sleep 450
+chord super+Return
+sleep 450
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/before.json"
+hold super
+wheel 1
+sleep 400
+release super
+sleep 600
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/super-wheel.json"
+key Super_L
+sleep 600
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/overview.png"
+wheel -1
+sleep 600
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/overview-wheel.json"
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/after.png"
+sleep 800

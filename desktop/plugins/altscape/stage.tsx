@@ -30,6 +30,7 @@ import {
   type WindowItem,
 } from "../../policy/altscape.js";
 import { dragMoved } from "../../policy/activities.js";
+import { wheelDirections, wheelState } from "../../policy/wheel.js";
 import {
   iconFile,
   largeIconFile,
@@ -312,6 +313,7 @@ export function AltscapeStage(props: StageProps) {
   // to spring the card cleanly back from its dropped drag position.
   const [snapFlip, setSnapFlip] = useState<Record<string, number>>({});
   const lastPointer = useRef<{ x: number; y: number } | null>(null);
+  const wheel = useRef(wheelState());
   const draggingId = dragging?.id ?? null;
 
   const iconLookup = useMemo(() => buildIconLookup(apps), [apps]);
@@ -533,8 +535,15 @@ export function AltscapeStage(props: StageProps) {
         blur={fullBlur || undefined}
         onPointerDown={onClose}
         onWheel={(e) => {
-          const d = Math.sign(e.delta);
-          if (d !== 0) onStep(d);
+          for (const direction of wheelDirections(wheel.current, e, performance.now())) {
+            if (mode === "overview") {
+              const i = ws.order.indexOf(ws.active);
+              const next = ws.order[i + direction];
+              if (next !== undefined) onSelectWorkspace(next, false);
+            } else {
+              onStep(direction);
+            }
+          }
         }}
         initial={reduceMotion ? undefined : { opacity: 0 }}
         opacity={1}

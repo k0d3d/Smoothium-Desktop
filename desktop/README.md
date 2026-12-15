@@ -107,7 +107,10 @@ reload.
 
 The application dock lives between navigation and the tray on the primary
 output. `Super+F10` focuses the panel; Tab moves between actions, Return
-activates and Escape dismisses. Scroll the workspace dots to switch. Click a
+activates and Escape dismisses. Scroll the workspace dots to switch. Holding
+Super while scrolling switches workspaces anywhere, including in Overview; with
+an Overview open, plain scrolling also switches workspaces. In the Altscape
+switcher, plain scrolling still moves the window selection. Click a
 running app to focus it or choose a window. Right-click for previews and
 pinning, Shift-click to cycle, middle-click to launch. Right-click the clock
 for notifications. `Super+S` opens Quick controls.

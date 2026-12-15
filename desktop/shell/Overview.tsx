@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   close, Group, Image, launch, Mirror, Rect, Screen, Text, tween, useKeyboardGrab,
-  type OutputInfo, type WindowInfo,
+  type OutputInfo, type StageWheelEvent, type WindowInfo,
 } from "smoothium";
 import { largeIconFile, launchApplication, useApplications } from "../system/applications.js";
 import {
@@ -9,6 +9,7 @@ import {
 } from "../policy/activities.js";
 import type { State } from "../policy/workspaces.js";
 import { color } from "../ui/tokens.js";
+import { wheelDirections, wheelState } from "../policy/wheel.js";
 import { reduced } from "../ui/motion.js";
 
 interface Props {
@@ -64,6 +65,13 @@ export function Overview({view, output, outputs, keyboard, enter, transfer, prev
   function changePage(delta: number) {
     setCursor(Math.min(pages-1, Math.max(0,page+delta))*perPage);
   }
+  const wheel = useRef(wheelState());
+  function overviewWheel(event: StageWheelEvent) {
+    for (const direction of wheelDirections(wheel.current, event, performance.now())) {
+      if (cards) switchTo(active + direction);
+      else changePage(direction);
+    }
+  }
   function search(value: string) {
     setQuery(value);
     setCursor(0);
@@ -86,7 +94,7 @@ export function Overview({view, output, outputs, keyboard, enter, transfer, prev
       <Group width={width} height={height} onPointerEnter={enter}
         initial={{opacity:0}} transition={reduced(tween(0.16,"ease-out"))}>
       <Rect width={width} height={height} fill={color.matte}
-        onPointerDown={() => finish()} onWheel={e => changePage(Math.sign(e.delta))} />
+        onPointerDown={() => finish()} onWheel={overviewWheel} />
       <Rect x={width/2- Math.min(210,width/2-20)} y={18} width={Math.min(420,width-40)} height={42}
         radius={21} fill={color.surfacePressed} border={{width:1,color:query ? color.accent : color.border}}>
         <Text x={18} y={10} size={16} color={query ? "white" : "#c4c4cf"} maxLines={1} width={Math.min(380,width-80)}>

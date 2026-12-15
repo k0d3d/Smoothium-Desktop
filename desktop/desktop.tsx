@@ -6,12 +6,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   close, configureOutputs, copyData, encodePng, focus, GestureBinding, Group, hasFeature, Image, instant, launch, PointerBinding, Rect, Reserve,
   Mirror, Screen, screenshot, Shortcut, Text, tween, useCompositorInstance, useFocusedWindow, useOutputs, usePersistentReducer,
-  usePersistentState, useInput, useShares, useWindows, Window, type Rectangle, type StageDragEvent,
-  type StageResizeEvent,
+  usePersistentState, useInput, useShares, useWindows, WheelBinding, Window, type Rectangle,
+  type StageDragEvent, type StageResizeEvent, type StageWheelEvent,
 } from "smoothium";
 import { Overview } from "./shell/Overview.js";
 import { PluginHost, PluginOverview } from "./shell/Plugins.js";
 import { dragTarget, vertical, type View } from "./policy/activities.js";
+import { wheelDirections, wheelState } from "./policy/wheel.js";
 import { baseline, placement, dockReserve, session, theme } from "./settings.js";
 import { color, elevation } from "./ui/tokens.js";
 import { Panel } from "./shell/Panel.js";
@@ -186,6 +187,12 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     if (!delta || !target || (moving && current === null)) return;
     dispatch({ type: "switch", delta, move: moving ? current! : undefined });
     focus(moving ? current : state.stack.findLast(id => state.owner[id] === target) ?? null);
+  }
+
+  const switchWheel = useRef(wheelState());
+  function wheelSwitch(event: StageWheelEvent) {
+    for (const direction of wheelDirections(switchWheel.current, event, performance.now()))
+      switchBy(direction);
   }
 
   function finish(id?: number) {
@@ -482,6 +489,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
           superTap.current = false;
         }} />)}
       {!trigger && <Shortcut keys="Super+a" onPress={() => setView(view === "apps" ? "desktop" : "apps")} />}
+      {!trigger && !sharingPrompt && <WheelBinding modifiers="super" onWheel={wheelSwitch} />}
       {view === "desktop" && !trigger && !popup && <>
         {(["Super+w","Alt+Tab","Super+Tab"] as const).filter(key => !baseline || key !== "Super+w").map(key =>
           <Shortcut key={key} keys={key} onPress={() => setTrigger(key)} />)}
