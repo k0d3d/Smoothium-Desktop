@@ -21,6 +21,10 @@ ROOT = "/org/gnome/Shell/Extensions/GSConnect"
 DEVICE_IFACE = "org.gnome.Shell.Extensions.GSConnect.Device"
 ACTIONS = "org.gtk.Actions"
 MANAGER = "org.freedesktop.DBus.ObjectManager"
+PORTAL = "org.freedesktop.portal.Desktop"
+PORTAL_PATH = "/org/freedesktop/portal/desktop"
+FILE_CHOOSER = "org.freedesktop.portal.FileChooser"
+REQUEST_IFACE = "org.freedesktop.portal.Request"
 
 DBusGMainLoop(set_as_default=True)
 bus = dbus.SessionBus()
@@ -203,6 +207,54 @@ def activate(path, name, parameter=None):
     iface.Activate(name, params, dbus.Dictionary({}, signature="sv"), timeout=2)
 
 
+pick_serial = 0
+
+
+def pick_file():
+    """Open the desktop's default file chooser and report the selected path."""
+    global pick_serial
+    pick_serial += 1
+    def answered(code, results, *args, **kwargs):
+        try:
+            bus.remove_signal_receiver(answered, signal_name="Response",
+                                       dbus_interface=REQUEST_IFACE, path=request)
+        except Exception:
+            pass
+        try:
+            code = int(code)
+        except (TypeError, ValueError):
+            code = 2
+        if code == 1:
+            status("File selection cancelled")
+            return
+        if code != 0:
+            notice("File chooser failed", True)
+            return
+        try:
+            uris = results.get("uris", [])
+            if not uris:
+                status("No file selected")
+                return
+            selected = str(uris[0])
+            parsed = urlparse(selected)
+            path = unquote(parsed.path) if parsed.scheme == "file" else selected
+            emit({"type": "picked", "path": path})
+        except Exception as error:
+            notice(f"File chooser failed: {error}", True)
+    try:
+        portal = dbus.Interface(bus.get_object(PORTAL, PORTAL_PATH), FILE_CHOOSER)
+        options = dbus.Dictionary({
+            "handle_token": dbus.String(f"smoothium_pick_{os.getpid()}_{pick_serial}", variant_level=1),
+            "multiple": dbus.Boolean(False, variant_level=1),
+        }, signature="sv")
+        request = str(portal.OpenFile("", "Choose a file to send", options, timeout=5))
+    except dbus.DBusException as error:
+        notice(f"File picker unavailable: {error}", True)
+        return
+    bus.add_signal_receiver(answered, signal_name="Response",
+                            dbus_interface=REQUEST_IFACE, path=request)
+
+
 def resolve_share(raw):
     """Turn the send field into ('file', absolute path) or ('uri', URL)."""
     value = as_text(raw).strip()
@@ -280,6 +332,9 @@ def command(request):
         return
     if not service_running() and not ensure_service():
         notice("GSConnect is not running", True)
+        return
+    if cmd == "pick":
+        pick_file()
         return
     device_id = as_text(request.get("device"), "")
     try:

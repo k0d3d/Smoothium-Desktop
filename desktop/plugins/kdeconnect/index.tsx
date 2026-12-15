@@ -68,6 +68,10 @@ export function ConnectSheet({ tokens, Action, notify, setHeight }: SheetProps) 
         setStatus(String(message.text ?? ""));
         setStatusError(false);
         if (message.clear) setShareValue("");
+      } else if (message.type === "picked") {
+        setShareValue(String(message.path ?? ""));
+        setStatus("");
+        setStatusError(false);
       }
     });
     child.on("exit", () => {
@@ -197,13 +201,17 @@ export function ConnectSheet({ tokens, Action, notify, setHeight }: SheetProps) 
         {`Send to ${shareTarget.name}`}
       </Text>
       <Group x={space.md} y={28} width={320} height={32}>
-        <TextField width={320} value={shareValue} onChangeText={setShareValue} onSubmit={submitShare}
+        <TextField width={282} value={shareValue} onChangeText={setShareValue} onSubmit={submitShare}
           placeholder="File path or URL" autoFocus
           style={({ focused, hovered }) => ({ height: 32, paddingX: space.sm, paddingY: 6,
             radius: radius.control, fill: hovered ? color.surfaceHover : color.surface,
             border: { width: 1, color: focused ? color.accent : color.borderSubtle } })}
           placeholderStyle={{ ...type.body, color: color.textSecondary }}
           textStyle={{ ...type.label, color: color.text }} />
+        <Action x={288} y={0} width={32} height={32} press={() => send({ cmd: "pick" })}>
+          <Icon src="/usr/share/icons/Adwaita/symbolic/actions/document-open-symbolic.svg"
+            size={18} x={7} y={7} tint={color.text} interactive={false} />
+        </Action>
       </Group>
       <Action x={space.md} y={66} width={152} height={32}
         press={() => { setShareDevice(null); setShareValue(""); }}>

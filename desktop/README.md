@@ -44,7 +44,9 @@ connection and battery status, pair new devices, ring or ping a phone, and
 share the text clipboard. Each paired device's controls also include
 **File / URL**, which opens an inline field for a local file path, `~/…` path,
 `file://` URI or `http(s)://` link and sends it with GSConnect's `shareFile` or
-`shareUri` action. It starts GSConnect automatically when needed; when
+`shareUri` action. The folder icon beside the field opens the desktop's default
+file chooser through the `org.freedesktop.portal.FileChooser` portal and fills
+the field with the selected file. It starts GSConnect automatically when needed; when
 GSConnect is unavailable the sheet says so instead of showing an empty device
 list.
 
