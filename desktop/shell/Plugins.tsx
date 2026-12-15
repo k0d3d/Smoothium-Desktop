@@ -192,6 +192,11 @@ async function updateSetting(p:Manifest,key:string,value:Settings[string]) {
 }
 const directory = join(process.env.XDG_CONFIG_HOME || join(homedir(),".config"),"smoothium");
 const report = join(process.env.XDG_RUNTIME_DIR || directory,"smoothium-plugins.json");
+const reloaders = new Set<() => void>();
+/** Force active PluginHost instances to re-read plugins.json immediately. */
+export function reloadPlugins(): void {
+  for (const fn of reloaders) fn();
+}
 
 export function PluginHost({children,open,...session}:Session & {
   children:ReactNode; open:(key:string)=>void;
@@ -241,6 +246,7 @@ export function PluginHost({children,open,...session}:Session & {
         if (failed.get(p.id)===p.digest+JSON.stringify(p.values)) continue;
         const old=cache.get(p.id);
         if (old?.digest===p.digest && JSON.stringify(old.values)===JSON.stringify(p.values)) {
+          old.showInPanel=p.showInPanel;
           next.push(old);
           continue;
         }
@@ -293,6 +299,7 @@ export function PluginHost({children,open,...session}:Session & {
       publish();
     }
     const reload=()=>void refresh().catch(error=>console.error("[plugins]",error));
+    reloaders.add(reload);
     let watcher:ReturnType<typeof watch>|undefined;
     try {
       mkdirSync(directory,{recursive:true,mode:0o700});
@@ -304,7 +311,7 @@ export function PluginHost({children,open,...session}:Session & {
       watcher.on("error",error=>console.warn("[plugins]",error));
     } catch (error) { console.warn("[plugins]",error); }
     reload();
-    return ()=>{ stopped=true; clearTimeout(timer); watcher?.close(); };
+    return ()=>{ stopped=true; reloaders.delete(reload); clearTimeout(timer); watcher?.close(); };
   },[]);
   const overlays=overlayStack(plugins.filter(p=>p.contributes.includes("overlay") && p.module.render));
   const services=plugins.filter(p=>p.contributes.includes("service") && p.module.service?.render);

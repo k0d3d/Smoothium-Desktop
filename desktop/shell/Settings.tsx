@@ -7,6 +7,7 @@ import { applyProfile, pluginCommand, pluginList, readSchema, resetProfile, type
 import { border, blur, color, easing, elevation, glassFill, hairline, radius, space, type } from "../ui/tokens.js";
 import { motionFor, popupReveal } from "../ui/motion.js";
 import { SymbolIcon } from "./PanelParts.js";
+import { reloadPlugins } from "./Plugins.js";
 
 const sections = [
   ["theme", "Appearance", "actions/color-select"],
@@ -246,6 +247,7 @@ export function Settings({output, close}: {output: OutputInfo; close: () => void
     try {
       if (args.length) await pluginCommand(...args);
       if (args[0] === "install") setPath("");
+      reloadPlugins();
       setPlugins(await pluginList());
     } catch (e) { fail(e); }
     finally { setBusy(false); }
