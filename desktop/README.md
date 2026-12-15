@@ -17,6 +17,9 @@ preferences.
 | `desktop.tsx` | World entry: input, window policy wiring, screen chrome, capture, shims |
 | `plugins/screenshot/` | Bundled native region selector, local OCR, clipboard and PNG export |
 | `settings.ts` | Profile merge, baseline gate, built-in defaults and dock reserve |
+| `shell/Settings.tsx` | Native Desktop Settings sheet: profile fields and Plugins tab |
+| `policy/settingsForm.ts` | Pure form schema types, panel fitting and field parsing |
+| `system/profile.ts` | CLI bridge to the profile validator and plugin registry |
 | `policy/` | Pure reducers and their tests: workspaces, overview/search, displays, dock order, idle, sharing, switching |
 | `shell/` | Surfaces: Panel, Dock, Overview, Switchboard, Session, Services, Displays, SharePicker, Authorization, Vitals |
 | `system/` | Vendored platform modules (applications, notifications, polkit, network, sound, power, media) and Python helpers |
@@ -74,8 +77,8 @@ running app to focus it or choose a window. Right-click for previews and
 pinning, Shift-click to cycle, middle-click to launch. Right-click the clock
 for notifications. `Super+S` opens Quick controls.
 
-In `scripts/desktop-config edit` (Desktop Settings), choose Lens or Form under
-Theme and set the panel edge, alignment and offset. Free placement uses X, Y and
+Open Desktop Settings from the gear in Quick controls (`Super+S`). Choose Lens
+or Form under Theme and set the panel edge, alignment and offset. Free placement uses X, Y and
 Horizontal. Panel geometry is configurable under `panel`: `size` is the island
 thickness (default 48), `iconSize` the app artwork size (default 32),
 `paddingStart` and `paddingEnd` are independent left/right inner spacing
@@ -83,7 +86,11 @@ thickness (default 48), `iconSize` the app artwork size (default 32),
 output edge (default 4). **Window gap** (`windowGap`, default 4) leaves space
 between the panel and maximized windows, on whichever edge the panel occupies.
 
-Opening Desktop Settings again presents the same window, keeping unsaved edits.
+Settings is a native Smoothium sheet: glass or matte from the profile, the
+20/12/8 concentric radii, grid spacing, mono numerals, hover/press/focus states
+and accent only as a rim, thumb or small icon. The GTK editor in
+`scripts/desktop-config edit` remains as a CLI fallback.
+
 Increasing icon size or spacing grows the panel only when needed. Reducing panel
 size shrinks the icon first, then scales both spacings proportionally once the
 icon reaches 12px. The screen-edge gap is independent.

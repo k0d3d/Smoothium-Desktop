@@ -61,7 +61,7 @@ def appeared(conn, service, owner):
     except GLib.Error as error:
         print(f"[{plugin}] portal registration:", error, file=sys.stderr)
     call("CreateSession", GLib.Variant("(a{sv})", ({
-        "session_handle_token": GLib.Variant("s", "plugin")},)))
+        "session_handle_token": GLib.Variant("s", "".join(c if c.isalnum() or c == "_" else "_" for c in plugin))},)))
 
 
 def vanished(*_):

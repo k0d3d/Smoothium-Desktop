@@ -33,7 +33,7 @@ assert (d/"unchanged.png").read_bytes() == (d/"copy.png").read_bytes()
 text = (d/"text").read_text()
 assert "Hello Smoothium" in text and "Settings and shortcuts" in text, text
 assert Image.open(d/"screen.png").size == (1024,768)
-assert "/plugin" not in (d/"disabled").read_text()
-assert "/plugin" in (d/"enabled").read_text()
+assert "/screenshot" not in (d/"disabled").read_text()
+assert "/screenshot" in (d/"enabled").read_text()
 assert "bound: region, screen" in (d/"doctor").read_text()
 PY

@@ -1,0 +1,35 @@
+extent 1024 768
+sleep 2500
+chord super+s
+sleep 700
+move 928 420
+click left
+sleep 1500
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/desktop.png"
+sleep 250
+move 848 178
+click left
+sleep 600
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/toggled.png"
+sleep 250
+move 323 102
+click left
+sleep 1600
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/plugins.png"
+sleep 250
+move 848 276
+click left
+sleep 1100
+spawn sdk/bin/smoothium.mjs plugin list --json > "$SMOOTHIUM_TEST_SCRATCH/plugins.json"
+sleep 250
+move 848 276
+click left
+sleep 700
+move 202 102
+click left
+sleep 600
+move 724 706
+click left
+sleep 1200
+spawn cp "$DESKTOP_CONFIG" "$SMOOTHIUM_TEST_SCRATCH/saved.json"
+sleep 300

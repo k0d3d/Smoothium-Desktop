@@ -1,12 +1,12 @@
 extent 1024 768
-move 996 546
+move 996 579
 click left
 sleep 400
 key Escape
 sleep 250
-move 996 594
+move 996 627
 click left
-sleep 300
+sleep 700
 move 736 708
 click left
 sleep 300
@@ -16,10 +16,10 @@ chord super+Return
 sleep 800
 chord super+Return
 sleep 800
-move 996 282
+move 996 252
 click left
 sleep 450
-move 740 246
+move 740 220
 click left
 sleep 600
 spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/selected.json"

@@ -103,5 +103,46 @@ class Profile(unittest.TestCase):
             self.assertEqual(run("reset").returncode, 0)
             self.assertEqual(json.loads(file.read_text()),json.loads((root/"snapshot"/"defaults.json").read_text()))
 
+    def test_schema_and_apply(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            snap = root/"snapshot"
+            snap.mkdir()
+            template = {
+                "panel": {"edge":"right","size":48,"windowGap":4,"rtl":False,"x":16},
+                "theme": {"language":"lens","accent":"#89b4ff","glass":True},
+                "tiling": {"ratios":[0.33,0.67]},
+                "dock": {"visible":True,"iconSize":32},
+            }
+            (snap/"defaults.json").write_text(json.dumps(template))
+            env = dict(os.environ, DESKTOP_CONFIG=str(root/"desktop.json"), DESKTOP_CAPTURE=str(snap))
+            def call(action, stdin=None):
+                return subprocess.run(["/usr/bin/python3", str(Path(__file__).resolve().parents[1]/
+                    "scripts/desktop-config"), action], env=env, input=stdin, text=True, capture_output=True)
+            schema = json.loads(call("schema").stdout)
+            self.assertEqual(call("reset").returncode,0)
+            schema = json.loads(call("schema").stdout)
+            groups = {g["name"]:g for g in schema["groups"]}
+            self.assertEqual([g["name"] for g in schema["groups"]],list(template))
+            fields = {(f["group"],f["name"]):f for f in schema["fields"]}
+            self.assertEqual(fields["panel","windowGap"]["label"],"Window gap (px)")
+            self.assertEqual(fields["panel","windowGap"]["type"],"integer")
+            self.assertEqual(fields["panel","windowGap"]["min"],0)
+            self.assertEqual(fields["panel","edge"]["choices"],["right","left","top","bottom","free"])
+            self.assertEqual(fields["theme","language"]["type"],"choice")
+            self.assertEqual(fields["theme","accent"]["type"],"color")
+            self.assertEqual(fields["panel","rtl"]["type"],"boolean")
+            self.assertEqual(fields["tiling","ratios"]["type"],"list")
+            self.assertNotIn(("dock","iconSize"),fields)
+            self.assertIn(("dock","visible"),fields)
+            data = json.loads((root/"desktop.json").read_text())
+            data["panel"]["windowGap"] = 12
+            result = call("apply",json.dumps(data))
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertEqual(json.loads((root/"desktop.json").read_text())["panel"]["windowGap"],12)
+            data["panel"]["windowGap"] = -4
+            self.assertNotEqual(call("apply",json.dumps(data)).returncode,0)
+            self.assertEqual(json.loads((root/"desktop.json").read_text())["panel"]["windowGap"],12)
+
 if __name__ == "__main__":
     unittest.main()

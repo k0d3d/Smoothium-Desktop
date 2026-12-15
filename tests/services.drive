@@ -23,9 +23,9 @@ sleep 400
 spawn wl-paste --no-newline > "$SMOOTHIUM_TEST_SCRATCH/selection"
 spawn /usr/bin/python3 tests/indicator-fixture.py
 sleep 1000
-move 976 312
+move 996 328
 click left
 sleep 450
-move 740 288
+move 740 318
 click left
 sleep 450

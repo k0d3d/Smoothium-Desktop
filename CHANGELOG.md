@@ -4,6 +4,11 @@
 
 ### Added
 
+- Desktop Settings is now a native Smoothium sheet in the desktop design
+  language: token colours, 20/12/8 radii, grid spacing, Lens and Form states,
+  hover/press/focus feedback and a live Plugins tab. `scripts/desktop-config`
+  keeps the authoritative schema, validation and a GTK CLI fallback.
+
 - Desktop plugin host and **Desktop Settings → Plugins**. Install local plugins,
   toggle them live, edit typed settings and diagnose problems with `smoothium
   plugin doctor`. The panel and Quick Settings host plugin contributions, and

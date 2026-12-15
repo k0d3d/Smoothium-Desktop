@@ -57,7 +57,10 @@ export function Controls({status,open,lock,onScreenshot,...common}:Props) {
     if (command) launch(command);
     close();
   }
-  const settingsButton=(name?:string)=><Action press={()=>settings(name)}><SymbolIcon name="categories/preferences-system" size={20}/></Action>;
+  const settingsButton=(name?:string)=><Action press={()=>{
+    if (name) settings(name);
+    else if (editor) open("settings");
+  }}><SymbolIcon name="categories/preferences-system" size={20}/></Action>;
   const footer=media ? 304 : 232;
   const mixer=useMixer(page==="sound");
   const titles:Record<string,string>={quick:"Quick controls",wifi:"Network",bluetooth:"Bluetooth",sound:"Sound",
@@ -136,7 +139,7 @@ export function Controls({status,open,lock,onScreenshot,...common}:Props) {
         press={()=>mediaCommand(action)}><SymbolIcon size={16} name={"actions/media-"+["skip-backward",media.playing ? "playback-pause" : "playback-start","skip-forward"][i]}/></Action>)}
     </Rect>}
     <Row y={footer} width={152} label={battery ? `Battery ${battery.percent}%` : editor ? "Preferences" : "Sound"}
-      press={()=>{if (battery) open("power"); else if (editor) {close();launch([editor,"edit"]);} else open("sound");}}/>
+      press={()=>{if (battery) open("power"); else if (editor) open("settings"); else open("sound");}}/>
     <Row x={160} y={footer} width={84} label="Lock" press={()=>{close();lock();}}/>
     <Row x={252} y={footer} width={92} label="Power" press={()=>open("power")}/>
     {plugins.map((p,i)=><Row key={p.id} y={footer+48+i*48} label={p.name} press={()=>open(p.key)}/>)}

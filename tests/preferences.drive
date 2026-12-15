@@ -1,16 +1,15 @@
 extent 1024 768
-move 996 546
+chord super+s
+sleep 700
+move 928 420
 click left
-sleep 400
-move 630 690
-click left
-sleep 1800
-spawn "$DESKTOP_EDITOR" edit
-sleep 1400
+sleep 1500
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/native-settings.png"
+sleep 250
+key Escape
+sleep 500
 spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/preferences.json"
 sleep 300
-chord alt+F4
-sleep 500
 chord super+a
 sleep 500
 type foot

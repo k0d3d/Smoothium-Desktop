@@ -462,6 +462,24 @@ Day cells are 32×32, which meets the 28px minimum.
 | Stack | Max 3 visible; further notices collapse into the notifications popup count |
 | Motion | Enter: 220ms, `translate(0, -8)` + opacity; exit: 150ms exit curve; no stagger |
 
+### 5.9a Desktop Settings sheet
+
+| Property | Value |
+| --- | --- |
+| Surface | Centred modal, `radius.panel` (20), `glassFill` + `blur`, rim `border`, `shadow.popup`; scrim `fill={base} opacity={0.7}` |
+| Header | Title 18/600 `text`; Desktop / Plugins tabs and Close are 32-high `radius.control` controls |
+| Body | `ScrollView` with `inner = width − 24`; section titles 15/600 `text`, then rows on a 44px pitch |
+| Row | Label 13/500 `textSecondary`; control 32 high, `radius.control` (8), `surface` at rest, `surfaceHover` under pointer, `surfacePressed` pressed, 1px `accent` rim on keyboard focus or selection |
+| Numeric readout | `theme.monoFont`, 13/500 `text`; hint 11/500 `textMuted` below the row |
+| Toggle | 46×26 pill, `radius.pill`; neutral body is `surfacePressed`, the on thumb is a small accent circle and the on state adds a 1px `accent` rim; Form also tints the body at 36% |
+| Group | Lens: separate rows on the sheet. Form: one `surface` group with aligned rows |
+| Footer | Status 12/500 `textSecondary`; Reset / Save / Done are the same 32-high controls; failure text uses `warning` |
+| Motion | `popupReveal(0.5, 0.5)`; hover 120ms snappy, press instant with 0.97 scale |
+| Keyboard | `FocusScope` trap, Escape closes, Tab traverses every control, Enter/Space activates |
+
+Accent is never a large fill here: no solid-accent tabs, buttons or selected rows.
+The Python CLI owns the field schema and validation; the sheet only renders them.
+
 ### 5.10 Notifications popup
 
 | Property | Value |

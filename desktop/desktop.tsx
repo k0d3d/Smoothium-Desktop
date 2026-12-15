@@ -20,6 +20,7 @@ import { Session, standalone } from "./shell/Session.js";
 import { notify } from "./system/notifications.js";
 import { SharePicker } from "./shell/SharePicker.js";
 import { Displays } from "./shell/Displays.js";
+import { Settings } from "./shell/Settings.js";
 import { configsFor, differs, fromMonitorsXml, type SavedDisplay, type SavedDisplays } from "./policy/displayLayout.js";
 import { arrange, divider, edge, edgeBand, frame, initial, layoutIndex, reduce, swipeDelta, tiles, tiling } from "./policy/workspaces.js";
 import { Switchboard, useVisits, type Trigger } from "./shell/Switchboard.js";
@@ -374,6 +375,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
           {chrome && popup === "displays" && <Displays outputs={all} primary={output} primaryName={primaryName}
             saved={displays} onPrimary={setPrimaryName} onChange={changeDisplay}
             onIdentify={() => setIdentify(Date.now())} close={() => open(null)} />}
+          {chrome && popup === "settings" && <Settings output={output} close={() => open(null)} />}
           </>}
         </Screen>;
       })}

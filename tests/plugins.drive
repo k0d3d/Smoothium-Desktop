@@ -11,7 +11,7 @@ click left
 sleep 450
 spawn grim "$SMOOTHIUM_TEST_SCRATCH/widget.png"
 sleep 250
-move 760 360
+move 760 384
 click left
 sleep 450
 spawn wl-paste -n > "$SMOOTHIUM_TEST_SCRATCH/selection"

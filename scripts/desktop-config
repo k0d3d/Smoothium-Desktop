@@ -141,6 +141,74 @@ def validate(data, template):
         if p["size"] < p["iconSize"]+p["paddingStart"]+p["paddingEnd"]:
             raise ValueError("panel.size: must fit icon size plus left/top and right/bottom spacing")
 
+# One label set for both editors: the native Smoothium sheet reads the same
+# schema this GTK fallback renders.
+LABELS = {
+    "auto":"Automatically tile new windows","edge":"Snap distance (px)",
+    "ratios":"Left column fractions (JSON list)","slideMs":"Workspace slide (ms)",
+    "background":"Panel and dock color (#RRGGBB)","accent":"Accent color (#RRGGBB)",
+    "glass":"Frosted glass surfaces","uiFont":"Interface font family",
+    "monoFont":"Monospaced font family","reduceMotion":"Reduce motion",
+    "windowButtons":"Close and restore maximized windows","appsAtTop":"Show Apps at top",
+    "opacity":"Opacity (%)","indicatorOpacity":"Tray opacity (0–255)",
+    "cpu":"CPU usage","memory":"Memory usage","refreshSeconds":"Usage refresh (seconds)",
+    "visitMs":"Minimum focus time (ms)","previewMs":"Preview delay (ms)",
+    "idleSeconds":"Idle lock (seconds, 0 disables)","stayAwake":"Stay awake (pauses idle lock)",
+    "notificationsRight":"Align banners to the right","lockOnSleep":"Lock on suspend",
+    "tiling.edge":"Snap distance (px)","panel.edge":"Panel edge",
+    "align":"Panel alignment","offset":"Offset along edge (px)",
+    "horizontal":"Horizontal when free","rtl":"Right-to-left reading order",
+    "size":"Panel size (px)","iconSize":"Icon size (px)",
+    "paddingStart":"Inner left spacing (px)","paddingEnd":"Inner right spacing (px)",
+    "windowGap":"Window gap (px)",
+    "margin":"Screen edge gap (px)","x":"Free X position (px)","y":"Free Y position (px)",
+}
+
+def shown(group, name):
+    if group=="dock":
+        return name=="visible"
+    if group=="panel":
+        return name in ("edge","align","offset","x","y","horizontal","rtl","size","iconSize",
+                        "paddingStart","paddingEnd","margin","windowGap")
+    return True
+
+def schema(data, template):
+    """Field descriptors the native settings sheet renders; values stay in the profile."""
+    fields = []
+    for group, values in template.items():
+        for name, default in values.items():
+            if not shown(group,name):
+                continue
+            key = group+"."+name
+            field = {"group":group,"name":name,
+                     "label":LABELS.get(group+"."+name,LABELS.get(name,re.sub(r"([A-Z])",r" \1",name).capitalize())),
+                     "value":data[group][name]}
+            if key in choices:
+                field.update(type="choice",choices=list(choices[key]))
+            elif type(default) is bool:
+                field["type"] = "boolean"
+            elif type(default) is int:
+                field.update(type="integer",min=limits[key][0],max=limits[key][1])
+            elif type(default) is float:
+                field["type"] = "number"
+            elif isinstance(default,list):
+                field["type"] = "list"
+            else:
+                field["type"] = "color" if key in ("theme.accent","theme.background") else "string"
+            fields.append(field)
+    return {"groups":[{"name":group,"label":group.title(),
+                       "fields":[f["name"] for f in fields if f["group"]==group]}
+                      for group in template],"fields":fields}
+
+def apply_profile(template, raw):
+    """Validate a whole profile from the native editor before an atomic write."""
+    data = json.loads(raw)
+    if not isinstance(data,dict):
+        raise ValueError("Expected a JSON object")
+    merged = {group:{**fields,**data.get(group,{})} for group,fields in template.items()}
+    validate(merged,template)
+    write(config,merged)
+
 def fit_panel(changed, size, icon, start, end):
     """Honor the edited control and leave any unused room in the panel."""
     if changed != "size":
@@ -187,25 +255,7 @@ def edit(data, template):
                 widget.set_visible(pages.get_visible_child_name()=="desktop")
         pages.connect("notify::visible-child-name",show_actions)
         controls = {}
-        labels = {
-            "auto":"Automatically tile new windows","edge":"Snap distance (px)",
-            "ratios":"Left column fractions (JSON list)","slideMs":"Workspace slide (ms)",
-            "background":"Panel and dock color (#RRGGBB)","accent":"Accent color (#RRGGBB)",
-            "glass":"Frosted glass surfaces","uiFont":"Interface font family",
-            "monoFont":"Monospaced font family","reduceMotion":"Reduce motion",
-            "windowButtons":"Close and restore maximized windows","appsAtTop":"Show Apps at top",
-            "opacity":"Opacity (%)","indicatorOpacity":"Tray opacity (0–255)",
-            "cpu":"CPU usage","memory":"Memory usage","refreshSeconds":"Usage refresh (seconds)",
-            "visitMs":"Minimum focus time (ms)","previewMs":"Preview delay (ms)",
-            "idleSeconds":"Idle lock (seconds, 0 disables)","stayAwake":"Stay awake (pauses idle lock)",
-            "notificationsRight":"Align banners to the right","lockOnSleep":"Lock on suspend",
-            "align":"Panel alignment","offset":"Offset along edge (px)",
-            "horizontal":"Horizontal when free","rtl":"Right-to-left reading order",
-            "size":"Panel size (px)","iconSize":"Icon size (px)",
-            "paddingStart":"Inner left spacing (px)","paddingEnd":"Inner right spacing (px)",
-            "windowGap":"Window gap (px)",
-            "margin":"Screen edge gap (px)","x":"Free X position (px)","y":"Free Y position (px)",
-        }
+        labels = LABELS
         rows = {}
         for group,fields in data.items():
             section = Adw.PreferencesGroup(title=group.title())
@@ -215,7 +265,7 @@ def edit(data, template):
                         "edge","align","offset","x","y","horizontal","rtl","size","iconSize",
                         "paddingStart","paddingEnd","margin","windowGap"):
                     continue
-                title = labels.get(name,re.sub(r"([A-Z])",r" \1",name).capitalize())
+                title = labels.get(group+"."+name,labels.get(name,re.sub(r"([A-Z])",r" \1",name).capitalize()))
                 if group+"."+name in choices:
                     options = choices[group+"."+name]
                     row = Adw.ComboRow(title="Panel edge" if name=="edge" else title,
@@ -304,7 +354,7 @@ def main():
         return write(config,template)
     # A profile written before a setting existed gains that setting's default, so
     # a new key never invalidates a profile the user has already tuned.
-    stored = json.loads(config.read_text())
+    stored = json.loads(config.read_text()) if config.exists() else {}
     data = dict(stored)
     for group, fields in template.items():
         current = stored.get(group)
@@ -314,10 +364,15 @@ def main():
         print(json.dumps(data,separators=(",",":")))
     elif action=="check":
         print("Profile valid:",config)
+    elif action=="schema":
+        print(json.dumps(schema(data,template),separators=(",",":")))
+    elif action=="apply":
+        apply_profile(template,sys.stdin.read())
+        print("Applied:",config)
     elif action=="edit":
         return edit(data,template)
     else:
-        raise ValueError("Use edit, check, show, capture or reset")
+        raise ValueError("Use edit, check, show, schema, apply, capture or reset")
 
 if __name__ == "__main__":
     os.umask(0o077)
