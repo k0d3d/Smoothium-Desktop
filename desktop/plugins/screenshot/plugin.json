@@ -5,6 +5,7 @@
   "api": 1,
   "entry": "index.tsx",
   "contributes": ["overlay", "actions", "shortcuts"],
+  "overlayLayer": "capture",
   "permissions": ["screen.capture", "clipboard.write", "pictures.write", "process.ocr", "input.shortcuts"],
   "settings": {
     "language": {"label":"OCR language", "type":"string", "default":"eng"}

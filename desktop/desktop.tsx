@@ -10,7 +10,7 @@ import {
   type StageResizeEvent,
 } from "smoothium";
 import { Overview } from "./shell/Overview.js";
-import { PluginHost } from "./shell/Plugins.js";
+import { PluginHost, PluginOverview } from "./shell/Plugins.js";
 import { dragTarget, vertical, type View } from "./policy/activities.js";
 import { baseline, placement, dockReserve, theme } from "./settings.js";
 import { color, elevation } from "./ui/tokens.js";
@@ -243,10 +243,32 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     if (name) setChromeOutput(output);
     open(name);
   }
+  const pluginTarget = outputs.find(o=>o.name===pointerOutput) ?? primary;
+  const pluginWorkspaces = {
+    active:state.active,order:state.order,stack:state.stack,activate:finish,
+    visit:(id:number)=>{if(state.order.includes(id)) switchBy(state.order.indexOf(id)-index);},
+    windows:()=>{
+      // Same output-local frames as the desktop, projected onto the whole monitor map.
+      const x=Math.min(...outputs.map(o=>o.x)), y=Math.min(...outputs.map(o=>o.y));
+      const width=Math.max(...outputs.map(o=>o.x+o.width))-x;
+      const height=Math.max(...outputs.map(o=>o.y+o.height))-y;
+      const clients=state.order.flatMap(workspace=>outputs.flatMap(output=>{
+        const area=output.workArea;
+        const placements=arrange(state,windows,area,output.name,workspace,!baseline);
+        return windows.flatMap(w=>{
+          if(!placements[w.id]) return [];
+          const {box}=frame(state,w.id,placements[w.id],area,output);
+          return [{...w,workspace,frame:{x:(output.x+box.x-x)/width,y:(output.y+box.y-y)/height,
+            width:box.width/width,height:box.height/height}}];
+        });
+      }));
+      return {clients,aspect:width/height};
+    },
+  };
+  const pluginBlocked = sharingPrompt || !!trigger || view!=="desktop";
   return (
-    <PluginHost outputs={outputs} target={outputs.find(o=>o.name===pointerOutput) ?? primary}
-      blocked={sharingPrompt || !!trigger || view!=="desktop"}
-      dismiss={()=>{ superTap.current=false; open(null); }}
+    <PluginHost outputs={outputs} target={pluginTarget} blocked={pluginBlocked}
+      workspaces={pluginWorkspaces}
       open={key=>openOn(overviewOutput.name,key)}>
       {outputs.map(output => <Reserve key={output.name} output={output.name}
         {...(placement.edge==="free" ? {} : {[placement.edge ?? "right"]:dockReserve})} />)}
@@ -381,32 +403,36 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       })}
       {view === "desktop" && !trigger && !sharingPrompt && <Shortcut keys="Super+s"
         onPress={()=>openOn(activeOutput.name, popup === "quick" ? null : "quick")} />}
-      {/* Settings uses a focus trap. A global Escape would preempt a newer overlay grab. */}
-      {popup && popup !== "settings" && <Shortcut keys="Escape" onPress={()=>open(null)} />}
+      {/* Popups own Escape through FocusScope/keyboard grabs, so a capture overlay above them takes it first. */}
       <Shortcut keys="Print" onPress={() => void captureScreen()} />
       <Services output={servicesOutput} active={view==="desktop" && !trigger && !sharingPrompt}
         fullscreen={!!servicesFullscreen} popup={popup} open={(name)=>openOn(servicesOutput.name,name)} />
       {!busy && <SharePicker shares={shares} output={primary} />}
       {!sharingPrompt && <>
-      {view !== "desktop" && outputs.map(output => <Overview key={`${view}:${output.name}`} view={view}
-        output={output} outputs={outputs} keyboard={output === overviewOutput} windows={windows}
-        enter={() => setPointerOutput(output.name)}
-        preview={(id,x,y,width,height) => setDrag({id,source:output.name,box:{x,y,width,height}})}
-        clearPreview={() => setDrag(null)}
-        transfer={(id,target,workspace) => {
-          dispatch({type:"monitor", id, output:target, workspace});
-          setPointerOutput(target);
-          focus(id);
-        }}
-        state={state} finish={finish} toggle={() => setView(view === "apps" ? "windows" : "apps")}
-        switchTo={(position,move) => {
-          if (!state.order[position]) return;
-          if (move === undefined) switchBy(position-index);
-          else {
-            dispatch({type:"switch",delta:position-index,move});
-            focus(move);
-          }
-         }} />)}
+      {view !== "desktop" && outputs.map(output => {
+        const toggleOverview = () => setView(view === "apps" ? "windows" : "apps");
+        return <PluginOverview key={`overview:${view}:${output.name}`}
+          session={{outputs,workspaces:pluginWorkspaces}}
+          overview={{view,output,keyboard:output===overviewOutput,close:()=>finish(),toggle:toggleOverview}}
+          fallback={<Overview view={view} output={output} outputs={outputs} keyboard={output===overviewOutput}
+            windows={windows} enter={() => setPointerOutput(output.name)}
+            preview={(id,x,y,width,height) => setDrag({id,source:output.name,box:{x,y,width,height}})}
+            clearPreview={() => setDrag(null)}
+            transfer={(id,target,workspace) => {
+              dispatch({type:"monitor", id, output:target, workspace});
+              setPointerOutput(target);
+              focus(id);
+            }}
+            state={state} finish={finish} toggle={toggleOverview}
+            switchTo={(position,move) => {
+              if (!state.order[position]) return;
+              if (move === undefined) switchBy(position-index);
+              else {
+                dispatch({type:"switch",delta:position-index,move});
+                focus(move);
+              }
+             }} />} />;
+      })}
       {view !== "desktop" && drag && outputs.filter(o => o.name !== drag.source).map(o =>
         <Screen key={`drag:${o.name}`} output={o.name}>
           <Mirror window={drag.id} {...drag.box} x={drag.box.x-o.x} y={drag.box.y-o.y} opacity={0.8} />

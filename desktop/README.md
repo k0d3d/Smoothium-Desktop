@@ -16,6 +16,8 @@ preferences.
 | --- | --- |
 | `desktop.tsx` | World entry: input, window policy wiring, screen chrome, capture, shims |
 | `plugins/screenshot/` | Bundled native region selector, local OCR, clipboard and PNG export |
+| `plugins/altscape/` | Native window switcher and Desktop Overview layout composable |
+| `plugins/kdeconnect/` | Native KDE Connect panel face and GSConnect-backed device sheet |
 | `settings.ts` | Profile merge, baseline gate, built-in defaults and dock reserve |
 | `shell/Settings.tsx` | Native Desktop Settings sheet: profile sections and plugin management |
 | `policy/settingsForm.ts` | Pure form schema types, panel fitting and field parsing |
@@ -26,7 +28,31 @@ preferences.
 | `ui/` | Design tokens, primitives, motion and the token contract test |
 | `design.tsx` | Design board: every token, type role and primitive on one page |
 
+### System tray and KDE Connect
+
+The panel’s tray face opens **System tray**: live StatusNotifierItem/AppIndicator
+icons with tooltips and attention marks. Left-click activates an item; right-click
+opens its DBusMenu-backed tray menu in the sheet, including checkmarks,
+separators and submenus. Scroll and secondary actions are forwarded on the bus.
+
+### KDE Connect
+
+Pair and configure devices in the installed **GSConnect** preferences (also
+reachable from the panel’s **KDE Connect** sheet). The built-in KDE Connect
+plugin reuses GSConnect’s session D-Bus service to list paired devices with
+connection and battery status, pair new devices, ring or ping a phone, and
+share the text clipboard. It starts GSConnect automatically when needed; when
+GSConnect is unavailable the sheet says so instead of showing an empty device
+list.
+
 ### Plugins
+
+Plugins are components mounted into declared slots by `PluginHost` —
+`panel`, `quick-settings`, `actions`, `shortcuts`, `overlay` and `overview`.
+Built-ins are fallback components rather than shell branches, so for example
+the Super Overview is the last enabled overview component (Altscape when
+active, otherwise the built-in Overview). See
+[docs/plugin-system.md](../docs/plugin-system.md) for the composition rules.
 
 Open **Desktop Settings → Plugins** to install a folder, inspect permissions,
 enable or disable a plugin, change its settings or update it from its local

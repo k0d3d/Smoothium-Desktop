@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Group, Image, launch, Mirror, Rect, Shortcut, Text, usePersistentState, type WindowInfo } from "smoothium";
 import { settingsCommand } from "../policy/activities.js";
-import { FocusScope } from "smoothium/ui";
+import { FocusScope, Icon } from "smoothium/ui";
 import { cycle, entries, favorites, monthDays, type Entry } from "../policy/dockModel.js";
 import { panelLayout, sheet } from "../policy/panelLayout.js";
 import { dock, form, panel, placement } from "../settings.js";
@@ -23,9 +23,12 @@ interface Props {
   popup:string|null; open:(page:string|null)=>void; lock:()=>void; onScreenshot:()=>void;
 }
 
-function Artwork({icon,name,target=40,iconSize=panel.iconSize}:{icon?:string;name:string;target?:number;iconSize?:number}) {
+function Artwork({icon,name,target=40,iconSize=panel.iconSize,tintSymbolic=false}:{icon?:string;name:string;target?:number;iconSize?:number;tintSymbolic?:boolean}) {
   const src=icon && iconFile(icon);
   const size=Math.min(iconSize,target);
+  if (src && tintSymbolic && src.endsWith("-symbolic.svg"))
+    return <Icon src={src} size={size} x={(target-size)/2} y={(target-size)/2}
+      tint={color.text} interactive={false}/>;
   return src ? <Image src={src} x={(target-size)/2} y={(target-size)/2} width={size} height={size}
     fit="contain" interactive={false}/> :
     <Text width={target} y={Math.round((target-16)/2)} size={Math.max(11,Math.min(15,Math.round(iconSize*0.46)))}
@@ -96,6 +99,7 @@ export function Panel(props:Props) {
     return ()=>clearTimeout(timer);
   },[hover,popup]);
   useEffect(()=>{if (!popup) setSource("");},[popup]);
+  useEffect(()=>{if (popup!=="tray" && tray.menu) tray.closeMenu();},[popup,tray.menu]);
   const selected=items.find(item=>popup===`preview:${item.key}`);
   const anchor=source || popup || "quick";
   const close=()=>open(null);
@@ -110,7 +114,7 @@ export function Panel(props:Props) {
   }
   const appFor=(key:string)=>key.startsWith("app:") ? items[Number(key.slice(4))] : undefined;
   const labels:Record<string,string>={apps:"Applications",spaces:`Workspace ${index+1} of ${spaces}`,
-    tray:"Background apps",quick:"Quick controls",overflow:"More applications",more:"More",
+    tray:"System tray",quick:"Quick controls",overflow:"More applications",more:"More",
     calendar:now.toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"}),...status.labels};
   const hint=sheet(rail,tip,206,34);
   const overflow=items.slice(rail.visible);
@@ -193,17 +197,51 @@ export function Panel(props:Props) {
     {popup==="calendar" && <Sheet {...common} title={now.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"short"})} bodyHeight={392}>
       <Calendar {...{now,clock24,open}} toggle={()=>setClock24(!clock24)}/>
     </Sheet>}
-    {popup==="tray" && <Sheet {...common} title="Background apps" bodyHeight={96+Math.max(1,tray.items.length)*48}>
-      {!tray.items.length && <Text y={12} {...type.body} color={color.text}>No background apps</Text>}
-      {tray.items.map((item,i)=><Action key={item.key} y={i*48} width={344} press={e=>{
-        tray.activate(item.key,e?.button===273,e?.screenX ?? 0,e?.screenY ?? 0);close();
-      }}>
-        <Group x={6}><Artwork icon={item.icon} name={item.title}/></Group>
-        <Text x={54} y={12} width={276} maxLines={1} {...type.label} color={color.text} interactive={false}>{item.title}</Text>
-      </Action>)}
-      <Row y={Math.max(1,tray.items.length)*48} label="Clipboard history" press={()=>open("clipboard")}/>
-      <Row y={Math.max(1,tray.items.length)*48+48} label="Notifications" press={()=>open("notices")}/>
-    </Sheet>}
+    {popup==="tray" && (()=>{
+      const menu=tray.menu, current=menu ? tray.items.find(item=>item.key===menu.key) : undefined;
+      const bodyHeight=menu ? 24+menu.items.reduce((n,item)=>n+(item.separator?12:40),0)
+        : 96+Math.max(1,tray.items.length)*56;
+      return <Sheet {...common} title={menu ? current?.title ?? "Tray menu" : "System tray"}
+        back={menu ? ()=>tray.closeMenu() : undefined} bodyHeight={Math.max(96,bodyHeight)}>
+        {menu ? <>
+          {!menu.items.length && <Text y={12} {...type.body} color={color.textSecondary}>No tray menu available</Text>}
+          {(()=>{
+            let y=0;
+            return menu.items.map(item=>{
+              const top=y;
+              y+=item.separator ? 12 : 40;
+              if (item.separator) return <Rect key={`sep:${item.id}`} x={12} y={top+5} width={320} height={1}
+                fill={color.borderSubtle} interactive={false}/>;
+              if (item.submenu) return <Text key={item.id} x={12+item.depth*16} y={top+12} width={344-item.depth*16-24}
+                maxLines={1} {...type.caption} color={color.textSecondary} interactive={false}>{item.label}</Text>;
+              return <Action key={item.id} x={item.depth*16} y={top} width={344-item.depth*16} height={40}
+                press={()=>{if (!item.enabled) return; tray.menuEvent(menu.key,item.id); close();}}>
+                <Text x={12} y={11} width={310-item.depth*16} maxLines={1} {...type.label}
+                  color={item.enabled ? color.text : color.textMuted} interactive={false}>{item.label || "—"}</Text>
+              </Action>;
+            });
+          })()}
+        </> : <>
+          {!tray.items.length && <Text y={12} {...type.body} color={color.text}>No tray applications</Text>}
+          {tray.items.map((item,i)=><Action key={item.key} y={i*56} height={52} width={344} press={e=>{
+            const right=e?.button===273;
+            const x=e?.screenX ?? 0, y=e?.screenY ?? 0;
+            if (right || item.menu) tray.openMenu(item.key,x,y);
+            else { tray.activate(item.key,false,x,y); close(); }
+          }}>
+            <Group x={6} y={5}><Artwork icon={item.icon} name={item.title} target={40} tintSymbolic/></Group>
+            <Text x={54} y={item.tooltip && item.tooltip!==item.title ? 8 : 16} width={276} maxLines={1}
+              {...type.label} color={color.text} interactive={false}>{item.title}</Text>
+            {item.tooltip && item.tooltip!==item.title && <Text x={54} y={27} width={260} maxLines={1}
+              {...type.caption} color={color.textSecondary} interactive={false}>{item.tooltip}</Text>}
+            {item.menu && <SymbolIcon name="actions/go-next" size={14} x={314} y={6}/>}
+            {item.attention && <Rect x={320} y={8} width={6} height={6} radius={3} fill={color.warning}/>}
+          </Action>)}
+          <Row y={Math.max(1,tray.items.length)*56} label="Clipboard history" press={()=>open("clipboard")}/>
+          <Row y={Math.max(1,tray.items.length)*56+48} label="Notifications" press={()=>open("notices")}/>
+        </>}
+      </Sheet>;
+    })()}
     {popup==="more" && <Sheet {...common} title="More" bodyHeight={list.length*48}>
       {list.map((key,i)=><Row key={key} y={48*i} label={labels[key]} press={()=>selectKey(key)}/>)}
     </Sheet>}

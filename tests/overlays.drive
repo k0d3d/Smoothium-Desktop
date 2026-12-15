@@ -1,0 +1,19 @@
+extent 1024 768
+spawn /usr/libexec/xdg-desktop-portal --replace > "$SMOOTHIUM_TEST_SCRATCH/portal.log" 2>&1
+sleep 2200
+chord super+s
+sleep 900
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/quick.png"
+sleep 350
+chord super+shift+r
+sleep 700
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/capturing.png"
+sleep 250
+key Escape
+sleep 700
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/kept.png"
+sleep 350
+key Escape
+sleep 700
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/closed.png"
+sleep 350

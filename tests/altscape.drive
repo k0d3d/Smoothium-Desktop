@@ -1,0 +1,46 @@
+extent 1280 720
+sleep 1800
+chord super+Return
+sleep 450
+chord super+Return
+sleep 450
+chord super+Page_Down
+sleep 450
+chord super+Return
+sleep 450
+move 1252 470
+click left
+sleep 750
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/gallery.png"
+sleep 950
+key Escape
+sleep 350
+hold super
+hold alt
+key Tab
+sleep 600
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/overview.png"
+sleep 950
+release super
+sleep 500
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/after-super.png"
+sleep 950
+key bracketright
+sleep 500
+key F2 F2
+sleep 450
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/other.png"
+sleep 950
+spawn sdk/bin/smoothium.mjs plugin doctor > "$SMOOTHIUM_TEST_SCRATCH/doctor"
+release alt
+sleep 700
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/result.json"
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/after.png"
+sleep 1100
+sleep 250
+key Super_L
+sleep 800
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/super-overview.png"
+sleep 1000
+key Escape
+sleep 500

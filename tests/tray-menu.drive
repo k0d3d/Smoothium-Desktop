@@ -1,0 +1,18 @@
+extent 1280 720
+spawn /usr/bin/python3 tests/tray-menu-fixture.py
+sleep 1600
+move 1252 540
+click left
+sleep 700
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/tray.png"
+sleep 900
+move 940 518
+click left
+sleep 800
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/menu.png"
+sleep 900
+move 930 478
+click left
+sleep 700
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/after.png"
+sleep 900

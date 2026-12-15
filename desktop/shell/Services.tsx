@@ -5,10 +5,11 @@ import {
   Rect, Screen, Shortcut, Text, useClipboard, useKeyboardGrab, usePersistentState,
   type OutputInfo, type StagePointerEvent,
 } from "smoothium";
+import { FocusScope } from "smoothium/ui";
 
 
 import {
-  absorb, clearHistory, dismiss, dismissAll, forget, invoke, setFullscreen,
+  absorb, clearHistory, dismiss, dismissAll, forget, invoke, notify, setFullscreen,
   setQuiet, useHistory, useNotices, type Notice,
 } from "../system/notifications.js";
 import watcher from "../system/helpers/indicators.py?url";
@@ -24,10 +25,19 @@ interface Props {
   fullscreen: boolean;
 }
 
-interface Indicator { key: string; title: string; icon: string; attention:boolean }
+export interface Indicator {
+  key: string; title: string; icon: string; attention: boolean;
+  menu?: boolean; tooltip?: string; status?: string;
+}
+export interface TrayMenuItem {
+  id: number; label: string; enabled: boolean; submenu: boolean;
+  separator?: boolean; depth: number;
+}
+export interface TrayMenu { key: string; items: TrayMenuItem[]; unavailable?: boolean }
 
 export function useIndicators() {
   const [items,setItems] = useState<Indicator[]>([]);
+  const [menu,setMenu] = useState<TrayMenu | null>(null);
   const pipe = useRef<ReturnType<typeof spawn> | null>(null);
   useEffect(() => {
     const child = spawn("/usr/bin/python3",["-I",watcher],{stdio:["pipe","pipe","inherit"]});
@@ -35,12 +45,36 @@ export function useIndicators() {
     child.stdin.on("error",()=>{});
     pipe.current = child;
     const lines = createInterface({input:child.stdout});
-    lines.on("line",line => setItems(JSON.parse(line)));
-    child.on("exit",()=>{ if (pipe.current===child) setItems([]); });
+    lines.on("line",line => {
+      let message: any;
+      try { message = JSON.parse(line); } catch { return; }
+      if (Array.isArray(message)) { setItems(message); return; }
+      if (message.type==="items") setItems(message.items ?? []);
+      else if (message.type==="menu") {
+        if (message.unavailable || !(message.items?.length)) {
+          setMenu(null);
+          if (message.unavailable) console.warn("Tray item has no DBusMenu; requested its native menu");
+        } else setMenu({key:message.key,items:message.items});
+      } else if (message.type==="notice") {
+        notify({title:"System tray",body:String(message.text ?? "Tray action failed")},{always:true});
+      }
+    });
+    child.on("exit",()=>{ if (pipe.current===child) { setItems([]); setMenu(null); } });
     return () => { pipe.current=null; lines.close(); child.stdin.end(); child.kill(); };
   },[]);
-  return {items,activate:(key:string,menu:boolean,x:number,y:number)=>
-    pipe.current?.stdin?.write(JSON.stringify({key,menu,x:Math.round(x),y:Math.round(y)})+"\n")};
+  const send = (request: Record<string,unknown>) =>
+    pipe.current?.stdin?.write(JSON.stringify(request)+"\n");
+  return {
+    items, menu,
+    activate:(key:string,menu:boolean,x:number,y:number) =>
+      send(menu ? {action:"menu",key,x:Math.round(x),y:Math.round(y)}
+        : {action:"activate",key,x:Math.round(x),y:Math.round(y)}),
+    openMenu:(key:string,x:number,y:number) =>
+      send({action:"menu",key,x:Math.round(x),y:Math.round(y)}),
+    closeMenu:()=>setMenu(null),
+    menuEvent:(key:string,id:number,event="clicked") =>
+      send({action:"menu-event",key,id,event}),
+  };
 }
 
 function Clipboard({width,height,done}: {width:number;height:number;done:()=>void}) {
@@ -133,28 +167,32 @@ export function Services({output,popup,open,active,fullscreen}: Props) {
       <Shortcut keys="Super+v" onPress={()=>toggle("notices")} />
       <Shortcut keys="Super+m" onPress={()=>toggle("notices")} />
       {!baseline && <Shortcut keys="Super+Shift+v" onPress={()=>toggle("clipboard")} />}
-      {popup==="clipboard" && <Clipboard width={width} height={height} done={()=>open(null)} />}
+      {popup==="clipboard" && <FocusScope trap onEscape={()=>open(null)}>
+        <Clipboard width={width} height={height} done={()=>open(null)} />
+      </FocusScope>}
       {!popup && notices.slice(0,Math.min(3,Math.floor((height-40)/126))).map((n,i)=>
         <Card key={n.id} x={session.notificationsRight ? Math.max(0,width-dockReserve-360) : width/2-180}
           y={44+i*126} notice={n} live={n.id} remove={()=>dismiss(n.id)} />)}
-      {popup==="notices" && <Rect {...popupReveal(1, 0)} x={width/2-192} y={16} width={384} height={104+rows*94}
-        radius={tokens.radius.rail} fill={tokens.glassFill} blur={tokens.blur || undefined}
-        border={tokens.border} shadow={tokens.elevation.popup}
-        onWheel={e=>setOffset(Math.max(0,start+Math.sign(e.delta)))}>
-        <Text x={16} y={14} {...tokens.type.title} color={tokens.color.text}>Notifications</Text>
-        <Text x={306} y={16} {...tokens.type.caption} color={tokens.color.accent}
-          onPointerDown={()=>{dismissAll();clearHistory();}}>Clear all</Text>
-        <Rect x={12} y={42} width={360} height={32} radius={tokens.radius.control}
-          fill={quiet?tokens.color.accent:tokens.color.surface} onPointerDown={()=>changeQuiet(!quiet)}>
-          <Text x={14} y={8} {...tokens.type.caption} color={quiet?tokens.color.onAccent:tokens.color.text}
-            interactive={false}>Do Not Disturb</Text>
-          <Text x={314} y={8} {...tokens.type.caption} color={quiet?tokens.color.onAccent:tokens.color.text}
-            interactive={false}>{quiet?"On":"Off"}</Text>
+      {popup==="notices" && <FocusScope trap onEscape={()=>open(null)}>
+        <Rect {...popupReveal(1, 0)} x={width/2-192} y={16} width={384} height={104+rows*94}
+          radius={tokens.radius.rail} fill={tokens.glassFill} blur={tokens.blur || undefined}
+          border={tokens.border} shadow={tokens.elevation.popup}
+          onWheel={e=>setOffset(Math.max(0,start+Math.sign(e.delta)))}>
+          <Text x={16} y={14} {...tokens.type.title} color={tokens.color.text}>Notifications</Text>
+          <Text x={306} y={16} {...tokens.type.caption} color={tokens.color.accent}
+            onPointerDown={()=>{dismissAll();clearHistory();}}>Clear all</Text>
+          <Rect x={12} y={42} width={360} height={32} radius={tokens.radius.control}
+            fill={quiet?tokens.color.accent:tokens.color.surface} onPointerDown={()=>changeQuiet(!quiet)}>
+            <Text x={14} y={8} {...tokens.type.caption} color={quiet?tokens.color.onAccent:tokens.color.text}
+              interactive={false}>Do Not Disturb</Text>
+            <Text x={314} y={8} {...tokens.type.caption} color={quiet?tokens.color.onAccent:tokens.color.text}
+              interactive={false}>{quiet?"On":"Off"}</Text>
+          </Rect>
+          {!history.length && <Text y={124} width={384} align="center" color="#cdcddd" size={14}>No notifications</Text>}
+          {history.slice(start,start+rows).map((n,i)=>
+            <Card key={n.id} notice={n} x={12} y={92+i*94} remove={()=>forget(n.id)} />)}
         </Rect>
-        {!history.length && <Text y={124} width={384} align="center" color="#cdcddd" size={14}>No notifications</Text>}
-        {history.slice(start,start+rows).map((n,i)=>
-          <Card key={n.id} notice={n} x={12} y={92+i*94} remove={()=>forget(n.id)} />)}
-      </Rect>}
+      </FocusScope>}
     </>}
   </Screen>;
 }

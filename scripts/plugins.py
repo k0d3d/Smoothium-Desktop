@@ -16,7 +16,7 @@ config = Path(os.environ.get("XDG_CONFIG_HOME", Path.home()/".config"))/"smoothi
 profile = config/"plugins.json"
 runtime = Path(os.environ.get("XDG_RUNTIME_DIR", config))/"smoothium-plugins.json"
 identifier = re.compile(r"[a-z][a-z0-9.-]{0,79}")
-contributions = {"panel","quick-settings","actions","shortcuts","overlay"}
+contributions = {"panel","quick-settings","actions","shortcuts","overlay","overview"}
 allowed = {"notifications","clipboard.write","input.shortcuts","system.metrics"}
 
 
@@ -27,7 +27,7 @@ def read(path):
 
 
 def state():
-    result = {"enabled":["screenshot"],"settings":{},"sources":{},"grants":{}}
+    result = {"enabled":["screenshot","altscape","kdeconnect"],"settings":{},"sources":{},"grants":{}}
     if profile.exists():
         result.update(read(profile))
     return result
@@ -69,6 +69,10 @@ def inspect(directory, system=False):
         require(isinstance(values,list) and all(isinstance(v,str) for v in values), f"invalid {key}")
     slots = set(manifest["contributes"])
     require(slots and slots<=contributions, "unsupported contribution")
+    layer = manifest.get("overlayLayer","modal")
+    require(layer in ("modal","capture"), "unsupported overlay layer")
+    require(layer=="modal" or "overlay" in slots, "overlay layer requires overlay contribution")
+    require(layer!="capture" or system, "capture layer is reserved for built-in plugins")
     require(Path(manifest["entry"]).name==manifest["entry"], "invalid entry")
     entry = directory/manifest["entry"]
     require(entry.parent==directory and not entry.is_symlink() and entry.is_file(),"invalid entry")
@@ -94,7 +98,7 @@ def inspect(directory, system=False):
                 all(isinstance(x,str) and x for x in pair), "invalid shortcut")
     widget = {}
     if not native:
-        require(entry.suffix==".json" and "overlay" not in slots, "unsupported entry")
+        require(entry.suffix==".json" and "overlay" not in slots and "overview" not in slots, "unsupported entry")
         widget = read(entry)
         require(isinstance(widget,dict), "invalid widget")
         for key in ("face","sheet"):
@@ -117,8 +121,8 @@ def inspect(directory, system=False):
             with path.open("rb") as f:
                 digest.update(hashlib.file_digest(f,"sha256").digest())
     metadata = {k:manifest[k] for k in ("id","name","version","api","entry","contributes","permissions")}
-    return dict(metadata, path=str(entry), system=system, native=native, settings=settings, shortcuts=keys,
-                widget=widget, digest=digest.hexdigest(), requires=manifest.get("requires",[]))
+    return dict(metadata, overlayLayer=layer, path=str(entry), system=system, native=native, settings=settings,
+                shortcuts=keys, widget=widget, digest=digest.hexdigest(), requires=manifest.get("requires",[]))
 
 
 def baseline():

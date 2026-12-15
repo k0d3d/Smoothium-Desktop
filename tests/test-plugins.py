@@ -96,6 +96,41 @@ class Plugins(unittest.TestCase):
         self.cli("enable","sample")
         self.assertTrue(self.catalog()["sample"]["active"])
 
+    def test_altscape_builtin(self):
+        item = self.catalog()["altscape"]
+        self.assertTrue(item["enabled"])
+        self.assertTrue(item["active"])
+        self.assertEqual(item["api"], 1)
+        self.assertIn("panel", item["contributes"])
+        self.assertIn("overlay", item["contributes"])
+        self.assertIn("overview", item["contributes"])
+        self.assertIn("actions", item["contributes"])
+        self.assertIn("shortcuts", item["contributes"])
+        self.assertEqual(item["shortcuts"]["open"][1], "LOGO+ALT+Tab")
+        self.assertEqual(item["values"]["layout"], "overview")
+        self.env["DESKTOP_BASELINE"] = "1"
+        self.assertTrue(self.catalog()["altscape"]["active"])
+
+    def test_kdeconnect_builtin(self):
+        item = self.catalog()["kdeconnect"]
+        self.assertTrue(item["enabled"])
+        self.assertTrue(item["active"])
+        self.assertEqual(item["api"], 1)
+        self.assertIn("panel", item["contributes"])
+        self.assertIn("native", item["permissions"])
+        self.env["DESKTOP_BASELINE"] = "1"
+        self.assertTrue(self.catalog()["kdeconnect"]["active"])
+
+    def test_overlay_layers(self):
+        self.assertEqual(self.catalog()["screenshot"]["overlayLayer"], "capture")
+        self.assertEqual(self.catalog()["altscape"]["overlayLayer"], "modal")
+        self.manifest["overlayLayer"] = "floating"
+        self.assertIn("layer", self.install(False))
+        self.manifest.update(overlayLayer="capture", contributes=["overlay"],
+                             permissions=["native"], entry="index.tsx")
+        (self.source/"index.tsx").write_text("export default {api:1,render(){return null}}")
+        self.assertIn("capture layer", self.install(False))
+
     def test_update_cannot_replace_other_plugin(self):
         self.install()
         self.manifest.update(id="other")

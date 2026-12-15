@@ -1,10 +1,26 @@
 # Smoothium plugins · API 1
 
-Open **Desktop Settings → Plugins**. Pick **Install from folder** and select
-the directory containing `plugin.json`. Review its permissions, then turn it
-on. Switches and number fields apply immediately. For a text field, press
-Enter or click its apply button. The refresh button reads new diagnostics and
-changes made by the CLI. **Update from source** copies the local folder again.
+Open **Desktop Settings → Plugins** from the gear in Quick controls. Pick
+**Install from folder**, enter the directory containing `plugin.json` and press Enter. Review its permissions, then turn it
+on. Switches apply immediately. For a text field, press Enter. The sheet shows
+bound shortcuts and diagnostics; Refresh reads changes made by the CLI. The
+CLI update action copies the local folder again.
+
+## Composition model
+
+The desktop is assembled from components, not special cases. Built-in
+surfaces are default components and plugins mount into declared slots through
+`PluginHost`; a contribution is chosen by slot, not by checking a plugin ID in
+`desktop.tsx`. The implemented slots are `panel` (face + sheet),
+`quick-settings`, `actions`, `shortcuts`, `overlay` (ordered by `overlayLayer`)
+and `overview`. For example, Super only sets the desktop's `view` state; the
+host mounts the last enabled `overview` provider, falling back to the built-in
+`Overview` component and keeping the apps view. Altscape contributes that
+Overview component and the desktop knows nothing about its layouts. The same
+rule applies to KDE Connect as a `panel` component and to the tray as a host
+service consumed by the panel. See
+[Components and composition](plugin-system.md) for the full rules and how to
+add a slot.
 
 The floating baseline profile leaves Screenshot available and pauses all user
 plugins, including ones enabled before switching profiles. For recovery, set
@@ -111,6 +127,118 @@ receiving settings. An `overlay` exports `render` and can subscribe to
 portal actions, as in [Screenshot](../desktop/plugins/screenshot/index.tsx).
 Return effect cleanups for any resources the plugin owns.
 
+Scene order is depth: plugins never set a numeric z-index. Overlays render
+above the shell in declared layer order. `overlayLayer` is `"modal"` by
+default; `"capture"` is reserved for built-in capture plugins, so the
+screenshot selector always sits above an open switcher or dialog. An overlay
+is not handed shell popup state or a dismiss callback: it cannot close the
+sheet underneath. Each overlay owns its keyboard grab while open, so Escape
+cancels the topmost overlay and leaves the surface below intact.
+
+Native overlays also receive `reduceMotion`, `setSetting(key, value)` (validated
+by the registry) and `workspaces`. The latter exposes stable workspace IDs in
+`order`, `active`, the back-to-front window `stack`, `visit(workspaceId)` and
+`activate(windowId)`. Call `windows()` while visible for `clients` with workspace
+IDs and normalized frames, and the aspect ratio of the complete monitor map.
+`nativeShortcuts: true` dispatches the manifest chords through SDK `Shortcut`
+instead of the portal for native modules that need synchronous key handling.
+
+An `overview` contribution exports `overview.render`, a composable replacement
+for the windows-mode Desktop Overview. The host selects the last enabled
+provider and keeps the built-in Overview as the fallback for the apps view and
+when no provider is mounted. The component receives the resolved `outputs`,
+`workspaces` session, `output`, `keyboard`, `view`, `close()`, `toggle()`,
+`settings`, tokens, `Action`, `notify` and the same `setSetting` helper as an
+overlay. It owns its selection while mounted and can switch workspaces through
+`workspaces.visit()` or focus a window with `workspaces.activate()`. The
+built-in Overview and capture overlay remain independent composables.
+
 The host removes a plugin on import, render or dispatched action errors.
 Correct the source and update it, or disable and re-enable to retry.
 React error boundaries cannot isolate a blocking native loop or a process exit.
+
+## Altscape
+
+Altscape is a built-in native plugin: a filterable window switcher with live
+previews, ported from [omarchy-altscape](https://github.com/qempexe/omarchy-altscape)
+as an SDK world component, not by hosting Quickshell or emulating Hyprland
+plugins. It is enabled by default and stays available in baseline mode; disable
+it in **Desktop Settings → Plugins** if you prefer the built-in switcher alone.
+
+**Open it with Super+Alt+Tab.** Hold Super+Alt and tap Tab to advance,
+Shift+Tab to reverse. Release Alt to switch when *Switch on release* is on.
+Plain Alt+Tab still opens Switchboard.
+
+**Super opens the Desktop Overview in the selected Altscape layout.** The
+Altscape plugin contributes the windows Overview composable; with it enabled,
+pressing Super shows the live window layout chosen in the plugin (Overview,
+Fan, Grid, Columns and the rest) instead of the built-in grid. From there the
+workspace strip, search, cards and footer work as an overview: click a window
+to focus it, click a workspace to switch, use `[` / `]` to change the overview
+layout (saved to Altscape) or Escape/Super to return to the desktop. **Apps ›**
+or Super+A opens the built-in app-grid Overview. Disable Altscape to restore
+the built-in windows Overview as fallback.
+
+The panel face (two-panel glyph, between the apps and the tray) opens a
+gallery. Choose a layout to save it and open the live switcher, or use
+**Open window switcher** for the saved layout. **Motion & settings** controls
+opening, closing, selection, duration, scope, blur, release and titles.
+The desktop's reduced-motion setting overrides animations.
+
+**Overview** (default) maps windows onto miniature desktops using their real
+floating, tiled, maximized or fullscreen frames. **Columns** groups by workspace.
+The numbered strip remains visible in every layout: click once to filter,
+again to visit. The `+` enters Smoothium's trailing empty workspace.
+
+| Key | Does |
+| --- | --- |
+| Arrows / Tab / Shift+Tab | Move between windows |
+| Home / End | First / last window |
+| Type / Backspace | Filter by window title or application |
+| Enter / click | Switch to the selected window |
+| Delete / middle click | Close a window |
+| `[` / `]` | Cycle Grid, Strip, Carousel, Ring, List, Overview, Stack, Dock, Compact, Spread, Columns and Fan |
+| F2 / scope button | Cycle all, current and other workspaces |
+| 1–9 with no query | Visit a numbered workspace |
+| Escape | Clear the filter, then cancel |
+
+Windows follow the desktop stack, frontmost first. `other` excludes the entire
+active workspace. Live `Mirror` previews require no saved screen capture.
+Set `preview` (120–520 px) and `gap` (0–48 px) in plugin settings.
+`motion` accepts lift, grow, bounce, glow, spotlight, outline or none.
+`opening` and `closing` accept zoom, fade, slide, rise, drop, unfold or none.
+`speed` is in milliseconds (40–600). The panel's layout gallery animates all
+twelve previews with the selected motion and speed. Compact shows the selected
+title underneath its shared panel; List shows titles alongside previews and
+expands the selected window on the right.
+
+The geometry and ordering are pure functions in
+[`desktop/policy/altscape.ts`](../desktop/policy/altscape.ts), covered by
+`desktop/policy/altscape.test.mjs`. The plugin directory is
+[`desktop/plugins/altscape`](../desktop/plugins/altscape) with the manifest,
+the overlay and no QML or external service.
+
+## KDE Connect (GSConnect backend)
+
+The built-in **KDE Connect** plugin adds a phone face to the panel and a native
+device sheet for KDE Connect devices. It avoids bundling a second KDE Connect
+implementation: it reuses the installed **GSConnect** extension's existing
+session service (`org.gnome.Shell.Extensions.GSConnect`) over D-Bus, so paired
+devices, certificates and preferences stay in one backend. The helper
+`desktop/system/helpers/gsconnect.py` activates or starts GSConnect when needed,
+lists devices from its ObjectManager, reads the battery GAction state, and
+invokes device actions (`pair`, `ring`, `ping`, and `shareText`/clipboard) plus
+opens the installed GSConnect preferences window for pairing, SMS and plugin
+configuration.
+
+Device rows show connection state and battery level; paired connected devices
+offer **Ring**, **Ping** and **Clipboard** (the sheet reads the Wayland text
+clipboard and sends it to the phone as a KDE Connect share request). When
+GSConnect is missing the sheet explains the dependency and keeps a preferences
+link; it never pretends a device is connected. The plugin is enabled by
+default with the other built-ins and stays available in baseline mode. It
+declares only the `panel` contribution and `native` permission.
+
+The plugin consists of [`desktop/plugins/kdeconnect`](../desktop/plugins/kdeconnect)
+(`plugin.json`, `index.tsx`) and the GSConnect bridge helper. It has no
+Quickshell, KDE Plasma or Hyprland dependency.

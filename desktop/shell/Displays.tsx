@@ -1,5 +1,6 @@
 import type { OutputInfo } from "smoothium";
 import { Rect, Text } from "smoothium";
+import { FocusScope } from "smoothium/ui";
 import {
   nextMode, place, type Placement, type SavedDisplay, type SavedDisplays,
 } from "../policy/displayLayout.js";
@@ -59,7 +60,7 @@ export function Displays({outputs, primary, primaryName, saved, onPrimary, onCha
     replace(o, {mode: {width: next.width, height: next.height, refresh: next.refresh}}, size);
   }
 
-  return <>
+  return <FocusScope trap onEscape={close}>
     <Rect {...popupReveal(0.5, 0)} x={x} y={44} width={width} height={height} radius={20} fill="#27272f"
       shadow={{color: "#00000088", blur: 26, y: 8}}>
       <Text x={20} y={16} size={18} weight={700} color="white">Displays</Text>
@@ -108,5 +109,5 @@ export function Displays({outputs, primary, primaryName, saved, onPrimary, onCha
       </Text>
       <Button x={width - 104} y={height - 40} width={88} label="Done" press={close} />
     </Rect>
-  </>;
+  </FocusScope>;
 }

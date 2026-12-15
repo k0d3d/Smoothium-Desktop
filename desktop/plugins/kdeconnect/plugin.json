@@ -1,0 +1,9 @@
+{
+  "id": "kdeconnect",
+  "name": "KDE Connect",
+  "version": "1.0.0",
+  "api": 1,
+  "entry": "index.tsx",
+  "contributes": ["panel"],
+  "permissions": ["native"]
+}

@@ -8,27 +8,44 @@ import {
   Component, createContext, useContext, useEffect, useRef, useState,
   type ComponentType, type ReactNode,
 } from "react";
-import { copyToClipboard, hasFeature, Text, type Feature, type OutputInfo } from "smoothium";
+import { copyToClipboard, hasFeature, Shortcut, Text, type Feature, type OutputInfo } from "smoothium";
+import type {Rectangle,WindowInfo} from "smoothium";
 import registry from "../../scripts/plugins.py?url";
 import portal from "../system/helpers/plugin-shortcuts.py?url";
-import { baseline, form } from "../settings.js";
+import { baseline, form, theme } from "../settings.js";
 import { notify } from "../system/notifications.js";
 import * as tokens from "../ui/tokens.js";
+import { overlayStack } from "../policy/overlayLayers.js";
 import { Action, Row } from "./PanelParts.js";
 
 type Settings = Record<string,string|number|boolean>;
 type Listener = (key:string)=>void|Promise<void>;
-type Session = {
-  outputs:OutputInfo[]; target:OutputInfo; blocked:boolean; dismiss:()=>void;
+type Workspaces = {
+  active:number; order:readonly number[]; stack:readonly number[];
+  windows:()=>{clients:(WindowInfo & {workspace:number;frame:Rectangle})[];aspect:number};
+  activate:(id:number)=>void; visit:(id:number)=>void;
 };
-const ui = {form, tokens, Action, notify};
+type Session = {
+  outputs:OutputInfo[]; target:OutputInfo; blocked:boolean;
+  workspaces:Workspaces;
+};
+const ui = {form, tokens, Action, notify, reduceMotion:theme.reduceMotion};
 type SurfaceProps = typeof ui & {settings:Settings; invoke:Listener; size:number};
 export type OverlayProps = Session & typeof ui & {
   settings:Settings; subscribe:(handler:Listener)=>()=>void;
+  setSetting:(key:string,value:Settings[string])=>Promise<void>;
+};
+/** A plugin-provided Desktop Overview composable. It receives the resolved
+ * workspace session and owns navigation while it is mounted. */
+export type OverviewProps = Omit<OverlayProps,"blocked"|"target"> & {
+  view:"windows"|"apps"; output:OutputInfo; keyboard:boolean;
+  close:()=>void; toggle:()=>void;
 };
 export interface DesktopPlugin {
   api:1;
+  nativeShortcuts?:boolean;
   render?:ComponentType<OverlayProps>;
+  overview?:{render:ComponentType<OverviewProps>};
   face?:{render:ComponentType<SurfaceProps>};
   sheet?:{render:ComponentType<SurfaceProps>; height?:number};
   actions?:Record<string,(settings:Settings)=>void|Promise<void>>;
@@ -36,6 +53,7 @@ export interface DesktopPlugin {
 interface Manifest {
   id:string; name:string; active:boolean; digest:string; path:string; native:boolean;
   contributes:string[]; permissions:string[]; requires:Feature[]; values:Settings;
+  overlayLayer?:string;
   shortcuts:Record<string,[string,string]>;
   widget:{face?:string;sheet?:string;actions?:Record<string,{type:string;text?:string}>};
 }
@@ -78,6 +96,9 @@ async function load(p:Manifest):Promise<DesktopPlugin> {
     throw Error("Missing panel face");
   if (p.contributes.includes("overlay") && typeof mod.render!=="function")
     throw Error("Missing overlay");
+  if (p.contributes.includes("overview") && typeof mod.overview?.render!=="function")
+    throw Error("Missing overview");
+  if (mod.overview && !p.contributes.includes("overview")) throw Error("Undeclared overview");
   if (mod.actions && !p.contributes.includes("actions")) throw Error("Undeclared actions");
   if (mod.sheet && (typeof mod.sheet.render!=="function" ||
       mod.sheet.height!==undefined && (!Number.isFinite(mod.sheet.height) || mod.sheet.height<1)))
@@ -87,6 +108,14 @@ async function load(p:Manifest):Promise<DesktopPlugin> {
   if (!p.contributes.includes("overlay") && Object.keys(p.shortcuts).some(k=>!Object.hasOwn(mod.actions ?? {},k)))
     throw Error("Shortcut has no action");
   return mod;
+}
+
+function NativeShortcuts({plugin}:{plugin:Loaded}) {
+  useEffect(()=>plugin.bound(Object.keys(plugin.shortcuts)),[plugin]);
+  return <>{Object.entries(plugin.shortcuts).map(([name,[,keys]])=>
+    <Shortcut key={name} keys={keys.split("+").map(part=>part==="LOGO"?"Super":
+      part==="ALT"?"Alt":part==="SHIFT"?"Shift":part==="CTRL"?"Ctrl":part).join("+")}
+      onPress={()=>void plugin.invoke(name)}/>)}</>;
 }
 
 function Shortcuts({plugin}:{plugin:Loaded}) {
@@ -118,6 +147,9 @@ function Shortcuts({plugin}:{plugin:Loaded}) {
 }
 
 const exec = promisify(execFile);
+async function updateSetting(p:Manifest,key:string,value:Settings[string]) {
+  await exec("/usr/bin/python3",["-I",registry,"set",p.id,key,String(value)]);
+}
 const directory = join(process.env.XDG_CONFIG_HOME || join(homedir(),".config"),"smoothium");
 const report = join(process.env.XDG_RUNTIME_DIR || directory,"smoothium-plugins.json");
 
@@ -234,17 +266,40 @@ export function PluginHost({children,open,...session}:Session & {
     reload();
     return ()=>{ stopped=true; clearTimeout(timer); watcher?.close(); };
   },[]);
+  const overlays=overlayStack(plugins.filter(p=>p.contributes.includes("overlay") && p.module.render));
   return <Context.Provider value={plugins}>
     {children}
-    {plugins.map(p=>{
-      const Overlay=p.module.render;
-      return <Boundary key={p.id+p.digest} plugin={p}>
-        {p.contributes.includes("shortcuts") && <Shortcuts plugin={p}/>}
-        {p.contributes.includes("overlay") && Overlay &&
-          <Overlay {...ui} {...session} settings={p.values} subscribe={p.subscribe}/>}
+    {plugins.map(p=>p.contributes.includes("shortcuts") &&
+      <Boundary key={"shortcut:"+p.id+p.digest} plugin={p}>
+        {p.module.nativeShortcuts
+          ? !session.blocked && <NativeShortcuts plugin={p}/> : <Shortcuts plugin={p}/>}
+      </Boundary>)}
+    {overlays.map(p=>{
+      const Overlay=p.module.render!;
+      return <Boundary key={"overlay:"+p.id+p.digest} plugin={p}>
+        <Overlay {...ui} {...session} settings={p.values} subscribe={p.subscribe}
+          setSetting={(key,value)=>updateSetting(p,key,value)}/>
       </Boundary>;
     })}
   </Context.Provider>;
+}
+
+/** Render the last enabled plugin's overview composable for windows mode. The
+ * built-in Overview remains the fallback and owns the apps view. */
+export function PluginOverview({session,overview,fallback}:{
+  session:Pick<Session,"outputs"|"workspaces">;
+  overview:Pick<OverviewProps,"view"|"output"|"keyboard"|"close"|"toggle">;
+  fallback:ReactNode;
+}) {
+  const plugins=usePlugins();
+  const provider=[...plugins].reverse().find(p=>p.contributes.includes("overview") && p.module.overview?.render);
+  if (overview.view!=="windows" || !provider) return <>{fallback}</>;
+  const Provider=provider.module.overview!.render;
+  return <Boundary key={"overview:"+provider.id+provider.digest} plugin={provider}>
+    <Provider {...ui} outputs={session.outputs} workspaces={session.workspaces}
+      settings={provider.values} subscribe={provider.subscribe}
+      setSetting={(key,value)=>updateSetting(provider,key,value)} {...overview}/>
+  </Boundary>;
 }
 
 export function PluginFace({plugin:p,size}:{plugin:Loaded;size:number}) {

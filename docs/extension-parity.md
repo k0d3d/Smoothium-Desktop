@@ -16,9 +16,9 @@ The original capture listed 20 extensions. GNOME's enabled list changed more tha
 | Caffeine | Stay Awake inhibits compositor idle; manual and suspend locks remain independent. Timer presets and app rules deferred. |
 | Bluetooth Battery Meter | Quick Settings shows connected devices reporting a BlueZ battery percentage; needs hardware verification. |
 | Clipboard History | Searchable in-memory text history. No disk history import or automatic paste. |
-| AppIndicator Support | Named tray icons, opacity, activation and menu requests. No local menu renderer. |
+| AppIndicator Support | StatusNotifierItem watcher/host with live named and pixmap icons, tooltips, attention state, activation, secondary/scroll requests, and an in-shell DBusMenu renderer for tray menus. |
 | Ubuntu AppIndicators | Shares the same watcher to avoid competing bus owners. |
-| GSConnect | Deferred: the paired service and device permissions need a standalone session test. No device keys migrated. |
+| GSConnect / KDE Connect | Native KDE Connect panel face and sheet reuse the installed GSConnect D-Bus service: paired device list, battery state, pair, ring, ping, share clipboard and a link to GSConnect preferences for pairing/SMS. No device keys are migrated. |
 | Magic Lamp | Deferred: minimize/restore animation requires a compositor effect and minimize policy. |
 | Desktop Icons NG | Deferred: needs a managed desktop surface and file operations. |
 | Snap prompting | Deferred to the distribution service; no custom grant UI. |

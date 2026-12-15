@@ -1,0 +1,325 @@
+"""Native KDE Connect bridge backed by an installed GSConnect service.
+
+The helper starts/activates GSConnect's existing session D-Bus service, reads
+paired devices from its ObjectManager and invokes the device GAction group.
+It does not implement the KDE Connect protocol itself.
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import dbus
+from dbus.mainloop.glib import DBusGMainLoop
+from gi.repository import GLib
+
+SERVICE = "org.gnome.Shell.Extensions.GSConnect"
+ROOT = "/org/gnome/Shell/Extensions/GSConnect"
+DEVICE_IFACE = "org.gnome.Shell.Extensions.GSConnect.Device"
+ACTIONS = "org.gtk.Actions"
+MANAGER = "org.freedesktop.DBus.ObjectManager"
+
+DBusGMainLoop(set_as_default=True)
+bus = dbus.SessionBus()
+loop = GLib.MainLoop()
+last_snapshot = None
+
+
+def emit(payload):
+    print(json.dumps(payload, separators=(",", ":")), flush=True)
+
+
+def as_text(value, fallback=""):
+    if value is None:
+        return fallback
+    try:
+        return str(value)
+    except Exception:
+        return fallback
+
+
+def extension_dirs():
+    home = Path.home()
+    return [
+        home / ".local/share/gnome-shell/extensions/gsconnect@andyholmes.github.io",
+        Path("/usr/share/gnome-shell/extensions/gsconnect@andyholmes.github.io"),
+    ]
+
+
+def service_running():
+    try:
+        return bool(bus.name_has_owner(SERVICE))
+    except dbus.DBusException:
+        return False
+
+
+def ensure_service():
+    if service_running():
+        return True
+    # Standard path: GSConnect installs a session D-Bus activation file.
+    try:
+        bus.start_service_by_name(SERVICE, dbus.bus.NAME_FLAG_DO_NOT_QUEUE, 3)
+    except (dbus.DBusException, TypeError):
+        pass
+    for _ in range(20):
+        if service_running():
+            return True
+        time.sleep(0.1)
+    # Fallback for desktops that do not activate GSConnect through D-Bus.
+    for ext in extension_dirs():
+        wrapper = ext / "gsconnect"
+        daemon = ext / "service" / "daemon.js"
+        try:
+            if wrapper.is_file():
+                subprocess.Popen([str(wrapper)], cwd=str(ext), env=os.environ,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 start_new_session=True)
+                break
+            if daemon.is_file():
+                subprocess.Popen(["gjs", "-m", str(daemon)], cwd=str(ext), env=os.environ,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 start_new_session=True)
+                break
+        except OSError:
+            continue
+    for _ in range(30):
+        if service_running():
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def icon_for(props):
+    name = as_text(props.get("IconName"), "").lower()
+    kind = as_text(props.get("Type"), "").lower()
+    token = name + " " + kind
+    if "tablet" in token or "ipad" in token:
+        return "tablet-symbolic"
+    if "tv" in token:
+        return "tv-symbolic"
+    if "phone" in token or "smart" in token:
+        return "phone-symbolic"
+    return "computer-symbolic"
+
+
+def describe(path, action):
+    try:
+        iface = dbus.Interface(bus.get_object(SERVICE, path), ACTIONS)
+        return iface.Describe(action, timeout=1)
+    except (dbus.DBusException, TypeError, ValueError):
+        return None
+
+
+def battery_for(path):
+    description = describe(path, "battery")
+    if not description or len(description) < 3:
+        return None
+    try:
+        enabled = bool(description[0])
+        states = description[2]
+        if not enabled or not states:
+            return None
+        state = list(states[0])
+        if len(state) < 4:
+            return None
+        return {
+            "charging": bool(state[0]),
+            "level": int(state[2]),
+            "time": int(state[3]),
+        }
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
+def devices():
+    managed = dbus.Interface(bus.get_object(SERVICE, ROOT), MANAGER).GetManagedObjects(timeout=2)
+    result = []
+    for path in sorted(managed.keys()):
+        props = managed[path].get(DEVICE_IFACE)
+        if props is None:
+            continue
+        name = as_text(props.get("Name"), "Device")
+        result.append({
+            "id": as_text(props.get("Id"), ""),
+            "path": str(path),
+            "name": name,
+            "connected": bool(props.get("Connected", False)),
+            "paired": bool(props.get("Paired", False)),
+            "icon": icon_for(props),
+            "battery": battery_for(path),
+        })
+    result.sort(key=lambda item: (not item["connected"], item["name"].lower()))
+    return result
+
+
+def snapshot_payload():
+    if not service_running():
+        return {"type": "snapshot", "available": False, "devices": [],
+                "reason": "GSConnect is not running"}
+    try:
+        return {"type": "snapshot", "available": True, "devices": devices()}
+    except (dbus.DBusException, TypeError, ValueError) as error:
+        return {"type": "snapshot", "available": False, "devices": [],
+                "reason": f"GSConnect unavailable: {error}"}
+
+
+def publish_if_changed(payload):
+    global last_snapshot
+    serialized = json.dumps(payload, sort_keys=True)
+    if serialized == last_snapshot:
+        return
+    last_snapshot = serialized
+    emit(payload)
+
+
+def notice(text, error=False):
+    emit({"type": "notice", "text": text, "error": bool(error)})
+
+
+def find_device(device_id):
+    for device in devices():
+        if device["id"] == device_id:
+            return device
+    return None
+
+
+def activate(path, name, parameter=None):
+    iface = dbus.Interface(bus.get_object(SERVICE, path), ACTIONS)
+    params = dbus.Array([], signature="v")
+    if parameter is not None:
+        value = dbus.String(str(parameter), variant_level=1)
+        params = dbus.Array([value], signature="v")
+    iface.Activate(name, params, dbus.Dictionary({}, signature="sv"), timeout=2)
+
+
+def read_clipboard():
+    try:
+        completed = subprocess.run(
+            ["wl-paste", "--no-newline", "--type", "text/plain;charset=utf-8"],
+            capture_output=True, timeout=2)
+        if completed.returncode == 0:
+            try:
+                return completed.stdout.decode("utf-8", errors="replace"), True
+            except (UnicodeError, AttributeError):
+                return "", True
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return "", False
+
+
+def open_preferences():
+    for ext in extension_dirs():
+        wrapper = ext / "gsconnect-preferences"
+        script = ext / "gsconnect-preferences.js"
+        try:
+            if wrapper.is_file():
+                subprocess.Popen([str(wrapper)], cwd=str(ext), env=os.environ,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 start_new_session=True)
+                return True
+            if script.is_file():
+                subprocess.Popen(["gjs", "-m", str(script)], cwd=str(ext), env=os.environ,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 start_new_session=True)
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def command(request):
+    def refresh():
+        publish_if_changed(snapshot_payload())
+
+    cmd = as_text(request.get("cmd"), "refresh")
+    if cmd == "refresh":
+        refresh()
+        return
+    if cmd == "preferences":
+        if open_preferences():
+            notice("Opened GSConnect preferences")
+        else:
+            notice("GSConnect preferences are not installed", True)
+        return
+    if not service_running() and not ensure_service():
+        notice("GSConnect is not running", True)
+        return
+    device_id = as_text(request.get("device"), "")
+    try:
+        device = find_device(device_id)
+    except dbus.DBusException as error:
+        notice(f"Could not read devices: {error}", True)
+        return
+    if device is None:
+        notice("Device is no longer available", True)
+        refresh()
+        return
+    if not device["connected"]:
+        notice(f"{device['name']} is offline", True)
+        return
+    path = device["path"]
+    if cmd == "pair":
+        try:
+            activate(path, "pair")
+            notice(f"Pairing {device['name']}…")
+        except dbus.DBusException as error:
+            notice(f"Pairing failed: {error}", True)
+        refresh()
+        return
+    if not device["paired"]:
+        notice(f"Pair {device['name']} first", True)
+        return
+    try:
+        if cmd == "ring":
+            activate(path, "ring")
+            notice(f"Ringing {device['name']}")
+        elif cmd == "ping":
+            activate(path, "ping", "")
+            notice(f"Pinged {device['name']}")
+        elif cmd == "clipboard":
+            text, available = read_clipboard()
+            if not available:
+                notice("Wayland clipboard is unavailable", True)
+            elif not text:
+                notice("Clipboard is empty", True)
+            else:
+                activate(path, "shareText", text)
+                notice(f"Clipboard sent to {device['name']}")
+        else:
+            notice(f"Unknown KDE Connect action: {cmd}", True)
+    except dbus.DBusException as error:
+        notice(f"KDE Connect action failed: {error}", True)
+    refresh()
+
+
+def watch(stream, condition):
+    line = sys.stdin.readline()
+    if not line:
+        loop.quit()
+        return False
+    try:
+        request = json.loads(line)
+        command(request)
+    except Exception as error:
+        notice(f"KDE Connect action failed: {error}", True)
+    return True
+
+
+def poll():
+    try:
+        publish_if_changed(snapshot_payload())
+    except Exception as error:
+        emit({"type": "notice", "text": f"KDE Connect poll failed: {error}", "error": True})
+    return True
+
+
+if not ensure_service():
+    emit({"type": "snapshot", "available": False, "devices": [],
+          "reason": "GSConnect is not installed or could not start"})
+else:
+    publish_if_changed(snapshot_payload())
+GLib.timeout_add(1500, poll)
+GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP, watch)
+loop.run()

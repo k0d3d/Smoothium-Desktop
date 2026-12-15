@@ -1,0 +1,91 @@
+{
+  "id": "altscape",
+  "name": "Altscape",
+  "version": "1.0.0",
+  "api": 1,
+  "entry": "index.tsx",
+  "contributes": [
+    "panel",
+    "overview",
+    "overlay",
+    "actions",
+    "shortcuts"
+  ],
+  "permissions": [
+    "native",
+    "input.shortcuts"
+  ],
+  "settings": {
+    "layout": {
+      "label": "Layout",
+      "type": "string",
+      "default": "overview"
+    },
+    "motion": {
+      "label": "Selection effect",
+      "type": "string",
+      "default": "lift"
+    },
+    "opening": {
+      "label": "Opening effect",
+      "type": "string",
+      "default": "zoom"
+    },
+    "closing": {
+      "label": "Closing effect",
+      "type": "string",
+      "default": "fade"
+    },
+    "speed": {
+      "label": "Animation duration (ms)",
+      "type": "integer",
+      "default": 180,
+      "min": 40,
+      "max": 600
+    },
+    "backdrop": {
+      "label": "Blur backdrop",
+      "type": "boolean",
+      "default": true
+    },
+    "scope": {
+      "label": "Show windows from",
+      "type": "string",
+      "default": "all"
+    },
+    "preview": {
+      "label": "Preview width",
+      "type": "integer",
+      "default": 240,
+      "min": 120,
+      "max": 520
+    },
+    "gap": {
+      "label": "Space between windows",
+      "type": "integer",
+      "default": 12,
+      "min": 0,
+      "max": 48
+    },
+    "titles": {
+      "label": "Window titles",
+      "type": "boolean",
+      "default": true
+    },
+    "switch-on-release": {
+      "label": "Switch on release",
+      "type": "boolean",
+      "default": true
+    }
+  },
+  "shortcuts": {
+    "open": [
+      "Open the Altscape window switcher",
+      "LOGO+ALT+Tab"
+    ],
+    "previous": [
+      "Previous window",
+      "LOGO+ALT+SHIFT+Tab"
+    ]
+  }
+}

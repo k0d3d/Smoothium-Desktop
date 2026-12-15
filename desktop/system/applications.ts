@@ -120,7 +120,7 @@ const iconRoots = () => {
 };
 /** Applications install their icons into hicolor; a few only into a desktop's theme. */
 const iconThemes = ["hicolor", "Adwaita"];
-const iconSizes = ["48x48", "64x64", "128x128", "256x256", "scalable", "32x32"];
+const iconSizes = ["48x48", "64x64", "128x128", "256x256", "scalable", "32x32", "24x24", "22x22", "16x16"];
 const iconFiles = new Map<string, string | null>();
 /** The sizes to try for an icon shown large: a vector first, then the biggest pictures. */
 const largeIconSizes = ["scalable", "256x256", "512x512", "128x128", "96x96", "64x64", "48x48", "32x32"];
@@ -150,11 +150,13 @@ function findIcon(icon: string, sizes: readonly string[], cache: Map<string, str
     search: for (const root of themes) {
       for (const theme of iconThemes) {
         for (const size of sizes) {
-          for (const extension of [".png", ".svg"]) {
-            const path = join(root, theme, size, "apps", icon + extension);
-            if (existsSync(path)) {
-              found = path;
-              break search;
+          for (const category of ["apps", "status", "devices", "actions", "categories"]) {
+            for (const extension of [".png", ".svg"]) {
+              const path = join(root, theme, size, category, icon + extension);
+              if (existsSync(path)) {
+                found = path;
+                break search;
+              }
             }
           }
         }
