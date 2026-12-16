@@ -28,7 +28,7 @@ import {
   type UsageMap,
 } from "../../policy/keystroke.js";
 import { buildAppLookup } from "../../policy/dockModel.js";
-import { iconFile, launchApplication, useApplications, type ApplicationInfo } from "../../system/applications.js";
+import { iconFile, launchApplication, launchApplicationAction, useApplications, type ApplicationInfo } from "../../system/applications.js";
 import { mediaCommand, useMedia } from "../../system/media.js";
 import { choosePowerProfile, usePowerProfile } from "../../system/power.js";
 import { changeVolume, toggleMicrophoneMute, toggleMute, useVolume } from "../../system/sound.js";
@@ -740,6 +740,15 @@ function KeystrokeLauncher(props: LauncherProps) {
           actions: [
             { id: "launch", label: "Launch Application", shortcut: "↵", run: launchApp },
             ...(focusRunning ? [{ id: "focus", label: "Focus Running Window", shortcut: "^↵", run: focusRunning }] : []),
+            ...(app.actions ?? []).map((act) => ({
+              id: `desktop-action:${act.id}`,
+              label: act.name,
+              run: () => {
+                bumpUsage(`app:${app.id}`);
+                close();
+                launchApplicationAction(app.id, act.id);
+              },
+            })),
             {
               id: "copy-id",
               label: "Copy Desktop ID",

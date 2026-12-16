@@ -4,7 +4,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { useSyncExternalStore } from "react";
 import { launch } from "smoothium";
-import { parseExec } from "../policy/desktopExec.js";
+import { parseDesktopActions, parseExec, type DesktopActionInfo } from "../policy/desktopExec.js";
+export type { DesktopActionInfo };
 import { debounced, Source } from "./source.js";
 
 /** An installed application, from its desktop entry. */
@@ -31,6 +32,8 @@ export interface ApplicationInfo {
   dbusActivatable?: boolean;
   /** X-Omarchy-Dock-Click: how a dock click on the running app answers ("new", "workspace"), or "". */
   dockClick?: string;
+  /** Desktop Entry [Desktop Action ...] items (e.g. New Window, New Incognito Window). */
+  actions?: readonly DesktopActionInfo[];
 }
 
 function applicationDirectories(): string[] {
@@ -70,10 +73,12 @@ async function scanApplications(): Promise<ApplicationInfo[]> {
       if (seen.has(id)) continue;
       seen.add(id);
       const path = join(directory, file);
-      const entry = desktopEntry(await readFile(path, "utf8").catch(() => ""));
+      const raw = await readFile(path, "utf8").catch(() => "");
+      const entry = desktopEntry(raw);
       const name = entry.get("Name");
       if (entry.get("Type") !== "Application" || !name || !entry.get("Exec")) continue;
       if (entry.get("Hidden") === "true" || entry.get("NoDisplay") === "true") continue;
+      const actions = parseDesktopActions(raw);
       applications.push({
         id,
         name,
@@ -89,6 +94,7 @@ async function scanApplications(): Promise<ApplicationInfo[]> {
         terminal: entry.get("Terminal") === "true",
         dbusActivatable: entry.get("DBusActivatable") === "true",
         dockClick: entry.get("X-Omarchy-Dock-Click") ?? "",
+        ...(actions.length ? { actions } : {}),
       });
     }
   }
@@ -196,4 +202,13 @@ export function launchApplication(id: string): void {
     }
   }
   launch(["gio", "launch", application.path]);
+}
+
+/** Launch a declared `[Desktop Action <actionId>]` of an installed application. */
+export function launchApplicationAction(id: string, actionId: string): void {
+  const application = applications.value.find((candidate) => candidate.id === id);
+  const action = application?.actions?.find((candidate) => candidate.id === actionId);
+  if (!action) return;
+  const argv = parseExec(action.exec);
+  if (argv.length) launch(argv);
 }

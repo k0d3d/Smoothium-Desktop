@@ -132,8 +132,10 @@ window then spills into the adjacent workspace on sequence layouts, or
 and clicking empty space enters the active workspace focusing the selected or
 most-recently-used window. Reorder workspaces by dragging workspace tiles in
 Overview or pressing `Super+Ctrl+PageUp` / `Super+Ctrl+PageDown`. Click a
-running app to focus it or choose a window. Right-click for previews and
-pinning, Shift-click to cycle, middle-click to launch. Clicking the clock opens
+running app to focus it or choose a window. Right-click for open window
+previews (with per-window close), `.desktop` app actions (such as New Window or
+New Incognito Window), pinning and quitting; Shift-click to cycle, middle-click
+to launch. Clicking the clock opens
 grouped notifications above the calendar; clicking a notification attends to
 and clears it. `Super+S` opens Quick controls (including multi-NIC Wi-Fi
 adapter switching & persistence and an icon-driven Power menu). Floating

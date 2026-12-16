@@ -7,11 +7,11 @@ import { sheet, type Rail } from "../policy/panelLayout.js";
 
 const symbolSize = Math.min(icons.control, Math.max(icons.tray, Math.round(panelSettings.iconSize * 0.56)));
 
-export function SymbolIcon({name,size=symbolSize,x=0,y=0,target=40}:{
-  name:string;size?:number;x?:number;y?:number;target?:number;
+export function SymbolIcon({name,size=symbolSize,x=0,y=0,target=40,tint=color.text}:{
+  name:string;size?:number;x?:number;y?:number;target?:number;tint?:string;
 }) {
   return <Icon src={`/usr/share/icons/Adwaita/symbolic/${name}-symbolic.svg`} size={size}
-    x={x+(target-size)/2} y={y+(target-size)/2} tint={color.text} interactive={false}/>;
+    x={x+(target-size)/2} y={y+(target-size)/2} tint={tint} interactive={false}/>;
 }
 
 export function Action({x=0,y=0,width=40,height=40,active=false,plain=false,disabled=false,press,children,enter,leave}:{
@@ -49,13 +49,14 @@ export function Action({x=0,y=0,width=40,height=40,active=false,plain=false,disa
   </Rect>;
 }
 
-export function Row({label,icon,active,press,x=0,y,width=344}:{
-  label:string;icon?:string;active?:boolean;press:()=>void;x?:number;y:number;width?:number;
+export function Row({label,icon,active,danger,press,x=0,y,width=344}:{
+  label:string;icon?:string;active?:boolean;danger?:boolean;press:()=>void;x?:number;y:number;width?:number;
 }) {
+  const ink = danger ? color.danger : color.text;
   return <Action {...{x,y,width,active,press}}>
-    {icon && <SymbolIcon name={icon} size={18} x={4}/>}
+    {icon && <SymbolIcon name={icon} size={18} x={4} tint={ink}/>}
     <Text x={icon ? 44 : 14} y={12} width={width-(icon ? 56 : 28)} maxLines={1} {...type.label}
-      color={color.text} interactive={false}>{active ? "✓  " : ""}{label}</Text>
+      color={ink} interactive={false}>{active ? "✓  " : ""}{label}</Text>
   </Action>;
 }
 

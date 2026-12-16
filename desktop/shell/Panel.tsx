@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Group, Image, launch, Mirror, Rect, Shortcut, Text, instant, scale, spring, translate, tween, usePersistentState, type WindowInfo } from "smoothium";
+import { close as closeWindow, Group, Image, launch, Mirror, Rect, Shortcut, Text, instant, scale, spring, translate, tween, usePersistentState, type WindowInfo } from "smoothium";
 import { settingsCommand } from "../policy/activities.js";
 import { FocusScope, Icon } from "smoothium/ui";
 import { cycle, entries, favorites, type Entry } from "../policy/dockModel.js";
 import { isUnsavedCopyNotice } from "../policy/notificationGroups.js";
 import { panelLayout, sheet } from "../policy/panelLayout.js";
 import { dock, form, panel, placement, theme } from "../settings.js";
-import { iconFile, launchApplication, useApplications } from "../system/applications.js";
+import { iconFile, launchApplication, launchApplicationAction, useApplications } from "../system/applications.js";
 import { useTime } from "../system/clock.js";
 import { useHistory, useNotices } from "../system/notifications.js";
 import { run } from "../system/source.js";
@@ -386,18 +386,97 @@ export function Panel(props:Props) {
         <Text x={54} y={12} width={276} maxLines={1} {...type.label} color={color.text} interactive={false}>{item.name}</Text>
       </Action>)}
     </Sheet>}
-    {selected && <Sheet {...common} title={`${selected.name} · ${selected.ids.length}`} bodyHeight={selected.ids.length*64+(selected.app ? 40 : 0)}>
-      {selected.ids.map((id,i)=>{
-        const w=windows.find(w=>w.id===id)!;
-        const s=Math.min(84/Math.max(1,w.width),44/Math.max(1,w.height));
-        return <Action key={id} width={344} height={56} y={64*i} active={id===focused} press={()=>activate(id)}>
-          <Mirror window={id} x={52-w.width*s/2} y={28-w.height*s/2} width={w.width*s} height={w.height*s}/>
-          <Text x={104} y={12} width={222} maxLines={2} {...type.body} color={color.text} interactive={false}>{w.title || selected.name}</Text>
-        </Action>;
-      })}
-      {selected.app && <Row y={selected.ids.length*64} label={isPinned ? "Remove from Favorites" : "Add to Favorites"}
-        press={()=>{setPins(isPinned ? pinned.filter(id=>id!==selected.key) : [...pinned,selected.key]);close();}}/>}
-    </Sheet>}
+    {selected && (()=>{
+      const app=selected.app;
+      const appActions=app?.actions ?? [];
+      const hasNewWindowAction=appActions.some(a=>/new[-_]?window/i.test(a.id) || /\bnew\s+window\b/i.test(a.name));
+      const actionIcon=(id:string,name:string)=>{
+        const combined=`${id} ${name}`.toLowerCase();
+        if (combined.includes("private") || combined.includes("incognito") || combined.includes("guest"))
+          return "status/channel-secure";
+        if (combined.includes("window") || combined.includes("tab") || combined.includes("new"))
+          return "actions/tab-new";
+        return "actions/system-run";
+      };
+      const triggerLaunch=(runLaunch:()=>void)=>{
+        close();
+        setLaunching(old=>({...old,[selected.key]:{count:selected.ids.length,until:Date.now()+2800}}));
+        runLaunch();
+      };
+      const winCount=selected.ids.length;
+      const showGenericLaunch=!!app && !hasNewWindowAction;
+      const launchRows=(showGenericLaunch ? 1 : 0)+appActions.length;
+      const lifecycleRows=(app ? 1 : 0)+(winCount > 0 ? 1 : 0);
+      const winH=winCount ? winCount*64-8 : 0;
+      const sep1=winH > 0 && (launchRows > 0 || lifecycleRows > 0) ? 14 : 0;
+      const launchH=launchRows ? launchRows*44-4 : 0;
+      const sep2=launchH > 0 && lifecycleRows > 0 ? 14 : 0;
+      const lifeH=lifecycleRows ? lifecycleRows*44-4 : 0;
+      const totalH=Math.max(48,winH+sep1+launchH+sep2+lifeH);
+      let cursorY=0;
+      return <Sheet {...common} title={winCount ? `${selected.name} · ${winCount}` : selected.name} bodyHeight={totalH}>
+        {selected.ids.map(id=>{
+          const w=windows.find(item=>item.id===id);
+          if (!w) return null;
+          const y=cursorY;
+          cursorY+=64;
+          const s=Math.min(84/Math.max(1,w.width),44/Math.max(1,w.height));
+          return <Group key={id} y={y} width={344} height={56}>
+            <Action width={344} height={56} active={id===focused} press={()=>activate(id)}>
+              <Mirror window={id} x={52-w.width*s/2} y={28-w.height*s/2} width={w.width*s} height={w.height*s}/>
+              <Text x={104} y={12} width={196} maxLines={2} {...type.body} color={color.text} interactive={false}>
+                {w.title || selected.name}
+              </Text>
+            </Action>
+            <Group x={308} y={14} width={28} height={28}>
+              <Action width={28} height={28} plain press={e=>{e?.stopPropagation(); closeWindow(id);}}>
+                <SymbolIcon name="ui/window-close" size={14} target={28} tint={color.textSecondary}/>
+              </Action>
+            </Group>
+          </Group>;
+        })}
+        {sep1 > 0 && (()=>{
+          const y=cursorY-2;
+          cursorY+=sep1-8;
+          return <Rect key="sep-win" y={y} width={344} height={1} fill={color.borderSubtle} interactive={false}/>;
+        })()}
+        {showGenericLaunch && app && (()=>{
+          const y=cursorY;
+          cursorY+=44;
+          return <Row key="open-new" y={y} icon="actions/tab-new"
+            label={winCount > 0 ? "New Window" : "Open"}
+            press={()=>triggerLaunch(()=>{
+              if (app.id==="org.gnome.Settings") launch(settingsCommand()!);
+              else launchApplication(app.id);
+            })}/>;
+        })()}
+        {app && appActions.map(act=>{
+          const y=cursorY;
+          cursorY+=44;
+          return <Row key={`act:${act.id}`} y={y} icon={actionIcon(act.id,act.name)} label={act.name}
+            press={()=>triggerLaunch(()=>launchApplicationAction(app.id,act.id))}/>;
+        })}
+        {sep2 > 0 && (()=>{
+          const y=cursorY+4;
+          cursorY+=sep2-4;
+          return <Rect key="sep-life" y={y} width={344} height={1} fill={color.borderSubtle} interactive={false}/>;
+        })()}
+        {app && (()=>{
+          const y=cursorY;
+          cursorY+=44;
+          return <Row key="pin" y={y} icon={isPinned ? "actions/list-remove" : "actions/view-pin"}
+            label={isPinned ? "Remove from Dock" : "Pin to Dock"}
+            press={()=>{setPins(isPinned ? pinned.filter(id=>id!==selected.key) : [...pinned,selected.key]);close();}}/>;
+        })()}
+        {winCount > 0 && (()=>{
+          const y=cursorY;
+          cursorY+=44;
+          return <Row key="quit" y={y} icon="actions/application-exit" danger
+            label={winCount > 1 ? `Close All ${winCount} Windows` : "Quit"}
+            press={()=>{for (const id of selected.ids) closeWindow(id); close();}}/>;
+        })()}
+      </Sheet>;
+    })()}
     {pluginPage && <Sheet {...common} title={pluginPage.name}
       bodyHeight={(pluginHeight?.key===pluginPage.key ? pluginHeight.height : undefined) ?? pluginPage.module.sheet?.height ??
         48*(1+Object.keys(pluginPage.module.actions ?? pluginPage.widget.actions ?? {}).length)}>
