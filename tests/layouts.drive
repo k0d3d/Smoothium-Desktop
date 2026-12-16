@@ -1,0 +1,54 @@
+extent 1280 800
+chord super+Return
+sleep 750
+move 600 400
+hold super
+down left
+glide 420 340 250
+up left
+release super
+sleep 600
+chord super+Return
+sleep 750
+chord super+Return
+sleep 750
+chord alt+F10
+sleep 650
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/floating-before.json"
+sleep 150
+chord super+shift+l
+sleep 650
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/columns-1.json"
+sleep 150
+chord super+shift+l
+sleep 600
+chord super+r
+sleep 350
+chord super+Left
+sleep 350
+chord super+Right
+sleep 350
+chord super+bracketleft
+sleep 650
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/sliding-stacked.json"
+sleep 150
+chord super+bracketright
+sleep 650
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/sliding.json"
+sleep 150
+chord super+shift+l
+sleep 650
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/floating-after.json"
+sleep 600
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/floating-settled.json"
+sleep 150
+chord super+shift+l
+sleep 650
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/columns-2.json"
+sleep 150
+chord alt+F4
+sleep 350
+chord alt+F4
+sleep 350
+chord alt+F4
+sleep 450

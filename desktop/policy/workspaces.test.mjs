@@ -289,16 +289,71 @@ test("auxiliary dialogs, file choosers, fixed-size prompts, and HUD bars float a
   assert.equal(framed.box.height, 220);
 });
 
-test("workspaceMode switches per-workspace layout modes and tiles previously floating or maximized windows", () => {
-  let s = displays(initial, [1, 2]);
-  s = reduce(s, { type: "place", id: 1, box: { x: 100, y: 100, width: 600, height: 500 } });
+test("workspaceMode switches per-workspace layout modes, backs up floating geometry, and restores it cleanly", () => {
+  let s = displays(initial, [1, 2, 3, 4]);
+  const box1 = { x: 100, y: 100, width: 600, height: 500 };
+  const box2 = { x: 240, y: 140, width: 520, height: 420 };
+  const box3 = { x: 60, y: 90, width: 580, height: 460 };
+  s = reduce(s, { type: "place", id: 1, box: box1 });
   s = reduce(s, { type: "mode", id: 1, mode: "maximized", value: true });
-  s = reduce(s, { type: "move", id: 2, workspace: 2 });
+  // Window 2 has no explicit boxes[2] yet (untouched floating window); window 3 has explicit box3.
+  s = reduce(s, { type: "place", id: 3, box: box3 });
+  s = reduce(s, { type: "move", id: 4, workspace: 2 });
   assert.equal(wm.workspaceLayoutMode(s, 1, "floating"), "floating");
-  s = reduce(s, { type: "workspaceMode", workspace: 1, mode: "sliding", tileIds: [1] });
-  assert.equal(wm.workspaceLayoutMode(s, 1, "floating"), "sliding");
+
+  // Floating -> Columns: backs up box1 (+ maximized), untouched box2, and box3; clears active boxes/maximized.
+  s = reduce(s, {
+    type: "workspaceMode",
+    workspace: 1,
+    mode: "columns",
+    prevMode: "floating",
+    tileIds: [1, 2, 3],
+    floatingBoxes: { 1: box1, 2: box2, 3: box3 },
+  });
+  assert.equal(wm.workspaceLayoutMode(s, 1, "floating"), "columns");
   assert.equal(s.boxes[1], undefined);
+  assert.equal(s.boxes[2], undefined);
+  assert.equal(s.boxes[3], undefined);
   assert.equal(s.modes[1]?.maximized, undefined);
-  s = reduce(s, { type: "workspaceMode", workspace: 2, mode: "columns", tileIds: [2] });
+
+  // Overflow 3rd window in Columns keeps its backed-up floating geometry instead of drifting.
+  const colClients = [1, 2, 3].map(id => ({ id, width: 900, height: 700 }));
+  const colPlaced = wm.arrange(s, colClients, area, "left", 1, true);
+  assert.equal(colPlaced[1].tiled, true);
+  assert.equal(colPlaced[2].tiled, true);
+  assert.equal(colPlaced[3].tiled, false);
+  assert.deepEqual(colPlaced[3].box, box3);
+
+  // Columns -> Sliding Tiles: preserves the original floating backup without overwriting it.
+  s = reduce(s, { type: "workspaceMode", workspace: 1, mode: "sliding", prevMode: "columns", tileIds: [1, 2, 3] });
+  assert.equal(wm.workspaceLayoutMode(s, 1, "floating"), "sliding");
+  assert.deepEqual(s.floatingBackup?.[1], { box: box1, maximized: true });
+  assert.deepEqual(s.floatingBackup?.[2], { box: box2 });
+  assert.deepEqual(s.floatingBackup?.[3], { box: box3 });
+
+  // A new window 5 opened while in Sliding Tiles has no floatingBackup yet.
+  s = displays(s, [1, 2, 3, 4, 5]);
+  const fallback5 = { x: 180, y: 120, width: 640, height: 480 };
+
+  // Sliding Tiles -> Floating: restores exact boxes + maximized state, and seeds fallback for window 5.
+  s = reduce(s, {
+    type: "workspaceMode",
+    workspace: 1,
+    mode: "floating",
+    prevMode: "sliding",
+    tileIds: [1, 2, 3, 5],
+    fallbackBoxes: { 5: fallback5 },
+  });
+  assert.equal(wm.workspaceLayoutMode(s, 1, "floating"), "floating");
+  assert.deepEqual(s.boxes[1], box1);
+  assert.equal(s.modes[1]?.maximized, true);
+  assert.deepEqual(s.boxes[2], box2);
+  assert.deepEqual(s.boxes[3], box3);
+  assert.deepEqual(s.boxes[5], fallback5);
+  assert.equal(s.floatingBackup?.[1], undefined);
+  assert.equal(s.floatingBackup?.[2], undefined);
+
+  // Workspace 2 stays independent.
+  s = reduce(s, { type: "workspaceMode", workspace: 2, mode: "columns", tileIds: [4] });
   assert.equal(wm.workspaceLayoutMode(s, 2, "floating"), "columns");
 });

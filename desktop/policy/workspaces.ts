@@ -1,6 +1,10 @@
 import type { Rectangle } from "smoothium";
 
 type Box = { x: number; y: number; width?: number; height?: number };
+export interface FloatingBackup {
+  box?: Box;
+  maximized?: boolean;
+}
 export interface State {
   instance: string | null;
   active: number;
@@ -9,6 +13,7 @@ export interface State {
   owner: Record<number, number>;
   stack: number[]; // back to front, filtered by workspace when displayed
   boxes: Record<number, Box>;
+  floatingBackup?: Record<number, FloatingBackup>;
   monitor: Record<number, string>; // where the window is drawn now
   home: Record<number, string>; // monitor to return to when it reconnects
   root: Record<number, number>;
@@ -21,9 +26,20 @@ export interface State {
 
 export const initial: State = {
   instance: null, active: 1, nextId: 2, order: [1], owner: {}, stack: [], boxes: {},
-  monitor: {}, home: {}, root: {}, layouts: {},
+  floatingBackup: {}, monitor: {}, home: {}, root: {}, layouts: {},
   splits: {}, workspaceModes: {}, modes: {}, pinned: {},
 };
+
+function roundBox(box: Box): Box {
+  const out: Box = { x: Math.round(box.x), y: Math.round(box.y) };
+  if (box.width !== undefined && Number.isFinite(box.width) && box.width > 0) {
+    out.width = Math.round(box.width);
+  }
+  if (box.height !== undefined && Number.isFinite(box.height) && box.height > 0) {
+    out.height = Math.round(box.height);
+  }
+  return out;
+}
 
 type Action =
   | { type: "sync"; instance: string; ids: readonly number[]; outputs?: string[]; parents?: Record<number, number> }
@@ -38,7 +54,15 @@ type Action =
   | { type: "raise"; id: number }
   | { type: "place"; id: number; box: Box }
   | { type: "reorder"; workspace: number; toIndex: number }
-  | { type: "workspaceMode"; workspace?: number; mode: "floating" | "columns" | "sliding"; tileIds?: readonly number[] }
+  | {
+      type: "workspaceMode";
+      workspace?: number;
+      mode: "floating" | "columns" | "sliding";
+      prevMode?: "floating" | "columns" | "sliding";
+      tileIds?: readonly number[];
+      floatingBoxes?: Record<number, Box>;
+      fallbackBoxes?: Record<number, Box>;
+    }
   | {
       type: "restore";
       id: number;
@@ -87,6 +111,7 @@ export function reduce(state: State, action: Action): State {
       const stack = base.stack.filter(id => present.has(id));
       const owner: State["owner"] = {};
       const boxes: State["boxes"] = {};
+      const floatingBackup: Record<number, FloatingBackup> = {};
       const monitor: State["monitor"] = {};
       const home: State["home"] = {};
       const root: State["root"] = {};
@@ -113,10 +138,11 @@ export function reduce(state: State, action: Action): State {
         monitor[id] = previous && outputs.includes(previous) ? previous : fallback ?? previous ?? "";
         home[id] = previous ?? monitor[id];
         if (base.boxes[id]) boxes[id] = base.boxes[id];
+        if (base.floatingBackup?.[id]) floatingBackup[id] = base.floatingBackup[id];
         if (base.modes?.[id]) modes[id] = base.modes[id];
         if (base.pinned?.[id] !== undefined) pinned[id] = base.pinned[id];
       }
-      return normalize({ ...base, instance: action.instance, stack, owner, boxes, monitor, home, root, modes, pinned });
+      return normalize({ ...base, instance: action.instance, stack, owner, boxes, floatingBackup, monitor, home, root, modes, pinned });
     }
     case "switch": {
       const active = state.order[state.order.indexOf(state.active) + action.delta];
@@ -177,10 +203,12 @@ export function reduce(state: State, action: Action): State {
       const boxes = { ...state.boxes };
       const modes = { ...state.modes };
       const pinned = { ...state.pinned };
+      const floatingBackup = { ...(state.floatingBackup ?? {}) };
       delete boxes[action.id];
       delete modes[action.id];
       delete pinned[action.id];
       if (action.type === "place") {
+        delete floatingBackup[action.id];
         const box = { ...state.boxes[action.id] };
         // A pointer's position is fractional; a window drawn between pixels is resampled
         // and its text soft. Keep every edge and size on whole logical pixels.
@@ -197,7 +225,7 @@ export function reduce(state: State, action: Action): State {
         }
         pinned[action.id] = action.side;
       }
-      return { ...state, boxes, modes, pinned };
+      return { ...state, boxes, floatingBackup, modes, pinned };
     }
     case "raise":
       if (!state.owner[action.id] || state.stack.at(-1) === action.id) return state;
@@ -221,20 +249,50 @@ export function reduce(state: State, action: Action): State {
       const ws = action.workspace ?? state.active;
       if (!state.order.includes(ws)) return state;
       const workspaceModes = { ...(state.workspaceModes ?? {}), [ws]: action.mode };
-      if (action.mode === "floating") {
-        return { ...state, workspaceModes };
-      }
-      // Switching a workspace into Columns or Sliding Tiles immediately tiles
-      // its normal top-level windows (clearing prior floating boxes and maximized
-      // flags while leaving fullscreen windows and dialogs untouched).
       const boxes = { ...state.boxes };
       const modes = { ...state.modes };
       const pinned = { ...state.pinned };
+      const floatingBackup = { ...(state.floatingBackup ?? {}) };
       const allowed = action.tileIds ? new Set(action.tileIds) : null;
+      if (action.mode === "floating") {
+        // Restore each window's saved pre-tiling floating geometry and maximized state,
+        // or seed a clean deterministic floating box for windows opened while tiled so
+        // nothing stays stuck at tiled height or drifts on subsequent commits.
+        for (const id of state.stack) {
+          if (state.owner[id] !== ws || state.root[id] !== id) continue;
+          if (allowed && !allowed.has(id)) continue;
+          if (modes[id]?.fullscreen) continue;
+          delete pinned[id];
+          const backup = floatingBackup[id];
+          if (backup) {
+            if (!boxes[id] && backup.box) boxes[id] = roundBox(backup.box);
+            if (backup.maximized) modes[id] = { ...modes[id], maximized: true };
+            delete floatingBackup[id];
+          } else if (!boxes[id] && !modes[id]?.maximized && action.fallbackBoxes?.[id]) {
+            boxes[id] = roundBox(action.fallbackBoxes[id]!);
+          }
+        }
+        return { ...state, workspaceModes, boxes, floatingBackup, modes, pinned };
+      }
+      // Switching a workspace into Columns or Sliding Tiles immediately tiles
+      // its normal top-level windows, backing up their floating geometry + maximized
+      // flag first (without clobbering an existing floating backup when cycling
+      // between Columns and Sliding Tiles).
+      const fromFloating = action.prevMode === "floating" || state.workspaceModes?.[ws] === "floating";
       for (const id of state.stack) {
         if (state.owner[id] !== ws || state.root[id] !== id) continue;
         if (allowed && !allowed.has(id)) continue;
         if (modes[id]?.fullscreen) continue;
+        if (fromFloating || !floatingBackup[id]) {
+          const savedBox = state.boxes[id] ?? action.floatingBoxes?.[id];
+          const wasMaximized = !!modes[id]?.maximized;
+          if (savedBox || wasMaximized) {
+            floatingBackup[id] = {
+              ...(savedBox ? { box: roundBox(savedBox) } : {}),
+              ...(wasMaximized ? { maximized: true } : {}),
+            };
+          }
+        }
         delete boxes[id];
         delete pinned[id];
         if (modes[id]?.maximized) {
@@ -244,7 +302,7 @@ export function reduce(state: State, action: Action): State {
           else delete modes[id];
         }
       }
-      return { ...state, workspaceModes, boxes, modes, pinned };
+      return { ...state, workspaceModes, boxes, floatingBackup, modes, pinned };
     }
     case "restore": {
       const { id } = action;
@@ -268,9 +326,11 @@ export function reduce(state: State, action: Action): State {
       const boxes = { ...state.boxes };
       const modes = { ...state.modes };
       const pinned = { ...state.pinned };
+      const floatingBackup = { ...(state.floatingBackup ?? {}) };
       delete boxes[id];
       delete modes[id];
       delete pinned[id];
+      delete floatingBackup[id];
       const hasBox = action.box && Number.isFinite(action.box.x) && Number.isFinite(action.box.y);
       if (action.pinned === 0 || action.pinned === 1) {
         const ws = owner[id];
@@ -307,7 +367,7 @@ export function reduce(state: State, action: Action): State {
           ...(action.fullscreen ? { fullscreen: true } : {}),
         };
       }
-      return normalize({ ...state, order, nextId, owner, monitor, home, boxes, modes, pinned });
+      return normalize({ ...state, order, nextId, owner, monitor, home, boxes, floatingBackup, modes, pinned });
     }
   }
 }
@@ -461,7 +521,7 @@ export function arrange(state: State, clients: readonly Client[], area: Rectangl
     const saved = state.boxes[id];
     const dialog = state.root[id] !== id;
     const auxiliary = dialog || isAuxiliaryClient(client);
-    const slot = !saved && (!auxiliary || state.pinned[id] !== undefined) && (tiling.auto || state.pinned[id] !== undefined) ? slots.findIndex((rect, i) => {
+    const slot = !saved && (!auxiliary || state.pinned[id] !== undefined) && (allowTiles || state.pinned[id] !== undefined) ? slots.findIndex((rect, i) => {
       const { width, height } = rect;
       return available.has(rect) && (state.pinned[id] === undefined || state.pinned[id] === i) &&
       width >= (client.minWidth || 1) && height >= (client.minHeight || 1) &&
@@ -472,15 +532,16 @@ export function arrange(state: State, clients: readonly Client[], area: Rectangl
       result[id] = { box: slots[slot], tiled: true };
       continue;
     }
-    const rawW = Math.round(saved?.width ?? (client.width || 640));
-    const rawH = Math.round(saved?.height ?? (client.height || 480));
+    const fallbackBox = saved ?? state.floatingBackup?.[id]?.box;
+    const rawW = Math.round(fallbackBox?.width ?? (client.width || 640));
+    const rawH = Math.round(fallbackBox?.height ?? (client.height || 480));
     const clamped = clampToClientBounds({ x: 0, y: 0, width: rawW, height: rawH }, client);
     const width = clamped.width;
     const height = clamped.height;
     const anchor = dialog ? result[state.root[id]]?.box ?? area : area;
     const shift = auxiliary ? 0 : 24 * (offset++ % 6);
-    const x = saved?.x ?? Math.round(anchor.x + (anchor.width - width) / 2) + shift;
-    const y = saved?.y ?? Math.round(anchor.y + (anchor.height - height) / 2) + shift;
+    const x = fallbackBox?.x ?? Math.round(anchor.x + (anchor.width - width) / 2) + shift;
+    const y = fallbackBox?.y ?? Math.round(anchor.y + (anchor.height - height) / 2) + shift;
     result[id] = { box: fit({ x, y, width, height }, area), tiled: false };
   }
   return result;

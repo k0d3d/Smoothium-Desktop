@@ -24,7 +24,7 @@ import { SharePicker } from "./shell/SharePicker.js";
 import { Displays } from "./shell/Displays.js";
 import { Settings } from "./shell/Settings.js";
 import { configsFor, differs, fromMonitorsXml, type SavedDisplay, type SavedDisplays } from "./policy/displayLayout.js";
-import { arrange, divider, edge, edgeBand, frame, initial, isAuxiliaryClient, layoutIndex, reduce, swipeDelta, tiles, tiling, workspaceLayoutMode } from "./policy/workspaces.js";
+import { arrange, divider, edge, edgeBand, fit, frame, initial, isAuxiliaryClient, layoutIndex, reduce, swipeDelta, tiles, tiling, workspaceLayoutMode } from "./policy/workspaces.js";
 import {
   consumeIntoColumn, cycleColumnWidth, expelFromColumn, focusAdjacentColumn, focusInColumn,
   layoutModeLabel, layoutStrip, moveColumn, nextLayoutMode, panStripCamera, resizeColumnPixelWidth,
@@ -77,6 +77,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   const [trigger, setTrigger] = useState<Trigger | null>(null);
   const [preview, setPreview] = useState<{output: string; box: Rectangle} | null>(null);
   const [drag, setDrag] = useState<{id:number; source:string; box:Rectangle} | null>(null);
+  const [resizingId, setResizingId] = useState<number | null>(null);
   const history = useVisits(windows.find(w => w.id === focused)?.appId);
   const swipe = useRef({ x: 0, y: 0 });
   const [progress, setProgress] = useState<number | null>(null);
@@ -132,7 +133,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   }, [all, displays, connected]);
 
   // Persisted boxes are local to their monitor. Only a live grab spans the layout.
-  useLayoutEffect(() => { setDrag(null); setPreview(null); clearEdgeHold(); },
+  useLayoutEffect(() => { setDrag(null); setResizingId(null); setPreview(null); clearEdgeHold(); },
     [topology, membership, view, sharingPrompt, state.active, trigger]);
 
   useEffect(() => {
@@ -272,22 +273,65 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
 
   const slidingWheelState = useRef(wheelState());
   function wheelSlide(event: StageWheelEvent) {
-    if (activeLayoutMode !== "sliding") return;
+    if (activeLayoutMode !== "sliding" || !activeOutput) return;
+    const key = stripKey(state.active, activeOutput.name);
+    const alreadyPanning = panOverride.current?.key === key && panOverride.current.focusedId === current;
+    const baseCamera = alreadyPanning ? undefined : resolvedStrip(state.active, activeOutput.name, activeOutput.workArea).laid.camera;
     for (const direction of wheelDirections(slidingWheelState.current, event, performance.now(), 40)) {
-      mutateActiveStrip((strip, area, outerGap, innerGap) =>
-        panStripCamera(strip, area, outerGap, innerGap, direction * Math.round(area.width * 0.22)),
-      true);
+      mutateActiveStrip((strip, area, outerGap, innerGap) => {
+        const seeded = baseCamera !== undefined ? { ...strip, camera: baseCamera } : strip;
+        return panStripCamera(seeded, area, outerGap, innerGap, direction * Math.round(area.width * 0.22));
+      }, true);
     }
   }
 
   function setWorkspaceLayout(mode: LayoutMode) {
     panOverride.current = null;
-    const tileIds = mode === "floating"
-      ? undefined
-      : windows
-          .filter(w => state.owner[w.id] === state.active && state.root[w.id] === w.id && !isAuxiliaryClient(w))
-          .map(w => w.id);
-    dispatch({ type: "workspaceMode", workspace: state.active, mode, tileIds });
+    const ws = state.active;
+    const tileIds = windows
+      .filter(w => state.owner[w.id] === ws && state.root[w.id] === w.id && !isAuxiliaryClient(w))
+      .map(w => w.id);
+    const tileSet = new Set(tileIds);
+    let floatingBoxes: Record<number, Rectangle> | undefined;
+    let fallbackBoxes: Record<number, Rectangle> | undefined;
+    if (mode !== "floating" && activeLayoutMode === "floating") {
+      floatingBoxes = {};
+      for (const out of outputs) {
+        const placements = arrange(state, windows, out.workArea, out.name, ws, false);
+        for (const id of tileIds) {
+          if (placements[id] && !state.modes[id]?.maximized) floatingBoxes[id] = placements[id].box;
+        }
+      }
+    } else if (mode === "floating") {
+      fallbackBoxes = {};
+      for (const out of outputs) {
+        const area = out.workArea;
+        let idx = 0;
+        for (const w of windows) {
+          if (!tileSet.has(w.id) || state.monitor[w.id] !== out.name) continue;
+          if (state.boxes[w.id] || state.floatingBackup?.[w.id]?.box || state.modes[w.id]?.maximized) continue;
+          let width = Math.min(Math.max(480, Math.round(area.width * 0.65)), Math.max(320, area.width - 64));
+          let height = Math.min(Math.max(360, Math.round(area.height * 0.72)), Math.max(240, area.height - 64));
+          if (w.maxWidth && w.maxWidth > 0) width = Math.min(width, w.maxWidth);
+          if (w.maxHeight && w.maxHeight > 0) height = Math.min(height, w.maxHeight);
+          if (w.minWidth && w.minWidth > 0) width = Math.max(width, w.minWidth);
+          if (w.minHeight && w.minHeight > 0) height = Math.max(height, w.minHeight);
+          const shift = 28 * (idx++ % 6);
+          const x = Math.round(area.x + (area.width - width) / 2) + shift;
+          const y = Math.round(area.y + (area.height - height) / 2) + shift;
+          fallbackBoxes[w.id] = fit({ x, y, width, height }, area);
+        }
+      }
+    }
+    dispatch({
+      type: "workspaceMode",
+      workspace: ws,
+      mode,
+      prevMode: activeLayoutMode,
+      tileIds,
+      floatingBoxes,
+      fallbackBoxes,
+    });
     flashLayoutHud(`${layoutModeLabel(mode)} · WS ${index + 1}`);
   }
 
@@ -525,23 +569,20 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
             const slidingInfo = wsMode === "sliding" ? resolvedStrip(workspace, output.name, area) : null;
             const placements = arrange(state, windows, area, output.name, workspace, wsMode === "columns");
             const active = workspace === state.active;
-            const renderWindowNode = (id: number, inStrip: boolean) => {
+            const stripIds = slidingInfo ? new Set(Object.keys(slidingInfo.laid.screenBoxes).map(Number)) : null;
+            const renderWindowNode = (id: number) => {
+              const inStrip = !!stripIds?.has(id);
               const placement = inStrip
-                ? (slidingInfo?.laid.stripBoxes[id] ? { box: slidingInfo.laid.stripBoxes[id]!, tiled: true } : undefined)
+                ? (slidingInfo?.laid.screenBoxes[id] ? { box: slidingInfo.laid.screenBoxes[id]!, tiled: true } : undefined)
                 : placements[id];
               if (!placement) return null;
-              const cam = inStrip ? (slidingInfo?.laid.camera ?? 0) : 0;
               const mode = state.modes[id];
               const clientWin = windows.find(w => w.id === id);
               const { box, tiled } = frame(state, id, placement, area, output, clientWin);
               const fixed = mode?.fullscreen || mode?.maximized;
-              const screenDragEvent = (e: StageDragEvent): StageDragEvent =>
-                cam ? { ...e, x: e.x - cam } : e;
-              const snap = (e: StageDragEvent) => {
-                if (state.root[id] !== id) return null;
-                const se = screenDragEvent(e);
-                return edge(area, se.x + (se.grabX ?? 0), se.y + (se.grabY ?? 0));
-              };
+              const manipulating = drag?.id === id || resizingId === id;
+              const snap = (e: StageDragEvent) =>
+                state.root[id] === id ? edge(area, e.x + (e.grabX ?? 0), e.y + (e.grabY ?? 0)) : null;
               function resize(e: StageResizeEvent, end: boolean) {
                 if (inStrip && e.edges && (e.edges & (4 | 8))) {
                   const key = stripKey(workspace, output.name);
@@ -561,11 +602,12 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
                   dispatch({type:"split", output:output.name, ratio});
                 } else if (end || tiled) {
                   const {x,y,width,height} = e;
-                  dispatch({type:"place", id, box:{x: x - cam, y, width, height}});
+                  dispatch({type:"place", id, box:{x, y, width, height}});
                 }
               }
               return (
                 <Window key={id} window={id} {...box} tiled={tiled} movable={!mode?.fullscreen}
+                  transition={manipulating ? instant : slide}
                   onPointerEnter={() => setPointerOutput(output.name)}
                   maximized={!!mode?.maximized && !mode.fullscreen} fullscreen={!!mode?.fullscreen}
                   resizable={fixed ? false : tiled ? "request" : true} resizeBorder={fixed ? 0 : 6}
@@ -579,9 +621,8 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
                   }}
                   onDragStart={() => { clearEdgeHold(); edgeSwitched.current = false; }}
                   onDrag={e => {
-                    const se = screenDragEvent(e);
-                    setDrag({id,source:output.name,box:{...box,x:output.x+se.x,y:output.y+se.y}});
-                    if (dragTarget(outputs,output,se)?.output !== output) {
+                    setDrag({id,source:output.name,box:{...box,x:output.x+e.x,y:output.y+e.y}});
+                    if (dragTarget(outputs,output,e)?.output !== output) {
                       clearEdgeHold();
                       setPreview(null);
                       return;
@@ -591,23 +632,22 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
                     const target = side === null ? null : side === "top" ? area :
                       tiles(area, wsMode === "columns" ? layoutIndex(state, output.name, workspace) : 0, snapRatio)[side];
                     setPreview(target ? {output:output.name, box:target} : null);
-                    armEdgeHold(edgeBand(area, se.x + (se.grabX ?? 0)), id, output.name);
+                    armEdgeHold(edgeBand(area, e.x + (e.grabX ?? 0)), id, output.name);
                   }}
                   onDragEnd={e => {
                     clearEdgeHold();
                     edgeSwitched.current = false;
                     setPreview(null);
                     setDrag(null);
-                    const se = screenDragEvent(e);
-                    const drop = dragTarget(outputs,output,se);
+                    const drop = dragTarget(outputs,output,e);
                     if (!drop) return;
                     setPointerOutput(drop.output.name);
                     if (drop.output !== output || mode?.maximized) {
                       const restored = mode?.maximized ? state.boxes[id] : undefined;
                       const width = mode?.maximized ? restored?.width ?? Math.round(area.width*.75) : box.width;
                       const height = mode?.maximized ? restored?.height ?? Math.round(area.height*.75) : box.height;
-                      const x = drop.pointerX - (se.grabX ?? 0)*width/box.width;
-                      const y = drop.pointerY - (se.grabY ?? 0)*height/box.height;
+                      const x = drop.pointerX - (e.grabX ?? 0)*width/box.width;
+                      const y = drop.pointerY - (e.grabY ?? 0)*height/box.height;
                       dispatch({type:"monitor",id,output:drop.output.name,box:{x,y,width,height}});
                       focus(id);
                       return;
@@ -620,26 +660,21 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
                         const half = tiles(area, 0, 0.5)[side];
                         if (half) dispatch({type:"place", id, box:half});
                       }
-                    } else dispatch({type:"place", id, box:{...box, x:se.x, y:se.y}});
+                    } else dispatch({type:"place", id, box:{...box, x:e.x, y:e.y}});
                   }}
+                  onResizeStart={() => setResizingId(id)}
                   onResize={tiled ? e => resize(e, false) : undefined}
-                  onResizeEnd={e => resize(e, true)} />
+                  onResizeEnd={e => { setResizingId(null); resize(e, true); }} />
               );
             };
-            const stripIds = slidingInfo ? new Set(Object.keys(slidingInfo.laid.stripBoxes).map(Number)) : null;
+            const orderedIds = stripIds
+              ? [...state.stack.filter(id => stripIds.has(id)), ...state.stack.filter(id => !stripIds.has(id))]
+              : state.stack;
             return (
               <Group key={workspace} width={output.width} height={output.height} clip
                 x={(position - index + (progress ?? 0)) * output.width}
                 transition={progress === null ? slide : instant}>
-                {slidingInfo && (
-                  <Group width={Math.max(output.width, slidingInfo.laid.total + 2 * (tilingSettings.outerGap ?? tiling.outerGap) + area.x)}
-                    height={output.height}
-                    x={-slidingInfo.laid.camera}
-                    transition={slide}>
-                    {state.stack.filter(id => stripIds?.has(id)).map(id => renderWindowNode(id, true))}
-                  </Group>
-                )}
-                {state.stack.filter(id => !stripIds?.has(id)).map(id => renderWindowNode(id, false))}
+                {orderedIds.map(id => renderWindowNode(id))}
               </Group>
             );
           })}
