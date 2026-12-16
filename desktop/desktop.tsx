@@ -10,7 +10,7 @@ import {
   type StageDragEvent, type StageResizeEvent, type StageWheelEvent,
 } from "smoothium";
 import { Overview } from "./shell/Overview.js";
-import { PluginHost, PluginOverview } from "./shell/Plugins.js";
+import { PluginHost, PluginLauncher, PluginOverview, type LauncherActions } from "./shell/Plugins.js";
 import { dragTarget, vertical, type View } from "./policy/activities.js";
 import { wheelDirections, wheelState } from "./policy/wheel.js";
 import { baseline, placement, dockReserve, session, theme } from "./settings.js";
@@ -266,6 +266,9 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     move:(id:number,workspace:number,output?:string)=>{
       if(state.order.includes(workspace)) dispatch({type:"move",id,workspace,output});
     },
+    reorder:(workspace:number,toIndex:number)=>{
+      if(state.order.includes(workspace)) dispatch({type:"reorder",workspace,toIndex});
+    },
     restore:(id:number,spec:{
       workspaceIndex?:number; output?:string;
       box?:{x:number;y:number;width?:number;height?:number};
@@ -300,6 +303,23 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       }));
       return {clients,aspect:width/height};
     },
+  };
+  const openDefaultTerminal = () => {
+    const parts = (process.env.DESKTOP_TERMINAL || session.terminal || "zellij terminal").trim().split(/\s+/).filter(Boolean);
+    launch(parts.length > 1 ? parts : (parts[0] || "zellij"));
+  };
+  const launcherShell: LauncherActions = {
+    lock: () => { finish(); lock(); },
+    openSettings: () => { finish(); openOn(overviewOutput.name, "settings"); },
+    openDisplays: () => { finish(); openOn(overviewOutput.name, "displays"); },
+    openQuickControls: () => { finish(); setTimeout(() => openOn(overviewOutput.name, "quick"), 20); },
+    openCalendar: () => { finish(); setTimeout(() => openOn(overviewOutput.name, "calendar"), 20); },
+    captureScreen: () => { finish(); setTimeout(() => void captureScreen(), 160); },
+    toggleMaximize: () => { finish(); toggle("maximized"); },
+    toggleFullscreen: () => { finish(); toggle("fullscreen"); },
+    toggleTile: () => { finish(); if (current !== null) dispatch({ type: "tile", id: current }); },
+    cycleTilingLayout: () => { finish(); dispatch({ type: "layout", output: activeOutput.name }); },
+    openTerminal: () => { finish(); openDefaultTerminal(); },
   };
   const pluginBlocked = sharingPrompt || !!trigger || view!=="desktop";
   return (
@@ -453,28 +473,36 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       {!sharingPrompt && <>
       {view !== "desktop" && outputs.map(output => {
         const toggleOverview = () => setView(view === "apps" ? "windows" : "apps");
+        const fallbackOverview = <Overview view={view} output={output} outputs={outputs} keyboard={output===overviewOutput}
+          windows={windows} enter={() => setPointerOutput(output.name)}
+          preview={(id,x,y,width,height) => setDrag({id,source:output.name,box:{x,y,width,height}})}
+          clearPreview={() => setDrag(null)}
+          transfer={(id,target,workspace) => {
+            dispatch({type:"monitor", id, output:target, workspace});
+            setPointerOutput(target);
+            focus(id);
+          }}
+          state={state} finish={finish} toggle={toggleOverview}
+          switchTo={(position,move) => {
+            if (!state.order[position]) return;
+            if (move === undefined) switchBy(position-index);
+            else {
+              dispatch({type:"switch",delta:position-index,move});
+              focus(move);
+            }
+           }} />;
+        if (view === "apps") {
+          return <PluginLauncher key={`launcher:${output.name}`}
+            session={{outputs,workspaces:pluginWorkspaces}}
+            launcher={{output,keyboard:output===overviewOutput,close:()=>finish(),toggleOverview,shell:launcherShell}}
+            active={output.name===overviewOutput.name}
+            fallback={fallbackOverview} />;
+        }
         return <PluginOverview key={`overview:${view}:${output.name}`}
           session={{outputs,workspaces:pluginWorkspaces}}
           overview={{view,output,keyboard:output===overviewOutput,close:()=>finish(),toggle:toggleOverview}}
           active={output.name===overviewOutput.name}
-          fallback={<Overview view={view} output={output} outputs={outputs} keyboard={output===overviewOutput}
-            windows={windows} enter={() => setPointerOutput(output.name)}
-            preview={(id,x,y,width,height) => setDrag({id,source:output.name,box:{x,y,width,height}})}
-            clearPreview={() => setDrag(null)}
-            transfer={(id,target,workspace) => {
-              dispatch({type:"monitor", id, output:target, workspace});
-              setPointerOutput(target);
-              focus(id);
-            }}
-            state={state} finish={finish} toggle={toggleOverview}
-            switchTo={(position,move) => {
-              if (!state.order[position]) return;
-              if (move === undefined) switchBy(position-index);
-              else {
-                dispatch({type:"switch",delta:position-index,move});
-                focus(move);
-              }
-             }} />} />;
+          fallback={fallbackOverview} />;
       })}
       {view !== "desktop" && drag && outputs.filter(o => o.name !== drag.source).map(o =>
         <Screen key={`drag:${o.name}`} output={o.name}>
@@ -488,6 +516,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
           if (superTap.current && !trigger) setView(view === "desktop" ? "windows" : "desktop");
           superTap.current = false;
         }} />)}
+      {!trigger && <Shortcut keys="Super+space" onPress={() => setView(view === "apps" ? "desktop" : "apps")} />}
       {!trigger && <Shortcut keys="Super+a" onPress={() => setView(view === "apps" ? "desktop" : "apps")} />}
       {!trigger && !sharingPrompt && <WheelBinding modifiers="super" onWheel={wheelSwitch} />}
       {view === "desktop" && !trigger && !popup && <>
@@ -499,10 +528,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
         <Shortcut keys="Super+f" onPress={() => toggle("fullscreen")} />
         <PointerBinding button="left" modifiers="super" action="move" />
         <PointerBinding button="right" modifiers="super" action="resize" />
-        <Shortcut keys="Super+Return" onPress={() => {
-          const parts = (process.env.DESKTOP_TERMINAL || session.terminal || "zellij terminal").trim().split(/\s+/).filter(Boolean);
-          launch(parts.length > 1 ? parts : (parts[0] || "zellij"));
-        }} />
+        <Shortcut keys="Super+Return" onPress={openDefaultTerminal} />
         <Shortcut keys="Super+Shift+Left" onPress={() => sendToMonitor(-1)} />
         <Shortcut keys="Super+Shift+Right" onPress={() => sendToMonitor(1)} />
         {!baseline && <>
@@ -517,6 +543,9 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
         {["PageUp", "PageDown"].map((key, i) =>
           <Shortcut key={`move-${key}`} keys={`Super+Shift+${key}`}
             onPress={() => switchBy(i ? 1 : -1, true)} />)}
+        {["PageUp", "PageDown"].map((key, i) =>
+          <Shortcut key={`reorder-${key}`} keys={`Super+Ctrl+${key}`}
+            onPress={() => dispatch({ type: "reorder", workspace: state.active, toIndex: index + (i ? 1 : -1) })} />)}
       </>}
       {!trigger && <GestureBinding gesture="swipe" fingers={3}
           onBegin={() => { swipe.current = { x: 0, y: 0 }; }}

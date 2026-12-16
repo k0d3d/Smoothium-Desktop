@@ -76,12 +76,34 @@ export type OverviewProps = Omit<OverlayProps,"blocked"|"target"> & {
   view:"windows"|"apps"; output:OutputInfo; keyboard:boolean;
   close:()=>void; toggle:()=>void;
 };
+/** Shell callbacks exposed to composable app launcher plugins. */
+export interface LauncherActions {
+  lock:()=>void;
+  openSettings:()=>void;
+  openDisplays:()=>void;
+  openQuickControls:()=>void;
+  openCalendar:()=>void;
+  captureScreen:()=>void;
+  toggleMaximize:()=>void;
+  toggleFullscreen:()=>void;
+  toggleTile:()=>void;
+  cycleTilingLayout:()=>void;
+  openTerminal:()=>void;
+}
+/** A plugin-provided App Launcher composable (Raycast/Spotlight/Vicinae style).
+ * Replaces the built-in Overview apps grid when enabled. */
+export type LauncherProps = Omit<OverlayProps,"blocked"|"target"> & {
+  output:OutputInfo; keyboard:boolean;
+  close:()=>void; toggleOverview:()=>void;
+  shell:LauncherActions;
+};
 export interface DesktopPlugin {
   api:1;
   nativeShortcuts?:boolean;
   render?:ComponentType<OverlayProps>;
   service?:{render:ComponentType<ServiceProps>};
   overview?:{render:ComponentType<OverviewProps>};
+  launcher?:{render:ComponentType<LauncherProps>};
   face?:{render:ComponentType<SurfaceProps>};
   sheet?:{render:ComponentType<SurfaceProps>; height?:number};
   actions?:Record<string,(settings:Settings)=>void|Promise<void>>;
@@ -136,9 +158,12 @@ async function load(p:Manifest):Promise<DesktopPlugin> {
     throw Error("Missing overlay");
   if (p.contributes.includes("overview") && typeof mod.overview?.render!=="function")
     throw Error("Missing overview");
+  if (p.contributes.includes("launcher") && typeof mod.launcher?.render!=="function")
+    throw Error("Missing launcher");
   if (p.contributes.includes("service") && typeof mod.service?.render!=="function")
     throw Error("Missing service");
   if (mod.overview && !p.contributes.includes("overview")) throw Error("Undeclared overview");
+  if (mod.launcher && !p.contributes.includes("launcher")) throw Error("Undeclared launcher");
   if (mod.service && !p.contributes.includes("service")) throw Error("Undeclared service");
   if (mod.actions && !p.contributes.includes("actions")) throw Error("Undeclared actions");
   if (mod.sheet && (typeof mod.sheet.render!=="function" ||
@@ -346,7 +371,7 @@ export function PluginHost({children,open,...session}:Session & {
 }
 
 /** Render the last enabled plugin's overview composable for windows mode. The
- * built-in Overview remains the fallback and owns the apps view. */
+ * built-in Overview remains the fallback. */
 export function PluginOverview({session,overview,fallback,active=true}:{
   session:Pick<Session,"outputs"|"workspaces">;
   overview:Pick<OverviewProps,"view"|"output"|"keyboard"|"close"|"toggle">;
@@ -362,6 +387,26 @@ export function PluginOverview({session,overview,fallback,active=true}:{
     <Provider {...ui} outputs={session.outputs} workspaces={session.workspaces}
       settings={provider.values} subscribe={provider.subscribe}
       setSetting={(key,value)=>updateSetting(provider,key,value)} {...overview}/>
+  </Boundary>;
+}
+
+/** Render the last enabled plugin's launcher composable for apps mode. The
+ * built-in Overview apps grid remains the fallback. */
+export function PluginLauncher({session,launcher,fallback,active=true}:{
+  session:Pick<Session,"outputs"|"workspaces">;
+  launcher:Pick<LauncherProps,"output"|"keyboard"|"close"|"toggleOverview"|"shell">;
+  fallback:ReactNode;
+  active?:boolean;
+}) {
+  const plugins=usePlugins();
+  const provider=[...plugins].reverse().find(p=>p.contributes.includes("launcher") && p.module.launcher?.render);
+  if (!provider) return <>{fallback}</>;
+  if (!active) return null;
+  const Provider=provider.module.launcher!.render;
+  return <Boundary key={"launcher:"+provider.id+provider.digest} plugin={provider}>
+    <Provider {...ui} outputs={session.outputs} workspaces={session.workspaces}
+      settings={provider.values} subscribe={provider.subscribe}
+      setSetting={(key,value)=>updateSetting(provider,key,value)} {...launcher}/>
   </Boundary>;
 }
 

@@ -166,5 +166,18 @@ class Plugins(unittest.TestCase):
         self.cli("enable", "workspaces")
         self.assertTrue(self.catalog()["workspaces"]["active"])
 
+    def test_keystroke_launcher_builtin(self):
+        item = self.catalog()["keystroke"]
+        self.assertTrue(item["system"])
+        self.assertTrue(item["enabled"])
+        self.assertTrue(item["active"])
+        self.assertEqual(item["api"], 1)
+        self.assertIn("launcher", item["contributes"])
+        self.assertEqual(item["values"]["search-engine"], "google")
+        self.assertTrue(item["values"]["show-calculator"])
+        # Declarative widgets cannot claim the native-only launcher slot.
+        self.manifest["contributes"] = ["launcher"]
+        self.assertIn("unsupported entry", self.install(False))
+
 if __name__ == "__main__":
     unittest.main()

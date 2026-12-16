@@ -16,7 +16,7 @@ config = Path(os.environ.get("XDG_CONFIG_HOME", Path.home()/".config"))/"smoothi
 profile = config/"plugins.json"
 runtime = Path(os.environ.get("XDG_RUNTIME_DIR", config))/"smoothium-plugins.json"
 identifier = re.compile(r"[a-z][a-z0-9.-]{0,79}")
-contributions = {"panel","quick-settings","actions","shortcuts","overlay","overview","service"}
+contributions = {"panel","quick-settings","actions","shortcuts","overlay","overview","launcher","service"}
 allowed = {"notifications","clipboard.write","input.shortcuts","system.metrics"}
 
 
@@ -27,7 +27,7 @@ def read(path):
 
 
 def state():
-    result = {"enabled":["screenshot","altscape","kdeconnect","window-session","clipboard"],"settings":{},"sources":{},"grants":{},"hiddenPanel":[]}
+    result = {"enabled":["screenshot","altscape","kdeconnect","window-session","clipboard","keystroke"],"settings":{},"sources":{},"grants":{},"hiddenPanel":[]}
     if profile.exists():
         result.update(read(profile))
     return result
@@ -105,7 +105,7 @@ def inspect(directory, system=False):
                 all(isinstance(x,str) and x for x in pair), "invalid shortcut")
     widget = {}
     if not native:
-        require(entry.suffix==".json" and "overlay" not in slots and "overview" not in slots and "service" not in slots, "unsupported entry")
+        require(entry.suffix==".json" and "overlay" not in slots and "overview" not in slots and "launcher" not in slots and "service" not in slots, "unsupported entry")
         widget = read(entry)
         require(isinstance(widget,dict), "invalid widget")
         for key in ("face","sheet"):

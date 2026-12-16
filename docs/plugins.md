@@ -13,10 +13,10 @@ surfaces are default components and plugins mount into declared slots through
 `PluginHost`; a contribution is chosen by slot, not by checking a plugin ID in
 `desktop.tsx`. The implemented slots are `panel` (face + sheet),
 `quick-settings`, `actions`, `shortcuts`, `overlay` (ordered by `overlayLayer`),
-`overview` and `service`. For example, Super only sets the desktop's `view` state; the
-host mounts the last enabled `overview` provider, falling back to the built-in
-`Overview` component and keeping the apps view. Altscape contributes that
-Overview component and the desktop knows nothing about its layouts. The same
+`overview`, `launcher` and `service`. For example, Super only sets the desktop's `view` state; the
+host mounts the last enabled `overview` provider for windows mode (Altscape) and the last enabled
+`launcher` provider for apps mode (`Super+Space`, Keystroke), falling back to the built-in
+`Overview` component when disabled. The same
 rule applies to KDE Connect as a `panel` component and to the tray as a host
 service consumed by the panel. See
 [Components and composition](plugin-system.md) for the full rules and how to
@@ -381,3 +381,24 @@ it in **Desktop Settings → Plugins → Workspace Indicator** or with
 - **Popover sheet:** Lists all workspaces with live window counts and clicks to
   switch directly.
 - **Setting:** `style` (`"dots"` default, or `"number"`).
+
+## Keystroke (Command Palette & App Launcher)
+
+The built-in **Keystroke** plugin (`keystroke`,
+[README](../desktop/plugins/keystroke/README.md)) contributes the composable
+`launcher` slot (`Super+Space`, `Super+A`, or Dock Show Apps), replacing the
+built-in app grid with a Raycast / Vicinae-inspired command palette. Disabling
+Keystroke falls back cleanly to the built-in app grid.
+
+- **Root search:** Fuzzy search with acronym matching, verb stripping, frecency
+  ranking, running windows, installed apps, system/media/workspace commands,
+  and web quicklinks (`gh `, `yt `, `g `, `ddg `, `wiki `, `npm `, `? `).
+- **Inline tools:** Safe math calculator (`15% of 240`, `2^10`, `sqrt(144)`),
+  unit/base converter (`100 km to mi`, `72 f to c`, `255 to hex`), and live
+  color swatch inspector (`#E5A50A`, `rgb(...)`, `hsl(...)`).
+- **Built-in modes:** `:emoji`, `f files` / `~/path`, `cb clipboard`,
+  `sn snippets`, `> shell`, and `learn`/`guide`.
+- **Ergonomics:** `Ctrl+K` Context Action Panel, `Ctrl+Enter` direct paste via
+  `wtype`, and confirmation guards on destructive power commands.
+- **Policy & tests:** [`desktop/policy/keystroke.ts`](../desktop/policy/keystroke.ts)
+  and `desktop/policy/keystroke.test.mjs`.

@@ -1,0 +1,71 @@
+{
+  "id": "keystroke",
+  "name": "Keystroke",
+  "version": "1.0.0",
+  "api": 1,
+  "entry": "index.tsx",
+  "contributes": [
+    "launcher"
+  ],
+  "permissions": [
+    "native",
+    "clipboard.write",
+    "notifications"
+  ],
+  "settings": {
+    "show-windows": {
+      "label": "Search running windows",
+      "type": "boolean",
+      "default": true
+    },
+    "show-calculator": {
+      "label": "Calculator, units & color inspector",
+      "type": "boolean",
+      "default": true
+    },
+    "show-files": {
+      "label": "File search (f prefix)",
+      "type": "boolean",
+      "default": true
+    },
+    "show-system-commands": {
+      "label": "System, media & workspace commands",
+      "type": "boolean",
+      "default": true
+    },
+    "show-web-fallback": {
+      "label": "Web search quicklinks & fallback",
+      "type": "boolean",
+      "default": true
+    },
+    "search-engine": {
+      "label": "Default web search engine",
+      "type": "string",
+      "default": "google",
+      "choices": [
+        "google",
+        "duckduckgo",
+        "kagi",
+        "perplexity",
+        "brave"
+      ]
+    },
+    "paste-on-ctrl-enter": {
+      "label": "Paste into active window on Ctrl+Enter",
+      "type": "boolean",
+      "default": true
+    },
+    "backdrop-scrim": {
+      "label": "Dim background behind launcher",
+      "type": "boolean",
+      "default": true
+    },
+    "max-results": {
+      "label": "Maximum search results",
+      "type": "integer",
+      "default": 40,
+      "min": 12,
+      "max": 100
+    }
+  }
+}

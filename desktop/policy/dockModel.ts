@@ -45,8 +45,9 @@ function appAliases(app: ApplicationInfo): string[] {
   return [...out];
 }
 
-export function entries(apps: readonly ApplicationInfo[], pins: readonly string[], windows: readonly WindowInfo[]) {
-  const lookup = new Map<string,ApplicationInfo>();
+/** Build a case-insensitive lookup map from Wayland app_id / desktop id / alias -> ApplicationInfo. */
+export function buildAppLookup(apps: readonly ApplicationInfo[]): Map<string, ApplicationInfo> {
+  const lookup = new Map<string, ApplicationInfo>();
   const aliasCounts = new Map<string, number>();
   for (const app of apps) {
     for (const alias of appAliases(app)) aliasCounts.set(alias, (aliasCounts.get(alias) ?? 0) + 1);
@@ -59,7 +60,18 @@ export function entries(apps: readonly ApplicationInfo[], pins: readonly string[
   for (const app of apps) {
     if (app.wmClass) lookup.set(app.wmClass.toLowerCase(), app);
   }
-  for (const app of apps) lookup.set(app.id.toLowerCase(),app);
+  for (const app of apps) lookup.set(app.id.toLowerCase(), app);
+  return lookup;
+}
+
+/** Match a single Wayland window app_id against installed desktop entries. */
+export function matchApplication(apps: readonly ApplicationInfo[], appId: string): ApplicationInfo | undefined {
+  if (!appId) return undefined;
+  return buildAppLookup(apps).get(appId.toLowerCase());
+}
+
+export function entries(apps: readonly ApplicationInfo[], pins: readonly string[], windows: readonly WindowInfo[]) {
+  const lookup = buildAppLookup(apps);
   const items = new Map<string,Entry>();
   for (const pin of pins) {
     const app = lookup.get(pin.toLowerCase());

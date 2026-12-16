@@ -35,6 +35,9 @@ function pluginIcon(id: string): string {
   if (id === "screenshot") return "devices/camera-photo";
   if (id === "kdeconnect") return "devices/phone";
   if (id === "workspaces") return "actions/view-grid";
+  if (id === "clipboard") return "actions/edit-paste";
+  if (id === "window-session") return "actions/document-save";
+  if (id === "keystroke") return "actions/system-search";
   return "mimetypes/application-x-addon";
 }
 
