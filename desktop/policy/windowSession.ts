@@ -170,8 +170,9 @@ export function captureWindow(
   if (!isTrackableWindow(w)) return null;
   const resolved = resolveApp(w.appId, apps);
   if (!resolved.key) return null;
-  // When maximized or fullscreen, preserve the floating restore box if known.
-  const floatingSource = (w.maximized || w.fullscreen)
+  // When tiled, maximized, or fullscreen, preserve the floating restore box if known
+  // so switching to Columns or Sliding Tiles never overwrites remembered floating geometry.
+  const floatingSource = (w.tiled || w.maximized || w.fullscreen)
     ? (w.restoreBox ?? previous?.box ?? w.box)
     : (w.restoreBox ?? w.box);
   const box = cleanBox(floatingSource, w.box);

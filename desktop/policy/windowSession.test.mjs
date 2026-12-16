@@ -217,3 +217,28 @@ test("windowSession ignores portal dialogs, HUD bars, and compact secondary prom
   });
   assert.equal(parseStore(dirty).geometries["xdg-desktop-portal-gtk"], undefined);
 });
+
+test("updateSession preserves floating restoreBox when a workspace switches to tiled Columns or Sliding Tiles", () => {
+  const floatingBox = { x: 140, y: 90, width: 860, height: 620 };
+  const tileBox = { x: 16, y: 16, width: 920, height: 1048 };
+  const floatingClient = {
+    id: 1, parent: null, appId: "foot", title: "Shell",
+    width: 860, height: 620,
+    workspace: 1, workspaceIndex: 0, monitor: "DP-1", home: "DP-1",
+    box: floatingBox, restoreBox: floatingBox,
+    tiled: false, maximized: false, fullscreen: false,
+    frame: { x: 0, y: 0, width: 0.5, height: 0.5 },
+  };
+  const s1 = updateSession(emptyStore(), [floatingClient], [1], apps, { now: 1000 });
+  assert.deepEqual(s1.geometries["zellij-terminal"].box, floatingBox);
+
+  // When tiled in Sliding Tiles, box is tileBox while restoreBox (from floatingBackup) stays floatingBox.
+  const tiledClient = { ...floatingClient, box: tileBox, restoreBox: floatingBox, tiled: true };
+  const s2 = updateSession(s1, [tiledClient], [1], apps, { now: 2000 });
+  assert.deepEqual(s2.geometries["zellij-terminal"].box, floatingBox);
+
+  // Even without restoreBox on the tiled snapshot, previous remembered floating box is preserved.
+  const tiledNoBackup = { ...floatingClient, box: tileBox, restoreBox: undefined, tiled: true };
+  const s3 = updateSession(s1, [tiledNoBackup], [1], apps, { now: 3000 });
+  assert.deepEqual(s3.geometries["zellij-terminal"].box, floatingBox);
+});

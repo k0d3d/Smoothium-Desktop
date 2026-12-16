@@ -74,6 +74,7 @@ type Action =
       fullscreen?: boolean;
       pinned?: 0 | 1;
       tiled?: boolean;
+      defaultLayoutMode?: "floating" | "columns" | "sliding";
     };
 
 function normalize(state: State): State {
@@ -332,34 +333,42 @@ export function reduce(state: State, action: Action): State {
       delete pinned[id];
       delete floatingBackup[id];
       const hasBox = action.box && Number.isFinite(action.box.x) && Number.isFinite(action.box.y);
-      if (action.pinned === 0 || action.pinned === 1) {
-        const ws = owner[id];
+      const targetWs = owner[id];
+      const wsMode = action.defaultLayoutMode
+        ? workspaceLayoutMode(state, targetWs, action.defaultLayoutMode)
+        : state.workspaceModes?.[targetWs];
+      const tiledWorkspace = wsMode === "sliding" || wsMode === "columns";
+      if (tiledWorkspace && !action.fullscreen) {
+        if (wsMode === "columns" && (action.pinned === 0 || action.pinned === 1)) {
+          const out = monitor[id];
+          for (const other of state.stack) {
+            if (other !== id && owner[other] === targetWs && monitor[other] === out && pinned[other] === action.pinned) {
+              delete pinned[other];
+            }
+          }
+          pinned[id] = action.pinned;
+        }
+        // Keep the remembered floating box/maximized state in floatingBackup so
+        // the window tiles cleanly into Columns/Sliding Tiles now and restores its
+        // remembered floating geometry if the workspace returns to Floating.
+        if (hasBox || action.maximized) {
+          floatingBackup[id] = {
+            ...(hasBox ? { box: roundBox(action.box!) } : {}),
+            ...(action.maximized ? { maximized: true } : {}),
+          };
+        }
+        return normalize({ ...state, order, nextId, owner, monitor, home, boxes, floatingBackup, modes, pinned });
+      }
+      if (wsMode !== "floating" && (action.pinned === 0 || action.pinned === 1)) {
         const out = monitor[id];
         for (const other of state.stack) {
-          if (other !== id && owner[other] === ws && monitor[other] === out && pinned[other] === action.pinned) {
+          if (other !== id && owner[other] === targetWs && monitor[other] === out && pinned[other] === action.pinned) {
             delete pinned[other];
           }
         }
         pinned[id] = action.pinned;
-      } else if (!action.tiled && hasBox) {
-        const rounded: Box = { x: Math.round(action.box!.x), y: Math.round(action.box!.y) };
-        if (action.box!.width !== undefined && Number.isFinite(action.box!.width) && action.box!.width > 0) {
-          rounded.width = Math.round(action.box!.width);
-        }
-        if (action.box!.height !== undefined && Number.isFinite(action.box!.height) && action.box!.height > 0) {
-          rounded.height = Math.round(action.box!.height);
-        }
-        boxes[id] = rounded;
-      } else if (hasBox && (action.maximized || action.fullscreen)) {
-        // Preserve the floating restore geometry under maximized/fullscreen.
-        const rounded: Box = { x: Math.round(action.box!.x), y: Math.round(action.box!.y) };
-        if (action.box!.width !== undefined && Number.isFinite(action.box!.width) && action.box!.width > 0) {
-          rounded.width = Math.round(action.box!.width);
-        }
-        if (action.box!.height !== undefined && Number.isFinite(action.box!.height) && action.box!.height > 0) {
-          rounded.height = Math.round(action.box!.height);
-        }
-        boxes[id] = rounded;
+      } else if (hasBox && (wsMode === "floating" || !action.tiled || action.maximized || action.fullscreen)) {
+        boxes[id] = roundBox(action.box!);
       }
       if (action.maximized || action.fullscreen) {
         modes[id] = {

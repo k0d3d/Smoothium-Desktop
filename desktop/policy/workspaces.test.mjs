@@ -357,3 +357,30 @@ test("workspaceMode switches per-workspace layout modes, backs up floating geome
   s = reduce(s, { type: "workspaceMode", workspace: 2, mode: "columns", tileIds: [4] });
   assert.equal(wm.workspaceLayoutMode(s, 2, "floating"), "columns");
 });
+
+test("window-session restore respects Sliding Tiles and Columns while preserving floatingBackup for Floating", () => {
+  let s = displays(initial, [1, 2]);
+  s = reduce(s, { type: "workspaceMode", workspace: 1, mode: "sliding", tileIds: [1] });
+  const remembered = { x: 120, y: 80, width: 880, height: 640 };
+
+  // A remembered floating app opening on a Sliding Tiles workspace stays tiled now,
+  // but stashes its remembered floating box + maximized flag in floatingBackup.
+  s = reduce(s, {
+    type: "restore",
+    id: 2,
+    output: "left",
+    outputs: ["left", "right"],
+    box: remembered,
+    maximized: true,
+    tiled: false,
+    defaultLayoutMode: "floating",
+  });
+  assert.equal(s.boxes[2], undefined);
+  assert.equal(s.modes[2]?.maximized, undefined);
+  assert.deepEqual(s.floatingBackup?.[2], { box: remembered, maximized: true });
+
+  // Switching workspace 1 back to Floating restores the remembered geometry + maximized flag immediately.
+  s = reduce(s, { type: "workspaceMode", workspace: 1, mode: "floating", prevMode: "sliding", tileIds: [1, 2] });
+  assert.deepEqual(s.boxes[2], remembered);
+  assert.equal(s.modes[2]?.maximized, true);
+});

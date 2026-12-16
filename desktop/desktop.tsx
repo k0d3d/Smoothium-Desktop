@@ -479,7 +479,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       box?:{x:number;y:number;width?:number;height?:number};
       maximized?:boolean; fullscreen?:boolean; pinned?:0|1; tiled?:boolean;
     })=>{
-      dispatch({type:"restore",id,outputs:outputs.map(o=>o.name),...spec});
+      dispatch({type:"restore",id,outputs:outputs.map(o=>o.name),defaultLayoutMode,...spec});
     },
     windows:()=>{
       // Same output-local frames as the desktop, projected onto the whole monitor map.
@@ -497,7 +497,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
           const placement=slidingBox ? {box:slidingBox,tiled:true} : placements[w.id];
           const {box,tiled}=frame(state,w.id,placement,area,output,w);
           const mode=state.modes[w.id];
-          const savedBox=state.boxes[w.id];
+          const savedBox=state.boxes[w.id] ?? state.floatingBackup?.[w.id]?.box;
           return [{
             ...w,workspace,workspaceIndex,monitor:output.name,
             home:state.home?.[w.id] || output.name,
