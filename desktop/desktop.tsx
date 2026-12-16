@@ -14,7 +14,7 @@ import { PluginHost, PluginLauncher, PluginOverview, type LauncherActions } from
 import { dragTarget, vertical, type View } from "./policy/activities.js";
 import { wheelDirections, wheelState } from "./policy/wheel.js";
 import { baseline, placement, dockReserve, session, theme, tilingSettings } from "./settings.js";
-import { blur, border, color, elevation, glassFill, radius, type } from "./ui/tokens.js";
+import { border, color, elevation, radius, type } from "./ui/tokens.js";
 import { Panel } from "./shell/Panel.js";
 import { Osd } from "./shell/Osd.js";
 import { Services, useIndicators } from "./shell/Services.js";
@@ -63,7 +63,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   const focused = useFocusedWindow();
   const [state, dispatch] = usePersistentReducer("desktop.v1", reduce, initial);
   const [slidingStrips, setSlidingStrips] = usePersistentState<Record<string, SlidingStrip>>("desktop.sliding.v1", {});
-  const [layoutToast, setLayoutToast] = useState<{ text: string; until: number } | null>(null);
+  const [layoutToast, setLayoutToast] = useState<{ text: string; output?: string; until: number } | null>(null);
   const layoutToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const panOverride = useRef<{ key: string; focusedId: number | null } | null>(null);
   const [popup, open] = useState<string | null>(null);
@@ -147,10 +147,10 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     if (layoutToastTimer.current) clearTimeout(layoutToastTimer.current);
   }, []);
 
-  function flashLayoutHud(text: string) {
+  function flashLayoutHud(text: string, outputName?: string) {
     if (layoutToastTimer.current) clearTimeout(layoutToastTimer.current);
     const until = Date.now() + 1200;
-    setLayoutToast({ text, until });
+    setLayoutToast({ text, output: outputName, until });
     layoutToastTimer.current = setTimeout(() => setLayoutToast(null), 1200);
   }
 
@@ -211,7 +211,13 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
 
   const defaultLayoutMode: LayoutMode = tilingSettings.mode ?? (baseline ? "floating" : tiling.auto ? "columns" : "floating");
   const defaultColumnWidth = widthPresetValue(tilingSettings.defaultWidth);
-  const activeLayoutMode = workspaceLayoutMode(state, state.active, defaultLayoutMode);
+  const pointerTarget = outputs.find(o => o.name === pointerOutput) ?? activeOutput;
+  const activeLayoutMode = activeOutput
+    ? workspaceLayoutMode(state, state.active, activeOutput.name, defaultLayoutMode)
+    : defaultLayoutMode;
+  const pointerLayoutMode = pointerTarget
+    ? workspaceLayoutMode(state, state.active, pointerTarget.name, defaultLayoutMode)
+    : activeLayoutMode;
   const stripKey = (workspace: number, outputName: string) => `${workspace}:${outputName}`;
 
   function slidingMembers(workspace: number, outputName: string): number[] {
@@ -248,8 +254,8 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   function mutateActiveStrip(
     transform: (strip: SlidingStrip, area: Rectangle, outerGap: number, innerGap: number) => SlidingStrip,
     keepPan = false,
+    out = activeOutput,
   ) {
-    const out = activeOutput;
     if (!out) return;
     const key = stripKey(state.active, out.name);
     const members = slidingMembers(state.active, out.name);
@@ -273,70 +279,76 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
 
   const slidingWheelState = useRef(wheelState());
   function wheelSlide(event: StageWheelEvent) {
-    if (activeLayoutMode !== "sliding" || !activeOutput) return;
-    const key = stripKey(state.active, activeOutput.name);
+    if (pointerLayoutMode !== "sliding" || !pointerTarget) return;
+    const key = stripKey(state.active, pointerTarget.name);
     const alreadyPanning = panOverride.current?.key === key && panOverride.current.focusedId === current;
-    const baseCamera = alreadyPanning ? undefined : resolvedStrip(state.active, activeOutput.name, activeOutput.workArea).laid.camera;
+    const baseCamera = alreadyPanning ? undefined : resolvedStrip(state.active, pointerTarget.name, pointerTarget.workArea).laid.camera;
     for (const direction of wheelDirections(slidingWheelState.current, event, performance.now(), 40)) {
       mutateActiveStrip((strip, area, outerGap, innerGap) => {
         const seeded = baseCamera !== undefined ? { ...strip, camera: baseCamera } : strip;
         return panStripCamera(seeded, area, outerGap, innerGap, direction * Math.round(area.width * 0.22));
-      }, true);
+      }, true, pointerTarget);
     }
   }
 
-  function setWorkspaceLayout(mode: LayoutMode) {
+  function setWorkspaceLayout(mode: LayoutMode, target = pointerTarget) {
+    if (!target) return;
     panOverride.current = null;
     const ws = state.active;
+    const prevMode = workspaceLayoutMode(state, ws, target.name, defaultLayoutMode);
     const tileIds = windows
-      .filter(w => state.owner[w.id] === ws && state.root[w.id] === w.id && !isAuxiliaryClient(w))
+      .filter(w =>
+        state.owner[w.id] === ws &&
+        state.monitor[w.id] === target.name &&
+        state.root[w.id] === w.id &&
+        !isAuxiliaryClient(w),
+      )
       .map(w => w.id);
     const tileSet = new Set(tileIds);
     let floatingBoxes: Record<number, Rectangle> | undefined;
     let fallbackBoxes: Record<number, Rectangle> | undefined;
-    if (mode !== "floating" && activeLayoutMode === "floating") {
+    if (mode !== "floating" && prevMode === "floating") {
       floatingBoxes = {};
-      for (const out of outputs) {
-        const placements = arrange(state, windows, out.workArea, out.name, ws, false);
-        for (const id of tileIds) {
-          if (placements[id] && !state.modes[id]?.maximized) floatingBoxes[id] = placements[id].box;
-        }
+      const placements = arrange(state, windows, target.workArea, target.name, ws, false);
+      for (const id of tileIds) {
+        if (placements[id] && !state.modes[id]?.maximized) floatingBoxes[id] = placements[id].box;
       }
     } else if (mode === "floating") {
       fallbackBoxes = {};
-      for (const out of outputs) {
-        const area = out.workArea;
-        let idx = 0;
-        for (const w of windows) {
-          if (!tileSet.has(w.id) || state.monitor[w.id] !== out.name) continue;
-          if (state.boxes[w.id] || state.floatingBackup?.[w.id]?.box || state.modes[w.id]?.maximized) continue;
-          let width = Math.min(Math.max(480, Math.round(area.width * 0.65)), Math.max(320, area.width - 64));
-          let height = Math.min(Math.max(360, Math.round(area.height * 0.72)), Math.max(240, area.height - 64));
-          if (w.maxWidth && w.maxWidth > 0) width = Math.min(width, w.maxWidth);
-          if (w.maxHeight && w.maxHeight > 0) height = Math.min(height, w.maxHeight);
-          if (w.minWidth && w.minWidth > 0) width = Math.max(width, w.minWidth);
-          if (w.minHeight && w.minHeight > 0) height = Math.max(height, w.minHeight);
-          const shift = 28 * (idx++ % 6);
-          const x = Math.round(area.x + (area.width - width) / 2) + shift;
-          const y = Math.round(area.y + (area.height - height) / 2) + shift;
-          fallbackBoxes[w.id] = fit({ x, y, width, height }, area);
-        }
+      const area = target.workArea;
+      let idx = 0;
+      for (const w of windows) {
+        if (!tileSet.has(w.id)) continue;
+        if (state.boxes[w.id] || state.floatingBackup?.[w.id]?.box || state.modes[w.id]?.maximized) continue;
+        let width = Math.min(Math.max(480, Math.round(area.width * 0.65)), Math.max(320, area.width - 64));
+        let height = Math.min(Math.max(360, Math.round(area.height * 0.72)), Math.max(240, area.height - 64));
+        if (w.maxWidth && w.maxWidth > 0) width = Math.min(width, w.maxWidth);
+        if (w.maxHeight && w.maxHeight > 0) height = Math.min(height, w.maxHeight);
+        if (w.minWidth && w.minWidth > 0) width = Math.max(width, w.minWidth);
+        if (w.minHeight && w.minHeight > 0) height = Math.max(height, w.minHeight);
+        const shift = 28 * (idx++ % 6);
+        const x = Math.round(area.x + (area.width - width) / 2) + shift;
+        const y = Math.round(area.y + (area.height - height) / 2) + shift;
+        fallbackBoxes[w.id] = fit({ x, y, width, height }, area);
       }
     }
     dispatch({
       type: "workspaceMode",
       workspace: ws,
+      output: target.name,
       mode,
-      prevMode: activeLayoutMode,
+      prevMode,
       tileIds,
       floatingBoxes,
       fallbackBoxes,
     });
-    flashLayoutHud(`${layoutModeLabel(mode)} · WS ${index + 1}`);
+    const hudSuffix = outputs.length > 1 ? `${target.name} · WS ${index + 1}` : `WS ${index + 1}`;
+    flashLayoutHud(`${layoutModeLabel(mode)} · ${hudSuffix}`, target.name);
   }
 
   function cycleWorkspaceLayout() {
-    setWorkspaceLayout(nextLayoutMode(activeLayoutMode));
+    if (!pointerTarget) return;
+    setWorkspaceLayout(nextLayoutMode(pointerLayoutMode), pointerTarget);
   }
 
   function handleCycleColumnWidth() {
@@ -488,7 +500,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       const height=Math.max(...outputs.map(o=>o.y+o.height))-y;
       const clients=state.order.flatMap((workspace,workspaceIndex)=>outputs.flatMap(output=>{
         const area=output.workArea;
-        const wsMode=workspaceLayoutMode(state,workspace,defaultLayoutMode);
+        const wsMode=workspaceLayoutMode(state,workspace,output.name,defaultLayoutMode);
         const slidingInfo=wsMode==="sliding" ? resolvedStrip(workspace,output.name,area) : null;
         const placements=arrange(state,windows,area,output.name,workspace,wsMode==="columns");
         return windows.flatMap(w=>{
@@ -562,9 +574,9 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
           <Rect width={output.width} height={output.height}
             fill={{ from: "#243049", to: "#48335d", angle: 125 }}
             onPointerEnter={() => setPointerOutput(output.name)} />
-          {hasWallpaper && <Image src={wallpaper} fit="cover" width={output.width} height={output.height} />}
+          {hasWallpaper && <Image src={wallpaper} fit="cover" width={output.width} height={output.height} interactive={false} />}
           {state.order.map((workspace, position) => {
-            const wsMode = workspaceLayoutMode(state, workspace, defaultLayoutMode);
+            const wsMode = workspaceLayoutMode(state, workspace, output.name, defaultLayoutMode);
             const area = output.workArea;
             const slidingInfo = wsMode === "sliding" ? resolvedStrip(workspace, output.name, area) : null;
             const placements = arrange(state, windows, area, output.name, workspace, wsMode === "columns");
@@ -691,16 +703,6 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
             fill={theme.accent} interactive={false} />}
           {preview?.output === output.name && <Rect {...preview.box} interactive={false} radius={10}
             fill={theme.accent+"44"} border={{width:2,color:theme.accent}} />}
-          {layoutToast && output.name === activeOutput.name && (() => {
-            const pillW = Math.max(180, layoutToast.text.length * 8 + 40);
-            return <Rect x={Math.round((output.width - pillW) / 2)} y={output.height - 64}
-              width={pillW} height={36} radius={radius.pill}
-              fill={glassFill} blur={blur || undefined} border={border} shadow={elevation.popup}
-              interactive={false}>
-              <Text y={10} width={pillW} align="center" {...type.label} font={type.mono}
-                color={color.text} interactive={false}>{layoutToast.text}</Text>
-            </Rect>;
-          })()}
         </Screen>
       ))}
       {activeUtility && utilityOutput && (
@@ -737,6 +739,20 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
         fullscreen={!!servicesFullscreen} popup={popup} windows={windows} activate={finish}
         open={(name)=>openOn(servicesOutput.name,name)} />
       <Osd output={overviewOutput} active={!busy} />
+      {layoutToast && (() => {
+        const toastOut = outputs.find(o => o.name === (layoutToast.output ?? activeOutput.name)) ?? activeOutput;
+        if (!toastOut) return null;
+        const pillW = Math.max(180, layoutToast.text.length * 8 + 40);
+        return <Screen key={`layout-toast:${toastOut.name}`} output={toastOut.name}>
+          <Rect x={Math.round((toastOut.width - pillW) / 2)} y={toastOut.height - 64}
+            width={pillW} height={36} radius={radius.pill}
+            fill={color.surface} border={border} shadow={elevation.popup}
+            interactive={false}>
+            <Text y={10} width={pillW} align="center" {...type.label} font={type.mono}
+              color={color.text} interactive={false}>{layoutToast.text}</Text>
+          </Rect>
+        </Screen>;
+      })()}
       {!busy && <SharePicker shares={shares} output={primary} />}
       {!sharingPrompt && <>
       {view !== "desktop" && outputs.map(output => {

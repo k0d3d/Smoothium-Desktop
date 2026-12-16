@@ -1,6 +1,7 @@
 import type { Rectangle } from "smoothium";
 
 type Box = { x: number; y: number; width?: number; height?: number };
+export type WorkspaceLayoutMode = "floating" | "columns" | "sliding";
 export interface FloatingBackup {
   box?: Box;
   maximized?: boolean;
@@ -19,7 +20,7 @@ export interface State {
   root: Record<number, number>;
   layouts: Record<number, Record<string, number>>;
   splits: Record<number, Record<string, number>>;
-  workspaceModes?: Record<number, "floating" | "columns" | "sliding">;
+  workspaceModes?: Record<number, Record<string, WorkspaceLayoutMode> | WorkspaceLayoutMode>;
   modes: Record<number, { maximized?: boolean; fullscreen?: boolean }>;
   pinned: Record<number, 0 | 1>;
 }
@@ -57,8 +58,9 @@ type Action =
   | {
       type: "workspaceMode";
       workspace?: number;
-      mode: "floating" | "columns" | "sliding";
-      prevMode?: "floating" | "columns" | "sliding";
+      output?: string;
+      mode: WorkspaceLayoutMode;
+      prevMode?: WorkspaceLayoutMode;
       tileIds?: readonly number[];
       floatingBoxes?: Record<number, Box>;
       fallbackBoxes?: Record<number, Box>;
@@ -249,18 +251,30 @@ export function reduce(state: State, action: Action): State {
     case "workspaceMode": {
       const ws = action.workspace ?? state.active;
       if (!state.order.includes(ws)) return state;
-      const workspaceModes = { ...(state.workspaceModes ?? {}), [ws]: action.mode };
+      const existingEntry = state.workspaceModes?.[ws];
+      const targetOutput = action.output;
+      const nextWsEntry: Record<string, WorkspaceLayoutMode> | WorkspaceLayoutMode = targetOutput
+        ? {
+            ...(typeof existingEntry === "object" && existingEntry !== null ? existingEntry : {}),
+            [targetOutput]: action.mode,
+          }
+        : action.mode;
+      const workspaceModes = { ...(state.workspaceModes ?? {}), [ws]: nextWsEntry };
       const boxes = { ...state.boxes };
       const modes = { ...state.modes };
       const pinned = { ...state.pinned };
       const floatingBackup = { ...(state.floatingBackup ?? {}) };
       const allowed = action.tileIds ? new Set(action.tileIds) : null;
+      const matchesTarget = (id: number) =>
+        state.owner[id] === ws &&
+        state.root[id] === id &&
+        (!targetOutput || state.monitor[id] === targetOutput);
       if (action.mode === "floating") {
         // Restore each window's saved pre-tiling floating geometry and maximized state,
         // or seed a clean deterministic floating box for windows opened while tiled so
         // nothing stays stuck at tiled height or drifts on subsequent commits.
         for (const id of state.stack) {
-          if (state.owner[id] !== ws || state.root[id] !== id) continue;
+          if (!matchesTarget(id)) continue;
           if (allowed && !allowed.has(id)) continue;
           if (modes[id]?.fullscreen) continue;
           delete pinned[id];
@@ -275,13 +289,16 @@ export function reduce(state: State, action: Action): State {
         }
         return { ...state, workspaceModes, boxes, floatingBackup, modes, pinned };
       }
-      // Switching a workspace into Columns or Sliding Tiles immediately tiles
+      // Switching a monitor's workspace into Columns or Sliding Tiles immediately tiles
       // its normal top-level windows, backing up their floating geometry + maximized
       // flag first (without clobbering an existing floating backup when cycling
       // between Columns and Sliding Tiles).
-      const fromFloating = action.prevMode === "floating" || state.workspaceModes?.[ws] === "floating";
+      const prevStored = typeof existingEntry === "string"
+        ? existingEntry
+        : (targetOutput ? existingEntry?.[targetOutput] : undefined);
+      const fromFloating = action.prevMode === "floating" || prevStored === "floating";
       for (const id of state.stack) {
-        if (state.owner[id] !== ws || state.root[id] !== id) continue;
+        if (!matchesTarget(id)) continue;
         if (allowed && !allowed.has(id)) continue;
         if (modes[id]?.fullscreen) continue;
         if (fromFloating || !floatingBackup[id]) {
@@ -334,9 +351,11 @@ export function reduce(state: State, action: Action): State {
       delete floatingBackup[id];
       const hasBox = action.box && Number.isFinite(action.box.x) && Number.isFinite(action.box.y);
       const targetWs = owner[id];
+      const targetOut = monitor[id];
+      const existingWsMode = state.workspaceModes?.[targetWs];
       const wsMode = action.defaultLayoutMode
-        ? workspaceLayoutMode(state, targetWs, action.defaultLayoutMode)
-        : state.workspaceModes?.[targetWs];
+        ? workspaceLayoutMode(state, targetWs, targetOut, action.defaultLayoutMode)
+        : (typeof existingWsMode === "string" ? existingWsMode : existingWsMode?.[targetOut]);
       const tiledWorkspace = wsMode === "sliding" || wsMode === "columns";
       if (tiledWorkspace && !action.fullscreen) {
         if (wsMode === "columns" && (action.pinned === 0 || action.pinned === 1)) {
@@ -397,9 +416,13 @@ export function layoutIndex(state: State, output: string, workspace: number) {
 export function workspaceLayoutMode(
   state: State,
   workspace: number,
-  fallback: "floating" | "columns" | "sliding" = "columns",
-): "floating" | "columns" | "sliding" {
-  return state.workspaceModes?.[workspace] ?? fallback;
+  output: string,
+  fallback: WorkspaceLayoutMode = "columns",
+): WorkspaceLayoutMode {
+  const entry = state.workspaceModes?.[workspace];
+  if (!entry) return fallback;
+  if (typeof entry === "string") return entry;
+  return entry[output] ?? fallback;
 }
 
 export function tiles(area: Rectangle, index: number, ratio = ratios[index] ?? ratios[0]): Rectangle[] {

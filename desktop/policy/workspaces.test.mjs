@@ -289,32 +289,38 @@ test("auxiliary dialogs, file choosers, fixed-size prompts, and HUD bars float a
   assert.equal(framed.box.height, 220);
 });
 
-test("workspaceMode switches per-workspace layout modes, backs up floating geometry, and restores it cleanly", () => {
+test("workspaceMode switches per-monitor per-workspace layout modes, backs up floating geometry, and leaves other monitors untouched", () => {
   let s = displays(initial, [1, 2, 3, 4]);
   const box1 = { x: 100, y: 100, width: 600, height: 500 };
   const box2 = { x: 240, y: 140, width: 520, height: 420 };
   const box3 = { x: 60, y: 90, width: 580, height: 460 };
+  const box4 = { x: 150, y: 110, width: 620, height: 440 };
   s = reduce(s, { type: "place", id: 1, box: box1 });
   s = reduce(s, { type: "mode", id: 1, mode: "maximized", value: true });
   // Window 2 has no explicit boxes[2] yet (untouched floating window); window 3 has explicit box3.
   s = reduce(s, { type: "place", id: 3, box: box3 });
-  s = reduce(s, { type: "move", id: 4, workspace: 2 });
-  assert.equal(wm.workspaceLayoutMode(s, 1, "floating"), "floating");
+  // Window 4 lives on workspace 1 on the "right" monitor so we verify monitor isolation.
+  s = reduce(s, { type: "monitor", id: 4, output: "right", box: box4 });
+  assert.equal(wm.workspaceLayoutMode(s, 1, "left", "floating"), "floating");
+  assert.equal(wm.workspaceLayoutMode(s, 1, "right", "floating"), "floating");
 
-  // Floating -> Columns: backs up box1 (+ maximized), untouched box2, and box3; clears active boxes/maximized.
+  // Floating -> Columns on "left": backs up left windows only; right monitor stays floating with box4 intact.
   s = reduce(s, {
     type: "workspaceMode",
     workspace: 1,
+    output: "left",
     mode: "columns",
     prevMode: "floating",
     tileIds: [1, 2, 3],
     floatingBoxes: { 1: box1, 2: box2, 3: box3 },
   });
-  assert.equal(wm.workspaceLayoutMode(s, 1, "floating"), "columns");
+  assert.equal(wm.workspaceLayoutMode(s, 1, "left", "floating"), "columns");
+  assert.equal(wm.workspaceLayoutMode(s, 1, "right", "floating"), "floating");
   assert.equal(s.boxes[1], undefined);
   assert.equal(s.boxes[2], undefined);
   assert.equal(s.boxes[3], undefined);
   assert.equal(s.modes[1]?.maximized, undefined);
+  assert.deepEqual(s.boxes[4], box4);
 
   // Overflow 3rd window in Columns keeps its backed-up floating geometry instead of drifting.
   const colClients = [1, 2, 3].map(id => ({ id, width: 900, height: 700 }));
@@ -324,46 +330,54 @@ test("workspaceMode switches per-workspace layout modes, backs up floating geome
   assert.equal(colPlaced[3].tiled, false);
   assert.deepEqual(colPlaced[3].box, box3);
 
-  // Columns -> Sliding Tiles: preserves the original floating backup without overwriting it.
-  s = reduce(s, { type: "workspaceMode", workspace: 1, mode: "sliding", prevMode: "columns", tileIds: [1, 2, 3] });
-  assert.equal(wm.workspaceLayoutMode(s, 1, "floating"), "sliding");
+  // Columns -> Sliding Tiles on "left": preserves the original floating backup without overwriting it.
+  s = reduce(s, { type: "workspaceMode", workspace: 1, output: "left", mode: "sliding", prevMode: "columns", tileIds: [1, 2, 3] });
+  assert.equal(wm.workspaceLayoutMode(s, 1, "left", "floating"), "sliding");
+  assert.equal(wm.workspaceLayoutMode(s, 1, "right", "floating"), "floating");
   assert.deepEqual(s.floatingBackup?.[1], { box: box1, maximized: true });
   assert.deepEqual(s.floatingBackup?.[2], { box: box2 });
   assert.deepEqual(s.floatingBackup?.[3], { box: box3 });
+  assert.deepEqual(s.boxes[4], box4);
 
-  // A new window 5 opened while in Sliding Tiles has no floatingBackup yet.
+  // A new window 5 opened on "left" while in Sliding Tiles has no floatingBackup yet.
   s = displays(s, [1, 2, 3, 4, 5]);
+  s = reduce(s, { type: "monitor", id: 5, output: "left" });
   const fallback5 = { x: 180, y: 120, width: 640, height: 480 };
 
-  // Sliding Tiles -> Floating: restores exact boxes + maximized state, and seeds fallback for window 5.
+  // Sliding Tiles -> Floating on "left": restores exact boxes + maximized state, and seeds fallback for window 5.
   s = reduce(s, {
     type: "workspaceMode",
     workspace: 1,
+    output: "left",
     mode: "floating",
     prevMode: "sliding",
     tileIds: [1, 2, 3, 5],
     fallbackBoxes: { 5: fallback5 },
   });
-  assert.equal(wm.workspaceLayoutMode(s, 1, "floating"), "floating");
+  assert.equal(wm.workspaceLayoutMode(s, 1, "left", "floating"), "floating");
   assert.deepEqual(s.boxes[1], box1);
   assert.equal(s.modes[1]?.maximized, true);
   assert.deepEqual(s.boxes[2], box2);
   assert.deepEqual(s.boxes[3], box3);
   assert.deepEqual(s.boxes[5], fallback5);
+  assert.deepEqual(s.boxes[4], box4);
   assert.equal(s.floatingBackup?.[1], undefined);
   assert.equal(s.floatingBackup?.[2], undefined);
 
-  // Workspace 2 stays independent.
-  s = reduce(s, { type: "workspaceMode", workspace: 2, mode: "columns", tileIds: [4] });
-  assert.equal(wm.workspaceLayoutMode(s, 2, "floating"), "columns");
+  // "right" monitor can switch independently without touching "left".
+  s = reduce(s, { type: "workspaceMode", workspace: 1, output: "right", mode: "sliding", prevMode: "floating", tileIds: [4] });
+  assert.equal(wm.workspaceLayoutMode(s, 1, "right", "floating"), "sliding");
+  assert.equal(wm.workspaceLayoutMode(s, 1, "left", "floating"), "floating");
+  assert.equal(s.boxes[4], undefined);
+  assert.deepEqual(s.boxes[1], box1);
 });
 
-test("window-session restore respects Sliding Tiles and Columns while preserving floatingBackup for Floating", () => {
-  let s = displays(initial, [1, 2]);
-  s = reduce(s, { type: "workspaceMode", workspace: 1, mode: "sliding", tileIds: [1] });
+test("window-session restore respects per-monitor Sliding Tiles and Columns while preserving floatingBackup for Floating", () => {
+  let s = displays(initial, [1, 2, 3]);
+  s = reduce(s, { type: "workspaceMode", workspace: 1, output: "left", mode: "sliding", tileIds: [1] });
   const remembered = { x: 120, y: 80, width: 880, height: 640 };
 
-  // A remembered floating app opening on a Sliding Tiles workspace stays tiled now,
+  // A remembered floating app opening on the "left" Sliding Tiles monitor stays tiled now,
   // but stashes its remembered floating box + maximized flag in floatingBackup.
   s = reduce(s, {
     type: "restore",
@@ -379,8 +393,21 @@ test("window-session restore respects Sliding Tiles and Columns while preserving
   assert.equal(s.modes[2]?.maximized, undefined);
   assert.deepEqual(s.floatingBackup?.[2], { box: remembered, maximized: true });
 
-  // Switching workspace 1 back to Floating restores the remembered geometry + maximized flag immediately.
-  s = reduce(s, { type: "workspaceMode", workspace: 1, mode: "floating", prevMode: "sliding", tileIds: [1, 2] });
+  // Meanwhile, a remembered floating app opening on the "right" Floating monitor restores floating immediately.
+  s = reduce(s, {
+    type: "restore",
+    id: 3,
+    output: "right",
+    outputs: ["left", "right"],
+    box: remembered,
+    maximized: false,
+    tiled: false,
+    defaultLayoutMode: "floating",
+  });
+  assert.deepEqual(s.boxes[3], remembered);
+
+  // Switching "left" back to Floating restores window 2's remembered geometry + maximized flag immediately.
+  s = reduce(s, { type: "workspaceMode", workspace: 1, output: "left", mode: "floating", prevMode: "sliding", tileIds: [1, 2] });
   assert.deepEqual(s.boxes[2], remembered);
   assert.equal(s.modes[2]?.maximized, true);
 });
