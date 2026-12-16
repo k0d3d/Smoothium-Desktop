@@ -25,6 +25,11 @@
       "default": 10,
       "min": 1,
       "max": 50
+    },
+    "auto-paste": {
+      "label": "Paste into last focused window on click",
+      "type": "boolean",
+      "default": true
     }
   },
   "shortcuts": {

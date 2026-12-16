@@ -11,6 +11,7 @@ import {
   Text,
   tween,
   useClipboard,
+  useFocusedWindow,
   useKeyboardGrab,
 } from "smoothium";
 import { Icon, ScrollView, type ScrollViewHandle } from "smoothium/ui";
@@ -197,6 +198,7 @@ function KeystrokeLauncher(props: LauncherProps) {
 
   const apps = useApplications();
   const clipboard = useClipboard();
+  const focusedId = useFocusedWindow();
   const media = useMedia();
   const volume = useVolume();
   const powerProfile = usePowerProfile(true);
@@ -233,6 +235,11 @@ function KeystrokeLauncher(props: LauncherProps) {
   const snippets = useMemo(() => loadSnippets(), []);
   const appLookup = useMemo(() => buildAppLookup(apps), [apps]);
   const { clients: openWindows } = ws.windows();
+  const pasteTarget = useMemo(() => {
+    if (focusedId === null) return null;
+    const w = openWindows.find((c) => c.id === focusedId);
+    return w ? { id: w.id, appId: w.appId } : { id: focusedId };
+  }, [focusedId, openWindows]);
 
   // Gentle blinking caret in the search input.
   useEffect(() => {
@@ -344,7 +351,7 @@ function KeystrokeLauncher(props: LauncherProps) {
         };
         const copyPaste = () => {
           bumpUsage(`emoji:${e.char}`);
-          copyAndMaybePaste(e.char, pasteEnabled, close);
+          copyAndMaybePaste(e.char, pasteEnabled, close, pasteTarget);
         };
         out.push({
           id: `emoji:${e.char}`,
@@ -384,7 +391,7 @@ function KeystrokeLauncher(props: LauncherProps) {
           copyAndMaybePaste(text, false, close);
         };
         const copyPaste = () => {
-          copyAndMaybePaste(text, pasteEnabled, close);
+          copyAndMaybePaste(text, pasteEnabled, close, pasteTarget);
         };
         out.push({
           id: `clip:${i}:${singleLine.slice(0, 24)}`,
@@ -483,7 +490,7 @@ function KeystrokeLauncher(props: LauncherProps) {
         const copyPaste = () => {
           const expanded = expandSnippet(sn.content);
           bumpUsage(`snippet:${sn.id}`);
-          copyAndMaybePaste(expanded, pasteEnabled, close);
+          copyAndMaybePaste(expanded, pasteEnabled, close, pasteTarget);
         };
         out.push({
           id: `snippet:${sn.id}`,
@@ -565,7 +572,7 @@ function KeystrokeLauncher(props: LauncherProps) {
       const answer = evaluateAnswer(rawTrimmed);
       if (answer) {
         const copyVal = (val: string, paste: boolean) => {
-          copyAndMaybePaste(val, paste, close);
+          copyAndMaybePaste(val, paste, close, pasteTarget);
           if (!paste) notify({ title: answer.detail, body: `Copied ${val}` });
         };
         const actions: ContextAction[] = [

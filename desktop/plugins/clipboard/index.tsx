@@ -15,10 +15,13 @@ import {
   Screen,
   Text,
   useClipboard,
+  useFocusedWindow,
   useKeyboardGrab,
+  useWindows,
 } from "smoothium";
 import { FocusScope, Icon, ScrollView } from "smoothium/ui";
 import { dockReserve, placement } from "../../settings.js";
+import { triggerPaste } from "../../system/paste.js";
 import { popupReveal } from "../../ui/motion.js";
 import {
   addImageItem,
@@ -36,6 +39,7 @@ import type { DesktopPlugin, OverlayProps, ServiceProps } from "../../shell/Plug
 type SurfaceProps = Pick<OverlayProps, "tokens" | "Action" | "notify" | "form" | "settings"> & {
   invoke: (key: string) => void | Promise<void>;
   size: number;
+  close?: () => void;
   setHeight?: (height: number) => void;
 };
 
@@ -53,12 +57,13 @@ const imageMimes = [
 // Shared reactive clipboard store (text + images) between Service, Overlay, and Panel Sheet.
 interface ClipboardStore {
   items: ClipboardItem[];
+  lastFocused: { id: number; appId: string } | null;
   clearSdk?: () => void;
   copySdk?: (text: string) => void;
 }
 
 const listeners = new Set<() => void>();
-const store: ClipboardStore = { items: [] };
+const store: ClipboardStore = { items: [], lastFocused: null };
 
 function emit() {
   for (const fn of listeners) fn();
@@ -136,6 +141,17 @@ async function copyEntry(item: ClipboardItem): Promise<void> {
   await copyData(item.mime, data);
 }
 
+async function copyAndPasteEntry(
+  item: ClipboardItem,
+  autoPaste: boolean,
+  dismiss?: () => void,
+): Promise<void> {
+  const target = store.lastFocused;
+  await copyEntry(item);
+  dismiss?.();
+  if (autoPaste) triggerPaste(target);
+}
+
 function formatClock(at: number): string {
   const d = new Date(at);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -144,12 +160,20 @@ function formatClock(at: number): string {
 /** Background service: tracks SDK text history and watches Wayland clipboard for copied images. */
 export function ClipboardService({ settings }: ServiceProps) {
   const { history, copy, clear } = useClipboard();
+  const focusedId = useFocusedWindow();
+  const windows = useWindows();
   const maxItems = Math.max(10, Math.min(200, Number(settings["max-items"] ?? 40)));
   const captureImages = settings["capture-images"] !== false;
   const maxImageBytes = Math.max(1, Math.min(50, Number(settings["max-image-mb"] ?? 10))) * 1024 * 1024;
   const seenText = useRef<string | undefined>(undefined);
   const maxItemsRef = useRef(maxItems);
   maxItemsRef.current = maxItems;
+
+  useEffect(() => {
+    if (focusedId === null) return;
+    const win = windows.find(w => w.id === focusedId);
+    if (win) store.lastFocused = { id: win.id, appId: win.appId };
+  }, [focusedId, windows]);
 
   useEffect(() => {
     store.clearSdk = clear;
@@ -248,9 +272,10 @@ export function ClipboardService({ settings }: ServiceProps) {
 }
 
 /** Keyboard-driven Clipboard History overlay (Super+Shift+V), anchored beside the panel. */
-export function ClipboardOverlay({ target, blocked, tokens, form, subscribe }: OverlayProps) {
+export function ClipboardOverlay({ target, blocked, tokens, form, settings, subscribe }: OverlayProps) {
   const { blur, border, color, elevation, glassFill, hairline, radius, type } = tokens;
   const allItems = useHistoryItems();
+  const autoPaste = settings["auto-paste"] !== false;
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<ClipboardTab>("all");
   const [query, setQuery] = useState("");
@@ -276,10 +301,9 @@ export function ClipboardOverlay({ target, blocked, tokens, form, subscribe }: O
   const list = useMemo(() => filterItems(allItems, query, tab), [allItems, query, tab]);
   const selected = Math.max(0, Math.min(index, list.length - 1));
 
-  function choose(item?: ClipboardItem) {
+  function choose(item?: ClipboardItem, copyOnly = false) {
     if (!item) return;
-    setOpen(false);
-    void copyEntry(item);
+    void copyAndPasteEntry(item, autoPaste && !copyOnly, () => setOpen(false));
   }
 
   useKeyboardGrab(!open || blocked ? null : ({ key, text, pressed, modifiers }) => {
@@ -293,7 +317,7 @@ export function ClipboardOverlay({ target, blocked, tokens, form, subscribe }: O
       }
       return;
     }
-    if (key === "Return" || key === "KP_Enter") return choose(list[selected]);
+    if (key === "Return" || key === "KP_Enter") return choose(list[selected], modifiers.includes("shift"));
     if (key === "Tab") {
       const order: ClipboardTab[] = ["all", "text", "images"];
       setTab(t => order[(order.indexOf(t) + 1) % order.length]!);
@@ -472,7 +496,7 @@ export function ClipboardOverlay({ target, blocked, tokens, form, subscribe }: O
               color={query ? color.text : color.textSecondary}
               interactive={false}
             >
-              {query || "Type to filter · Enter to copy"}
+              {query || (autoPaste ? "Type to filter · Enter or click to paste" : "Type to filter · Enter to copy")}
             </Text>
           </Rect>
 
@@ -592,9 +616,10 @@ export function Face({ size, tokens }: SurfaceProps) {
 }
 
 /** Compact panel sheet showing recent text & image items + shortcut to full searchable overlay. */
-export function ClipboardSheet({ tokens, Action, invoke, setHeight }: SurfaceProps) {
+export function ClipboardSheet({ tokens, Action, invoke, settings, close, setHeight }: SurfaceProps) {
   const { color, hairline, radius, space, type } = tokens;
   const items = useHistoryItems();
+  const autoPaste = settings["auto-paste"] !== false;
   const width = 344;
   const topBtnH = 40;
   const listY = topBtnH + space.sm;
@@ -617,7 +642,7 @@ export function ClipboardSheet({ tokens, Action, invoke, setHeight }: SurfacePro
 
   return (
     <Group width={width} height={totalHeight}>
-      <Action width={width} height={topBtnH} press={() => void invoke("toggle")}>
+      <Action width={width} height={topBtnH} press={() => { close?.(); void invoke("toggle"); }}>
         <Text x={14} y={11} width={190} {...type.label} color={color.text} interactive={false}>
           Search clipboard…
         </Text>
@@ -642,7 +667,8 @@ export function ClipboardSheet({ tokens, Action, invoke, setHeight }: SurfacePro
           <ScrollView width={width} height={listViewportH} bounces={false} contentStyle={{ height: listContentH + 4 }}>
             <Group width={width} height={listContentH}>
               {placed.map(({ item, y, rowH }) => (
-                <Action key={item.id} y={y} width={width} height={rowH} press={() => void copyEntry(item)}>
+                <Action key={item.id} y={y} width={width} height={rowH}
+                  press={() => void copyAndPasteEntry(item, autoPaste, close)}>
                   {item.kind === "image" ? (
                     <>
                       <Rect x={8} y={6} width={72} height={52} radius={radius.micro} fill={color.base} border={hairline} clip interactive={false}>

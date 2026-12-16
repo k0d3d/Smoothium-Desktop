@@ -22,7 +22,8 @@ Built-in native plugin for searchable text and image clipboard history with thum
 | `Super+Shift+V` | Toggle the Clipboard History overlay |
 | `Tab` (while open) | Cycle **All** → **Text** → **Images** |
 | `Up` / `Down` | Move selection |
-| `Enter` / Click | Copy selected text or image and close |
+| `Enter` / Click | Copy & paste selected text or image into last focused window (when `auto-paste` is enabled) |
+| `Shift+Enter` | Copy selected text or image without auto-pasting |
 | `Delete` | Remove selected item |
 | `Escape` | Clear search filter, then close |
 
@@ -33,6 +34,7 @@ Built-in native plugin for searchable text and image clipboard history with thum
 | `max-items` | `integer` | `40` | `10`–`200` | Maximum text and image entries kept in history |
 | `capture-images` | `boolean` | `true` | — | Capture copied PNG/JPEG/WebP images via `wl-paste` |
 | `max-image-mb` | `integer` | `10` | `1`–`50` | Maximum image size captured into the local cache |
+| `auto-paste` | `boolean` | `true` | — | Automatically paste clicked/selected items into the last focused window (`Ctrl+V`, or `Ctrl+Shift+V` for terminals) |
 
 ## Storage & Files
 

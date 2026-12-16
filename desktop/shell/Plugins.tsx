@@ -58,7 +58,7 @@ type Session = {
 const ui = {form, tokens, Action, notify, reduceMotion:theme.reduceMotion};
 type SurfaceProps = typeof ui & {
   settings:Settings; invoke:Listener; size:number;
-  workspaces?:Workspaces; setHeight?:(height:number)=>void;
+  workspaces?:Workspaces; close?:()=>void; setHeight?:(height:number)=>void;
   setSetting?:(key:string,value:Settings[string])=>Promise<void>;
 };
 export type ServiceProps = Pick<Session,"outputs"|"workspaces"> & {
@@ -431,7 +431,7 @@ export function PluginBody({plugin:p,close,setHeight}:{plugin:Loaded;close:()=>v
   const workspaces=useContext(WorkspacesContext);
   const actions=Object.keys(p.module.actions ?? p.widget.actions ?? {});
   return <Boundary plugin={p}>{Body ?
-    <Body {...ui} settings={p.values} invoke={p.invoke} size={344} workspaces={workspaces} setHeight={setHeight}
+    <Body {...ui} settings={p.values} invoke={p.invoke} size={344} workspaces={workspaces} close={close} setHeight={setHeight}
       setSetting={(key,value)=>updateSetting(p,key,value)}/> : <>
     <Text width={344} y={8} maxLines={2} {...tokens.type.body} color={tokens.color.text}>
       {expand(p,p.widget.sheet ?? p.name)}

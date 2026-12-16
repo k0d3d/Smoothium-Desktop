@@ -137,3 +137,21 @@ export function imageLabel(item: Pick<ImageClipboardItem, "mime" | "width" | "he
   const dims = item.width > 0 && item.height > 0 ? `${item.width}×${item.height}` : fmt;
   return `${dims} · ${formatBytes(item.bytes)}`;
 }
+
+const TERMINAL_APP_RE = /(?:^|[._-])(?:foot|kitty|alacritty|ghostty|wezterm|konsole|gnome[.-]terminal|terminal|kgx|console|terminator|tilix|xterm|urxvt|st|zellij|rio|contour|hyper)(?:$|[._-])/i;
+
+/** Whether APP_ID belongs to a terminal emulator that expects Ctrl+Shift+V for paste. */
+export function isTerminalApp(appId?: string): boolean {
+  return !!appId && TERMINAL_APP_RE.test(appId.trim());
+}
+
+/**
+ * Evdev key sequence for Smoothium's `ydotool` input helper:
+ * - Standard GUI apps: Ctrl+V (`KEY_LEFTCTRL=29`, `KEY_V=47`)
+ * - Terminal emulators: Ctrl+Shift+V (`KEY_LEFTSHIFT=42`)
+ */
+export function pasteKeyArgs(appId?: string): string[] {
+  return isTerminalApp(appId)
+    ? ["key", "29:1", "42:1", "47:1", "47:0", "42:0", "29:0"]
+    : ["key", "29:1", "47:1", "47:0", "29:0"];
+}

@@ -11,6 +11,7 @@ import {
   type UsageMap,
 } from "../../policy/keystroke.js";
 import { session } from "../../settings.js";
+import { triggerPaste } from "../../system/paste.js";
 
 const exec = promisify(execFile);
 
@@ -82,37 +83,20 @@ export function loadSnippets(): SnippetEntry[] {
   return [...custom, ...DEFAULT_SNIPPETS];
 }
 
-function findWtypeBinary(): string | null {
-  const candidates = [
-    join(homedir(), ".local/bin/wtype"),
-    "/usr/bin/wtype",
-    "/usr/local/bin/wtype",
-  ];
-  return candidates.find((p) => existsSync(p)) ?? null;
-}
-
 /**
  * Copy TEXT to the clipboard, close the launcher, and optionally paste directly
- * into the previously focused Wayland window via `wtype` (Ctrl+V).
+ * into the previously focused Wayland window via Smoothium's `ydotool` helper.
  */
-export function copyAndMaybePaste(text: string, paste: boolean, close: () => void): void {
+export function copyAndMaybePaste(
+  text: string,
+  paste: boolean,
+  close: () => void,
+  target?: { id?: number | null; appId?: string } | null,
+): void {
   copyToClipboard(text);
   close();
   if (!paste) return;
-  const wtype = findWtypeBinary();
-  if (!wtype) return;
-  setTimeout(() => {
-    try {
-      const child = spawn(wtype, ["-M", "ctrl", "-k", "v", "-m", "ctrl"], {
-        stdio: "ignore",
-        detached: true,
-      });
-      child.on("error", () => {});
-      child.unref();
-    } catch {
-      // Ignore missing virtual-keyboard support.
-    }
-  }, 95);
+  triggerPaste(target, 95);
 }
 
 /** Open a file, directory, or URL using xdg-open. */

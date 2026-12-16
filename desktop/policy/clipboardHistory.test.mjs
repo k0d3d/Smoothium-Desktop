@@ -6,6 +6,8 @@ import {
   filterItems,
   formatBytes,
   imageLabel,
+  isTerminalApp,
+  pasteKeyArgs,
   pngDimensions,
   removeItem,
 } from "./clipboardHistory.ts";
@@ -60,4 +62,16 @@ test("filterItems filters by tab and query, and removeItem reports unreferenced 
   const removed = removeItem(state, img.id);
   assert.equal(removed.items.length, 2);
   assert.equal(removed.removedPath, "/tmp/shot.png");
+});
+
+test("isTerminalApp and pasteKeyArgs select Ctrl+Shift+V for terminals and Ctrl+V for GUI apps", () => {
+  assert.equal(isTerminalApp("foot"), true);
+  assert.equal(isTerminalApp("org.gnome.Terminal"), true);
+  assert.equal(isTerminalApp("com.mitchellh.ghostty"), true);
+  assert.equal(isTerminalApp("brave"), false);
+  assert.equal(isTerminalApp("Slack"), false);
+  assert.equal(isTerminalApp(undefined), false);
+
+  assert.deepEqual(pasteKeyArgs("brave"), ["key", "29:1", "47:1", "47:0", "29:0"]);
+  assert.deepEqual(pasteKeyArgs("foot"), ["key", "29:1", "42:1", "47:1", "47:0", "42:0", "29:0"]);
 });
