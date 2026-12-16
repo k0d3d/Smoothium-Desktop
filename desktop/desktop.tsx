@@ -13,8 +13,8 @@ import { Overview } from "./shell/Overview.js";
 import { PluginHost, PluginLauncher, PluginOverview, type LauncherActions } from "./shell/Plugins.js";
 import { dragTarget, vertical, type View } from "./policy/activities.js";
 import { wheelDirections, wheelState } from "./policy/wheel.js";
-import { baseline, placement, dockReserve, session, theme } from "./settings.js";
-import { color, elevation } from "./ui/tokens.js";
+import { baseline, placement, dockReserve, session, theme, tilingSettings } from "./settings.js";
+import { blur, border, color, elevation, glassFill, radius, type } from "./ui/tokens.js";
 import { Panel } from "./shell/Panel.js";
 import { Osd } from "./shell/Osd.js";
 import { Services, useIndicators } from "./shell/Services.js";
@@ -24,7 +24,12 @@ import { SharePicker } from "./shell/SharePicker.js";
 import { Displays } from "./shell/Displays.js";
 import { Settings } from "./shell/Settings.js";
 import { configsFor, differs, fromMonitorsXml, type SavedDisplay, type SavedDisplays } from "./policy/displayLayout.js";
-import { arrange, divider, edge, edgeBand, frame, initial, layoutIndex, reduce, swipeDelta, tiles, tiling } from "./policy/workspaces.js";
+import { arrange, divider, edge, edgeBand, frame, initial, isAuxiliaryClient, layoutIndex, reduce, swipeDelta, tiles, tiling, workspaceLayoutMode } from "./policy/workspaces.js";
+import {
+  consumeIntoColumn, cycleColumnWidth, expelFromColumn, focusAdjacentColumn, focusInColumn,
+  layoutModeLabel, layoutStrip, moveColumn, nextLayoutMode, panStripCamera, resizeColumnPixelWidth,
+  syncStrip, widthPresetValue, type LayoutMode, type SlidingStrip,
+} from "./policy/slidingTiles.js";
 import { Switchboard, useVisits, type Trigger } from "./shell/Switchboard.js";
 
 const slide = !theme.reduceMotion && theme.slideMs ? tween(theme.slideMs/1000, [0.22, 1, 0.36, 1]) : instant;
@@ -57,6 +62,10 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   const instance = useCompositorInstance();
   const focused = useFocusedWindow();
   const [state, dispatch] = usePersistentReducer("desktop.v1", reduce, initial);
+  const [slidingStrips, setSlidingStrips] = usePersistentState<Record<string, SlidingStrip>>("desktop.sliding.v1", {});
+  const [layoutToast, setLayoutToast] = useState<{ text: string; until: number } | null>(null);
+  const layoutToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const panOverride = useRef<{ key: string; focusedId: number | null } | null>(null);
   const [popup, open] = useState<string | null>(null);
   const [utility, setUtility] = usePersistentState<{kind: "settings" | "displays"; output: string; instance: string} | null>("desktop.utility", null);
   const activeUtility = utility && instance !== null && utility.instance === instance ? utility : null;
@@ -132,7 +141,17 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     return () => clearTimeout(timer);
   }, [identify]);
 
-  useEffect(() => () => { if (edgeTimer.current) clearTimeout(edgeTimer.current); }, []);
+  useEffect(() => () => {
+    if (edgeTimer.current) clearTimeout(edgeTimer.current);
+    if (layoutToastTimer.current) clearTimeout(layoutToastTimer.current);
+  }, []);
+
+  function flashLayoutHud(text: string) {
+    if (layoutToastTimer.current) clearTimeout(layoutToastTimer.current);
+    const until = Date.now() + 1200;
+    setLayoutToast({ text, until });
+    layoutToastTimer.current = setTimeout(() => setLayoutToast(null), 1200);
+  }
 
   // A headless run can save what the desktop looks like, for design checks.
   useEffect(() => {
@@ -189,10 +208,147 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     focus(moving ? current : state.stack.findLast(id => state.owner[id] === target) ?? null);
   }
 
+  const defaultLayoutMode: LayoutMode = tilingSettings.mode ?? (baseline ? "floating" : tiling.auto ? "columns" : "floating");
+  const defaultColumnWidth = widthPresetValue(tilingSettings.defaultWidth);
+  const activeLayoutMode = workspaceLayoutMode(state, state.active, defaultLayoutMode);
+  const stripKey = (workspace: number, outputName: string) => `${workspace}:${outputName}`;
+
+  function slidingMembers(workspace: number, outputName: string): number[] {
+    return windows
+      .filter(w =>
+        state.owner[w.id] === workspace &&
+        state.monitor[w.id] === outputName &&
+        state.root[w.id] === w.id &&
+        !state.boxes[w.id] &&
+        !state.modes[w.id]?.fullscreen &&
+        !state.modes[w.id]?.maximized &&
+        !isAuxiliaryClient(w),
+      )
+      .map(w => w.id);
+  }
+
+  function resolvedStrip(workspace: number, outputName: string, area: Rectangle) {
+    const key = stripKey(workspace, outputName);
+    const members = slidingMembers(workspace, outputName);
+    const focusHere = focused !== null && members.includes(focused) ? focused : null;
+    const synced = syncStrip(slidingStrips[key], members, focusHere, defaultColumnWidth);
+    const panningHere = panOverride.current?.key === key && panOverride.current.focusedId === current;
+    const laid = layoutStrip(
+      synced,
+      area,
+      tilingSettings.outerGap ?? tiling.outerGap,
+      tilingSettings.innerGap ?? tiling.innerGap,
+      panningHere ? null : focusHere,
+      !!tilingSettings.centerActive,
+    );
+    return { key, members, synced, laid };
+  }
+
+  function mutateActiveStrip(
+    transform: (strip: SlidingStrip, area: Rectangle, outerGap: number, innerGap: number) => SlidingStrip,
+    keepPan = false,
+  ) {
+    const out = activeOutput;
+    if (!out) return;
+    const key = stripKey(state.active, out.name);
+    const members = slidingMembers(state.active, out.name);
+    const focusHere = current !== null && members.includes(current) ? current : null;
+    const outerGap = tilingSettings.outerGap ?? tiling.outerGap;
+    const innerGap = tilingSettings.innerGap ?? tiling.innerGap;
+    if (keepPan) panOverride.current = { key, focusedId: current };
+    else panOverride.current = null;
+    setSlidingStrips(old => {
+      const synced = syncStrip(old[key], members, focusHere, defaultColumnWidth);
+      const updated = transform(synced, out.workArea, outerGap, innerGap);
+      return { ...old, [key]: updated };
+    });
+  }
+
   const switchWheel = useRef(wheelState());
   function wheelSwitch(event: StageWheelEvent) {
     for (const direction of wheelDirections(switchWheel.current, event, performance.now()))
       switchBy(direction);
+  }
+
+  const slidingWheelState = useRef(wheelState());
+  function wheelSlide(event: StageWheelEvent) {
+    if (activeLayoutMode !== "sliding") return;
+    for (const direction of wheelDirections(slidingWheelState.current, event, performance.now(), 40)) {
+      mutateActiveStrip((strip, area, outerGap, innerGap) =>
+        panStripCamera(strip, area, outerGap, innerGap, direction * Math.round(area.width * 0.22)),
+      true);
+    }
+  }
+
+  function setWorkspaceLayout(mode: LayoutMode) {
+    panOverride.current = null;
+    dispatch({ type: "workspaceMode", workspace: state.active, mode });
+    flashLayoutHud(`${layoutModeLabel(mode)} · WS ${index + 1}`);
+  }
+
+  function cycleWorkspaceLayout() {
+    setWorkspaceLayout(nextLayoutMode(activeLayoutMode));
+  }
+
+  function handleCycleColumnWidth() {
+    if (activeLayoutMode !== "sliding" || current === null) return;
+    let pct = 50;
+    mutateActiveStrip(strip => {
+      const next = cycleColumnWidth(strip, current);
+      pct = Math.round(next.width * 100);
+      return next.strip;
+    });
+    flashLayoutHud(`Column width · ${pct}%`);
+  }
+
+  function handleHorizontalFocus(delta: -1 | 1) {
+    if (activeLayoutMode === "sliding") {
+      const out = activeOutput;
+      if (!out) return;
+      const { synced } = resolvedStrip(state.active, out.name, out.workArea);
+      const targetId = focusAdjacentColumn(synced, current, delta);
+      if (targetId !== null) {
+        panOverride.current = null;
+        focus(targetId);
+      }
+      return;
+    }
+    if (current === null || !activeOutput) return;
+    const area = activeOutput.workArea;
+    if (activeLayoutMode === "floating") {
+      const half = tiles(area, 0, 0.5)[delta < 0 ? 0 : 1];
+      if (half) dispatch({ type: "place", id: current, box: half });
+    } else {
+      dispatch({ type: "snap", id: current, side: delta < 0 ? 0 : 1 });
+    }
+  }
+
+  function handleVerticalColumnFocus(delta: -1 | 1): boolean {
+    if (activeLayoutMode !== "sliding" || !activeOutput) return false;
+    const { synced } = resolvedStrip(state.active, activeOutput.name, activeOutput.workArea);
+    const targetId = focusInColumn(synced, current, delta);
+    if (targetId === null) return false;
+    focus(targetId);
+    return true;
+  }
+
+  function handleToggleTile() {
+    if (current === null || !activeOutput) return;
+    if (activeLayoutMode === "sliding") {
+      if (state.boxes[current] || state.modes[current]?.maximized) {
+        dispatch({ type: "tile", id: current });
+        flashLayoutHud("Tiled in strip");
+      } else {
+        const { laid } = resolvedStrip(state.active, activeOutput.name, activeOutput.workArea);
+        const box = laid.screenBoxes[current];
+        if (box) {
+          dispatch({ type: "place", id: current, box });
+          flashLayoutHud("Floating");
+        }
+      }
+      return;
+    }
+    dispatch({ type: "tile", id: current });
   }
 
   function finish(id?: number) {
@@ -283,10 +439,13 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       const height=Math.max(...outputs.map(o=>o.y+o.height))-y;
       const clients=state.order.flatMap((workspace,workspaceIndex)=>outputs.flatMap(output=>{
         const area=output.workArea;
-        const placements=arrange(state,windows,area,output.name,workspace,!baseline);
+        const wsMode=workspaceLayoutMode(state,workspace,defaultLayoutMode);
+        const slidingInfo=wsMode==="sliding" ? resolvedStrip(workspace,output.name,area) : null;
+        const placements=arrange(state,windows,area,output.name,workspace,wsMode==="columns");
         return windows.flatMap(w=>{
           if(!placements[w.id]) return [];
-          const placement=placements[w.id];
+          const slidingBox=slidingInfo?.laid.screenBoxes[w.id];
+          const placement=slidingBox ? {box:slidingBox,tiled:true} : placements[w.id];
           const {box,tiled}=frame(state,w.id,placement,area,output,w);
           const mode=state.modes[w.id];
           const savedBox=state.boxes[w.id];
@@ -317,8 +476,29 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     captureScreen: () => { finish(); setTimeout(() => void captureScreen(), 160); },
     toggleMaximize: () => { finish(); toggle("maximized"); },
     toggleFullscreen: () => { finish(); toggle("fullscreen"); },
-    toggleTile: () => { finish(); if (current !== null) dispatch({ type: "tile", id: current }); },
-    cycleTilingLayout: () => { finish(); dispatch({ type: "layout", output: activeOutput.name }); },
+    toggleTile: () => { finish(); handleToggleTile(); },
+    cycleTilingLayout: () => {
+      finish();
+      if (activeLayoutMode === "sliding") handleCycleColumnWidth();
+      else dispatch({ type: "layout", output: activeOutput.name });
+    },
+    cycleWorkspaceLayout: () => { finish(); cycleWorkspaceLayout(); },
+    setWorkspaceLayout: (mode) => { finish(); setWorkspaceLayout(mode); },
+    cycleColumnWidth: () => { finish(); handleCycleColumnWidth(); },
+    stackWindow: () => {
+      finish();
+      if (activeLayoutMode === "sliding" && current !== null) {
+        mutateActiveStrip(s => consumeIntoColumn(s, current, -1));
+        flashLayoutHud("Stacked into column");
+      }
+    },
+    unstackWindow: () => {
+      finish();
+      if (activeLayoutMode === "sliding" && current !== null) {
+        mutateActiveStrip(s => expelFromColumn(s, current));
+        flashLayoutHud("Unstacked to new column");
+      }
+    },
     openTerminal: () => { finish(); openDefaultTerminal(); },
   };
   const pluginBlocked = sharingPrompt || !!trigger || view!=="desktop";
@@ -335,89 +515,126 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
             onPointerEnter={() => setPointerOutput(output.name)} />
           {hasWallpaper && <Image src={wallpaper} fit="cover" width={output.width} height={output.height} />}
           {state.order.map((workspace, position) => {
-            const placements = arrange(state, windows, output.workArea, output.name, workspace, !baseline);
+            const wsMode = workspaceLayoutMode(state, workspace, defaultLayoutMode);
+            const area = output.workArea;
+            const slidingInfo = wsMode === "sliding" ? resolvedStrip(workspace, output.name, area) : null;
+            const placements = arrange(state, windows, area, output.name, workspace, wsMode === "columns");
             const active = workspace === state.active;
+            const renderWindowNode = (id: number, inStrip: boolean) => {
+              const placement = inStrip
+                ? (slidingInfo?.laid.stripBoxes[id] ? { box: slidingInfo.laid.stripBoxes[id]!, tiled: true } : undefined)
+                : placements[id];
+              if (!placement) return null;
+              const cam = inStrip ? (slidingInfo?.laid.camera ?? 0) : 0;
+              const mode = state.modes[id];
+              const clientWin = windows.find(w => w.id === id);
+              const { box, tiled } = frame(state, id, placement, area, output, clientWin);
+              const fixed = mode?.fullscreen || mode?.maximized;
+              const screenDragEvent = (e: StageDragEvent): StageDragEvent =>
+                cam ? { ...e, x: e.x - cam } : e;
+              const snap = (e: StageDragEvent) => {
+                if (state.root[id] !== id) return null;
+                const se = screenDragEvent(e);
+                return edge(area, se.x + (se.grabX ?? 0), se.y + (se.grabY ?? 0));
+              };
+              function resize(e: StageResizeEvent, end: boolean) {
+                if (inStrip && e.edges && (e.edges & (4 | 8))) {
+                  const key = stripKey(workspace, output.name);
+                  const outerGap = tilingSettings.outerGap ?? tiling.outerGap;
+                  const innerGap = tilingSettings.innerGap ?? tiling.innerGap;
+                  setSlidingStrips(old => {
+                    const synced = syncStrip(old[key], slidingMembers(workspace, output.name), id, defaultColumnWidth);
+                    return { ...old, [key]: resizeColumnPixelWidth(synced, id, e.width, area, outerGap, innerGap) };
+                  });
+                  return;
+                }
+                const left = box.x === area.x + tiling.outerGap;
+                if (tiled && !inStrip && e.edges && (e.edges & (left ? 8 : 4))) {
+                  const client = (first: boolean) => windows.find(w => placements[w.id]?.tiled &&
+                    (placements[w.id].box.x === area.x + tiling.outerGap) === first);
+                  const ratio = divider(area, left ? e.x + e.width : e.x - tiling.innerGap, client(true), client(false));
+                  dispatch({type:"split", output:output.name, ratio});
+                } else if (end || tiled) {
+                  const {x,y,width,height} = e;
+                  dispatch({type:"place", id, box:{x: x - cam, y, width, height}});
+                }
+              }
+              return (
+                <Window key={id} window={id} {...box} tiled={tiled} movable={!mode?.fullscreen}
+                  onPointerEnter={() => setPointerOutput(output.name)}
+                  maximized={!!mode?.maximized && !mode.fullscreen} fullscreen={!!mode?.fullscreen}
+                  resizable={fixed ? false : tiled ? "request" : true} resizeBorder={fixed ? 0 : 6}
+                  interactive={active} radius={fixed ? 0 : theme.radius} shadow={fixed ? undefined : elevation.window}
+                  border={{ width: fixed ? 0 : 1, color: current === id ? theme.accent : color.border }}
+                  onMaximizeRequest={({value}) => dispatch({type:"mode", id, mode:"maximized", value:!!value})}
+                  onFullscreenRequest={({value}) => dispatch({type:"mode", id, mode:"fullscreen", value:!!value})}
+                  onActivateRequest={() => {
+                    if (!active) dispatch({ type: "switch", delta: position - index });
+                    focus(id);
+                  }}
+                  onDragStart={() => { clearEdgeHold(); edgeSwitched.current = false; }}
+                  onDrag={e => {
+                    const se = screenDragEvent(e);
+                    setDrag({id,source:output.name,box:{...box,x:output.x+se.x,y:output.y+se.y}});
+                    if (dragTarget(outputs,output,se)?.output !== output) {
+                      clearEdgeHold();
+                      setPreview(null);
+                      return;
+                    }
+                    const side = snap(e);
+                    const snapRatio = wsMode === "columns" ? state.splits[workspace]?.[output.name] : 0.5;
+                    const target = side === null ? null : side === "top" ? area :
+                      tiles(area, wsMode === "columns" ? layoutIndex(state, output.name, workspace) : 0, snapRatio)[side];
+                    setPreview(target ? {output:output.name, box:target} : null);
+                    armEdgeHold(edgeBand(area, se.x + (se.grabX ?? 0)), id, output.name);
+                  }}
+                  onDragEnd={e => {
+                    clearEdgeHold();
+                    edgeSwitched.current = false;
+                    setPreview(null);
+                    setDrag(null);
+                    const se = screenDragEvent(e);
+                    const drop = dragTarget(outputs,output,se);
+                    if (!drop) return;
+                    setPointerOutput(drop.output.name);
+                    if (drop.output !== output || mode?.maximized) {
+                      const restored = mode?.maximized ? state.boxes[id] : undefined;
+                      const width = mode?.maximized ? restored?.width ?? Math.round(area.width*.75) : box.width;
+                      const height = mode?.maximized ? restored?.height ?? Math.round(area.height*.75) : box.height;
+                      const x = drop.pointerX - (se.grabX ?? 0)*width/box.width;
+                      const y = drop.pointerY - (se.grabY ?? 0)*height/box.height;
+                      dispatch({type:"monitor",id,output:drop.output.name,box:{x,y,width,height}});
+                      focus(id);
+                      return;
+                    }
+                    const side = snap(e);
+                    if (side === "top") dispatch({type:"mode", id, mode:"maximized", value:true});
+                    else if (side !== null) {
+                      if (wsMode === "columns") dispatch({type:"snap", id, side});
+                      else {
+                        const half = tiles(area, 0, 0.5)[side];
+                        if (half) dispatch({type:"place", id, box:half});
+                      }
+                    } else dispatch({type:"place", id, box:{...box, x:se.x, y:se.y}});
+                  }}
+                  onResize={tiled ? e => resize(e, false) : undefined}
+                  onResizeEnd={e => resize(e, true)} />
+              );
+            };
+            const stripIds = slidingInfo ? new Set(Object.keys(slidingInfo.laid.stripBoxes).map(Number)) : null;
             return (
               <Group key={workspace} width={output.width} height={output.height} clip
                 x={(position - index + (progress ?? 0)) * output.width}
                 transition={progress === null ? slide : instant}>
-                {state.stack.map(id => {
-                  const placement = placements[id];
-                  if (!placement) return null;
-                  const area = output.workArea;
-                  const mode = state.modes[id];
-                  const clientWin = windows.find(w => w.id === id);
-                  const { box, tiled } = frame(state, id, placement, area, output, clientWin);
-                  const fixed = mode?.fullscreen || mode?.maximized;
-                  const snap = (e: StageDragEvent) => baseline || state.root[id] !== id ? null :
-                    edge(area, e.x + (e.grabX ?? 0), e.y + (e.grabY ?? 0));
-                  function resize(e: StageResizeEvent, end: boolean) {
-                    const left = box.x === area.x + tiling.outerGap;
-                    if (tiled && e.edges && (e.edges & (left ? 8 : 4))) {
-                      const client = (first: boolean) => windows.find(w => placements[w.id]?.tiled &&
-                        (placements[w.id].box.x === area.x + tiling.outerGap) === first);
-                      const ratio = divider(area, left ? e.x + e.width : e.x - tiling.innerGap, client(true), client(false));
-                      dispatch({type:"split", output:output.name, ratio});
-                    } else if (end || tiled) {
-                      const {x,y,width,height} = e;
-                      dispatch({type:"place", id, box:{x,y,width,height}});
-                    }
-                  }
-                  return (
-                    <Window key={id} window={id} {...box} tiled={tiled} movable={!mode?.fullscreen}
-                      onPointerEnter={() => setPointerOutput(output.name)}
-                      maximized={!!mode?.maximized && !mode.fullscreen} fullscreen={!!mode?.fullscreen}
-                      resizable={fixed ? false : tiled ? "request" : true} resizeBorder={fixed ? 0 : 6}
-                      interactive={active} radius={fixed ? 0 : theme.radius} shadow={fixed ? undefined : elevation.window}
-                      border={{ width: fixed ? 0 : 1, color: current === id ? theme.accent : color.border }}
-                      onMaximizeRequest={({value}) => dispatch({type:"mode", id, mode:"maximized", value:!!value})}
-                      onFullscreenRequest={({value}) => dispatch({type:"mode", id, mode:"fullscreen", value:!!value})}
-                      onActivateRequest={() => {
-                        if (!active) dispatch({ type: "switch", delta: position - index });
-                        focus(id);
-                      }}
-                      onDragStart={() => { clearEdgeHold(); edgeSwitched.current = false; }}
-                      onDrag={e => {
-                        setDrag({id,source:output.name,box:{...box,x:output.x+e.x,y:output.y+e.y}});
-                        if (baseline) return;
-                        if (dragTarget(outputs,output,e)?.output !== output) {
-                          clearEdgeHold();
-                          setPreview(null);
-                          return;
-                        }
-                        const side = snap(e);
-                        const target = side === null ? null : side === "top" ? area :
-                          tiles(area, layoutIndex(state, output.name, workspace), state.splits[workspace]?.[output.name])[side];
-                        setPreview(target ? {output:output.name, box:target} : null);
-                        armEdgeHold(edgeBand(area, e.x + (e.grabX ?? 0)), id, output.name);
-                      }}
-                      onDragEnd={e => {
-                        clearEdgeHold();
-                        edgeSwitched.current = false;
-                        setPreview(null);
-                        setDrag(null);
-                        const drop = dragTarget(outputs,output,e);
-                        if (!drop) return;
-                        setPointerOutput(drop.output.name);
-                        if (drop.output !== output || baseline || mode?.maximized) {
-                          const restored = mode?.maximized ? state.boxes[id] : undefined;
-                          const width = mode?.maximized ? restored?.width ?? Math.round(area.width*.75) : box.width;
-                          const height = mode?.maximized ? restored?.height ?? Math.round(area.height*.75) : box.height;
-                          const x = drop.pointerX - (e.grabX ?? 0)*width/box.width;
-                          const y = drop.pointerY - (e.grabY ?? 0)*height/box.height;
-                          dispatch({type:"monitor",id,output:drop.output.name,box:{x,y,width,height}});
-                          focus(id);
-                          return;
-                        }
-                        const side = snap(e);
-                        if (side === "top") dispatch({type:"mode", id, mode:"maximized", value:true});
-                        else if (side !== null) dispatch({type:"snap", id, side});
-                        else dispatch({type:"place", id, box:{...box, x:e.x, y:e.y}});
-                      }}
-                      onResize={tiled ? e => resize(e, false) : undefined}
-                      onResizeEnd={e => resize(e, true)} />
-                  );
-                })}
+                {slidingInfo && (
+                  <Group width={Math.max(output.width, slidingInfo.laid.total + 2 * (tilingSettings.outerGap ?? tiling.outerGap) + area.x)}
+                    height={output.height}
+                    x={-slidingInfo.laid.camera}
+                    transition={slide}>
+                    {state.stack.filter(id => stripIds?.has(id)).map(id => renderWindowNode(id, true))}
+                  </Group>
+                )}
+                {state.stack.filter(id => !stripIds?.has(id)).map(id => renderWindowNode(id, false))}
               </Group>
             );
           })}
@@ -432,8 +649,18 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
           {edgeHint?.output === output.name && <Rect
             x={edgeHint.side < 0 ? 0 : output.width - 4} y={0} width={4} height={output.height}
             fill={theme.accent} interactive={false} />}
-          {!baseline && preview?.output === output.name && <Rect {...preview.box} interactive={false} radius={10}
+          {preview?.output === output.name && <Rect {...preview.box} interactive={false} radius={10}
             fill={theme.accent+"44"} border={{width:2,color:theme.accent}} />}
+          {layoutToast && output.name === activeOutput.name && (() => {
+            const pillW = Math.max(180, layoutToast.text.length * 8 + 40);
+            return <Rect x={Math.round((output.width - pillW) / 2)} y={output.height - 64}
+              width={pillW} height={36} radius={radius.pill}
+              fill={glassFill} blur={blur || undefined} border={border} shadow={elevation.popup}
+              interactive={false}>
+              <Text y={10} width={pillW} align="center" {...type.label} font={type.mono}
+                color={color.text} interactive={false}>{layoutToast.text}</Text>
+            </Rect>;
+          })()}
         </Screen>
       ))}
       {activeUtility && utilityOutput && (
@@ -520,24 +747,46 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       {!trigger && <Shortcut keys="Super+space" onPress={() => setView(view === "apps" ? "desktop" : "apps")} />}
       {!trigger && <Shortcut keys="Super+a" onPress={() => setView(view === "apps" ? "desktop" : "apps")} />}
       {!trigger && !sharingPrompt && <WheelBinding modifiers="super" onWheel={wheelSwitch} />}
+      {!trigger && !sharingPrompt && <WheelBinding modifiers={["super", "shift"]} onWheel={wheelSlide} />}
       {view === "desktop" && !trigger && !popup && <>
         {(["Super+w","Alt+Tab","Super+Tab"] as const).filter(key => !baseline || key !== "Super+w").map(key =>
           <Shortcut key={key} keys={key} onPress={() => setTrigger(key)} />)}
         <Shortcut keys="Alt+F10" onPress={() => toggle("maximized")} />
-        <Shortcut keys="Super+Up" onPress={() => toggle("maximized", true)} />
-        <Shortcut keys="Super+Down" onPress={() => toggle("maximized", false)} />
+        <Shortcut keys="Super+Up" onPress={() => { if (!handleVerticalColumnFocus(-1)) toggle("maximized", true); }} />
+        <Shortcut keys="Super+Down" onPress={() => { if (!handleVerticalColumnFocus(1)) toggle("maximized", false); }} />
+        <Shortcut keys="Super+Left" onPress={() => handleHorizontalFocus(-1)} />
+        <Shortcut keys="Super+Right" onPress={() => handleHorizontalFocus(1)} />
+        <Shortcut keys="Super+Ctrl+Left" onPress={() => {
+          if (activeLayoutMode === "sliding" && current !== null) mutateActiveStrip(s => moveColumn(s, current, -1));
+        }} />
+        <Shortcut keys="Super+Ctrl+Right" onPress={() => {
+          if (activeLayoutMode === "sliding" && current !== null) mutateActiveStrip(s => moveColumn(s, current, 1));
+        }} />
+        <Shortcut keys="Super+r" onPress={handleCycleColumnWidth} />
+        <Shortcut keys="Super+bracketleft" onPress={() => {
+          if (activeLayoutMode === "sliding" && current !== null) {
+            mutateActiveStrip(s => consumeIntoColumn(s, current, -1));
+            flashLayoutHud("Stacked into column");
+          }
+        }} />
+        <Shortcut keys="Super+bracketright" onPress={() => {
+          if (activeLayoutMode === "sliding" && current !== null) {
+            mutateActiveStrip(s => expelFromColumn(s, current));
+            flashLayoutHud("Unstacked to new column");
+          }
+        }} />
+        <Shortcut keys="Super+Shift+l" onPress={cycleWorkspaceLayout} />
         <Shortcut keys="Super+f" onPress={() => toggle("fullscreen")} />
         <PointerBinding button="left" modifiers="super" action="move" />
         <PointerBinding button="right" modifiers="super" action="resize" />
         <Shortcut keys="Super+Return" onPress={openDefaultTerminal} />
         <Shortcut keys="Super+Shift+Left" onPress={() => sendToMonitor(-1)} />
         <Shortcut keys="Super+Shift+Right" onPress={() => sendToMonitor(1)} />
-        {!baseline && <>
-        <Shortcut keys="Super+Shift+t" onPress={() => dispatch({ type: "layout", output: activeOutput.name })} />
-        <Shortcut keys="Super+t" onPress={() => {
-          if (current !== null) dispatch({ type: "tile", id: current });
+        <Shortcut keys="Super+Shift+t" onPress={() => {
+          if (activeLayoutMode === "sliding") handleCycleColumnWidth();
+          else dispatch({ type: "layout", output: activeOutput.name });
         }} />
-        </>}
+        <Shortcut keys="Super+t" onPress={handleToggleTile} />
         <Shortcut keys="Alt+F4" onPress={() => { if (current !== null) close(current); }} />
         {["PageUp", "PageDown"].map((key, i) =>
           <Shortcut key={key} keys={`Super+${key}`} onPress={() => switchBy(i ? 1 : -1)} />)}

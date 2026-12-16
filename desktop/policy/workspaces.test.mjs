@@ -288,3 +288,13 @@ test("auxiliary dialogs, file choosers, fixed-size prompts, and HUD bars float a
   assert.equal(framed.box.width, 420);
   assert.equal(framed.box.height, 220);
 });
+
+test("workspaceMode switches per-workspace layout modes and cleans up pruned workspaces", () => {
+  let s = displays(initial, [1, 2]);
+  s = reduce(s, { type: "move", id: 2, workspace: 2 });
+  assert.equal(wm.workspaceLayoutMode(s, 1, "floating"), "floating");
+  s = reduce(s, { type: "workspaceMode", workspace: 1, mode: "sliding" });
+  s = reduce(s, { type: "workspaceMode", workspace: 2, mode: "columns" });
+  assert.equal(wm.workspaceLayoutMode(s, 1, "floating"), "sliding");
+  assert.equal(wm.workspaceLayoutMode(s, 2, "floating"), "columns");
+});

@@ -26,7 +26,7 @@ preferences.
 | `shell/Settings.tsx` | Native Desktop Settings sheet: profile sections and plugin management |
 | `policy/settingsForm.ts` | Pure form schema types, panel fitting and field parsing |
 | `system/profile.ts` | CLI bridge to the profile validator and plugin registry |
-| `policy/` | Pure reducers and their tests: workspaces, overview/search, displays, dock order, idle, sharing, switching |
+| `policy/` | Pure reducers and their tests: workspaces, sliding tiles, overview/search, displays, dock order, idle, sharing, switching |
 | `shell/` | Surfaces: Panel, Dock, Overview, Switchboard, Session, Services, Displays, SharePicker, Authorization, Vitals |
 | `system/` | Vendored platform modules (applications, notifications, polkit, network, sound, power, media) and Python helpers |
 | `ui/` | Design tokens, primitives, motion and the token contract test |

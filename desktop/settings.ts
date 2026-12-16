@@ -4,6 +4,16 @@ import { basename, dirname, join } from "node:path";
 
 // Raw SDK runs and the headless suite can run without a captured GNOME profile.
 const defaults = {
+  tiling: {
+    mode: "columns" as "floating" | "columns" | "sliding",
+    auto: true,
+    innerGap: 16,
+    outerGap: 16,
+    edge: 12,
+    ratios: [0.33, 0.67, 0.20512820512820512],
+    defaultWidth: "half" as "third" | "half" | "two-thirds" | "full",
+    centerActive: false,
+  },
   dock: {visible:true, iconSize:32, opacity:93, appsAtTop:false, trash:true},
   theme: {language:"lens", compact:false, accent:"#89b4ff", background:"#101014", radius:12, slideMs:220,
     glass:true, uiFont:"Inter", monoFont:"JetBrains Mono", reduceMotion:false},
@@ -64,6 +74,7 @@ function readProfile(): unknown {
 }
 const profile = merge(defaults, readProfile());
 const resolved = baseline ? merge(profile, {
+  tiling: {mode: "floating" as const, auto: false},
   theme: {compact:false},
   // Captured GNOME extras do not override the floating panel's geometry.
   panel: {
@@ -77,7 +88,7 @@ const resolved = baseline ? merge(profile, {
   switcher: {trackUsage:false},
   session: {stayAwake:false, notificationsRight:false},
 }) : profile;
-export const {dock,theme,panel,switcher,session} = resolved;
+export const {tiling: tilingSettings,dock,theme,panel,switcher,session} = resolved;
 // The app list is optional; navigation and system islands always occupy the rail.
 export const placement: import("./policy/panelLayout.js").Placement = panel;
 export const form = theme.language === "form";

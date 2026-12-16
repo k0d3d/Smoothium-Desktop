@@ -88,6 +88,11 @@ export interface LauncherActions {
   toggleFullscreen:()=>void;
   toggleTile:()=>void;
   cycleTilingLayout:()=>void;
+  cycleWorkspaceLayout:()=>void;
+  setWorkspaceLayout:(mode:"floating"|"columns"|"sliding")=>void;
+  cycleColumnWidth:()=>void;
+  stackWindow:()=>void;
+  unstackWindow:()=>void;
   openTerminal:()=>void;
 }
 /** A plugin-provided App Launcher composable (Raycast/Spotlight/Vicinae style).

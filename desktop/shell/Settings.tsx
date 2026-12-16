@@ -26,6 +26,7 @@ const thumbMotion = motionFor("snappy");
 const labels: Record<string, string> = {
   accent: "Accent color", background: "Panel and dock color", language: "Design language",
   compact: "Compact layout", radius: "Corner radius (px)", ratios: "Column fractions",
+  mode: "Default layout mode", defaultWidth: "Sliding column width", centerActive: "Center active column",
   visible: "Show dock", idleSeconds: "Lock after (seconds, 0 for never)", stayAwake: "Stay awake",
   terminal: "Default terminal", notificationsPosition: "Notification position",
 };

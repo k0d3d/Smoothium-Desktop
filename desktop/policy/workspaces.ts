@@ -14,6 +14,7 @@ export interface State {
   root: Record<number, number>;
   layouts: Record<number, Record<string, number>>;
   splits: Record<number, Record<string, number>>;
+  workspaceModes?: Record<number, "floating" | "columns" | "sliding">;
   modes: Record<number, { maximized?: boolean; fullscreen?: boolean }>;
   pinned: Record<number, 0 | 1>;
 }
@@ -21,7 +22,7 @@ export interface State {
 export const initial: State = {
   instance: null, active: 1, nextId: 2, order: [1], owner: {}, stack: [], boxes: {},
   monitor: {}, home: {}, root: {}, layouts: {},
-  splits: {}, modes: {}, pinned: {},
+  splits: {}, workspaceModes: {}, modes: {}, pinned: {},
 };
 
 type Action =
@@ -37,6 +38,7 @@ type Action =
   | { type: "raise"; id: number }
   | { type: "place"; id: number; box: Box }
   | { type: "reorder"; workspace: number; toIndex: number }
+  | { type: "workspaceMode"; workspace?: number; mode: "floating" | "columns" | "sliding" }
   | {
       type: "restore";
       id: number;
@@ -60,11 +62,13 @@ function normalize(state: State): State {
   else if (order.at(-2) === state.active && !occupied.has(state.active)) order.pop();
   const layouts = { ...state.layouts };
   const splits = { ...state.splits };
+  const workspaceModes = { ...(state.workspaceModes ?? {}) };
   for (const id of state.order) if (!order.includes(id)) {
     delete layouts[id];
     delete splits[id];
+    delete workspaceModes[id];
   }
-  return { ...state, order, nextId, layouts, splits };
+  return { ...state, order, nextId, layouts, splits, workspaceModes };
 }
 
 function familyMove<T>(state: State, id: number, source: Record<number, T>, value: T) {
@@ -213,6 +217,14 @@ export function reduce(state: State, action: Action): State {
       order.splice(targetIndex, 0, moved!);
       return normalize({ ...state, order });
     }
+    case "workspaceMode": {
+      const ws = action.workspace ?? state.active;
+      if (!state.order.includes(ws)) return state;
+      return {
+        ...state,
+        workspaceModes: { ...(state.workspaceModes ?? {}), [ws]: action.mode },
+      };
+    }
     case "restore": {
       const { id } = action;
       if (!state.owner[id] || state.root[id] !== id) return state;
@@ -290,6 +302,14 @@ export const tiling: {auto:boolean; innerGap:number; outerGap:number; ratios:num
 const {innerGap,outerGap:gap,ratios} = tiling;
 export function layoutIndex(state: State, output: string, workspace: number) {
   return (state.layouts[workspace]?.[output] ?? 0) % ratios.length;
+}
+
+export function workspaceLayoutMode(
+  state: State,
+  workspace: number,
+  fallback: "floating" | "columns" | "sliding" = "columns",
+): "floating" | "columns" | "sliding" {
+  return state.workspaceModes?.[workspace] ?? fallback;
 }
 
 export function tiles(area: Rectangle, index: number, ratio = ratios[index] ?? ratios[0]): Rectangle[] {

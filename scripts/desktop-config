@@ -27,10 +27,17 @@ limits = {
 
 choices = {"theme.language": ("lens","form"), "panel.edge": ("right","left","top","bottom","free"),
            "panel.align": ("center","start","end"),
+           "tiling.mode": ("floating","columns","sliding"),
+           "tiling.defaultWidth": ("third","half","two-thirds","full"),
            "session.notificationsPosition": ("bottom-right","top-right","top-center","bottom-center","bottom-left","top-left")}
 
 def panel_defaults(profile):
     profile["theme"].setdefault("language","lens")
+    if "tiling" in profile:
+        default_mode = "columns" if profile["tiling"].get("auto", True) else "floating"
+        profile["tiling"].setdefault("mode", default_mode)
+        profile["tiling"].setdefault("defaultWidth", "half")
+        profile["tiling"].setdefault("centerActive", False)
     if "session" in profile:
         profile["session"].setdefault("terminal","zellij terminal")
         profile["session"].setdefault("notificationsPosition","bottom-right")
@@ -163,7 +170,9 @@ LABELS = {
     "notificationsRight":"Align banners to the right","lockOnSleep":"Lock on suspend",
     "notificationsPosition":"Notification position",
     "terminal":"Default terminal",
-    "tiling.edge":"Snap distance (px)","panel.edge":"Panel edge",
+    "tiling.edge":"Snap distance (px)","tiling.mode":"Default layout mode",
+    "tiling.defaultWidth":"Sliding column width","tiling.centerActive":"Center active column",
+    "panel.edge":"Panel edge",
     "align":"Panel alignment","offset":"Offset along edge (px)",
     "horizontal":"Horizontal when free","rtl":"Right-to-left reading order",
     "size":"Panel size (px)","iconSize":"Icon size (px)",
