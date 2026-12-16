@@ -17,7 +17,11 @@ preferences.
 | `desktop.tsx` | World entry: input, window policy wiring, screen chrome, capture, shims |
 | `plugins/screenshot/` | Bundled native region selector, local OCR, clipboard and PNG export |
 | `plugins/altscape/` | Native window switcher and Desktop Overview layout composable |
+| `plugins/keystroke/` | Raycast/Vicinae-inspired composable command palette and app launcher (`Super+Space`) |
+| `plugins/clipboard/` | Searchable text & image clipboard history service, panel sheet and `Super+Shift+V` overlay |
+| `plugins/window-session/` | Background geometry memory and optional login session relaunch service |
 | `plugins/kdeconnect/` | Native KDE Connect panel face and GSConnect-backed device sheet |
+| `plugins/workspaces/` | Optional workspace indicator panel plugin (disabled by default) |
 | `settings.ts` | Profile merge, baseline gate, built-in defaults and dock reserve |
 | `shell/Settings.tsx` | Native Desktop Settings sheet: profile sections and plugin management |
 | `policy/settingsForm.ts` | Pure form schema types, panel fitting and field parsing |
@@ -31,9 +35,12 @@ preferences.
 ### System tray and KDE Connect
 
 The panel’s tray face opens **System tray**: live StatusNotifierItem/AppIndicator
-icons with tooltips and attention marks. Left-click activates an item; right-click
-opens its DBusMenu-backed tray menu in the sheet, including checkmarks,
-separators and submenus. Scroll and secondary actions are forwarded on the bus.
+icons with tooltips, process-name resolution for generic Electron `*_status_icon_*`
+entries, and attention marks. Left-click activates an item (automatically falling
+back to its DBusMenu when an app does not implement `Activate`, such as Electron
+tray icons); right-click or the menu button opens its DBusMenu-backed tray menu
+in the sheet, including checkmarks, separators and submenus, safe across
+multi-monitor panels. Scroll and secondary actions are forwarded on the bus.
 
 ### KDE Connect
 
@@ -62,11 +69,14 @@ device or root daemon is needed. GSConnect only shares control when its
 ### Plugins
 
 Plugins are components mounted into declared slots by `PluginHost` —
-`panel`, `quick-settings`, `actions`, `shortcuts`, `overlay` and `overview`.
-Built-ins are fallback components rather than shell branches, so for example
-the Super Overview is the last enabled overview component (Altscape when
-active, otherwise the built-in Overview). See
-[docs/plugin-system.md](../docs/plugin-system.md) for the composition rules.
+`panel`, `quick-settings`, `actions`, `shortcuts`, `overlay`, `overview`,
+`launcher` and `service`.
+Built-ins are fallback components rather than shell branches, so the Super
+Overview is the last enabled `overview` component (Altscape when active,
+otherwise the built-in Overview) and the `Super+Space` / `Super+A` app launcher
+is the last enabled `launcher` component (Keystroke when active, otherwise the
+built-in app grid). See [docs/plugin-system.md](../docs/plugin-system.md) for
+the composition rules.
 
 Open **Desktop Settings → Plugins** to install a folder, inspect permissions,
 enable or disable a plugin, change its settings or update it from its local
@@ -111,14 +121,25 @@ reload.
 ## Floating panel
 
 The application dock lives between navigation and the tray on the primary
-output. `Super+F10` focuses the panel; Tab moves between actions, Return
-activates and Escape dismisses. Scroll the workspace dots to switch. Holding
-Super while scrolling switches workspaces anywhere, including in Overview; with
-an Overview open, plain scrolling also switches workspaces. In the Altscape
-switcher, plain scrolling still moves the window selection. Click a
+output (matching installed `.desktop`, Flatpak, and Snap app IDs to pinned
+entries). `Super+F10` focuses the panel; Tab moves between actions, Return
+activates and Escape dismisses. `Super+Space` (and `Super+A` or the dock Apps
+button) opens the composable app launcher (**Keystroke** by default). Holding
+Super while scrolling switches workspaces anywhere; in Altscape Overview, mouse
+wheel behavior is configurable (`edge-switch` cycles windows to the first/last
+window then spills into the adjacent workspace on sequence layouts, or
+`ctrl-windows` binds `Ctrl+Scroll` to windows and plain scroll to workspaces),
+and clicking empty space enters the active workspace focusing the selected or
+most-recently-used window. Reorder workspaces by dragging workspace tiles in
+Overview or pressing `Super+Ctrl+PageUp` / `Super+Ctrl+PageDown`. Click a
 running app to focus it or choose a window. Right-click for previews and
-pinning, Shift-click to cycle, middle-click to launch. Right-click the clock
-for notifications. `Super+S` opens Quick controls.
+pinning, Shift-click to cycle, middle-click to launch. Clicking the clock opens
+grouped notifications above the calendar; clicking a notification attends to
+and clears it. `Super+S` opens Quick controls (including multi-NIC Wi-Fi
+adapter switching & persistence and an icon-driven Power menu). Floating
+dialogs, XDG portal file choosers, fixed-size prompts and compact HUD toolbars
+automatically stay floating at their natural bounds and are excluded from
+auto-tiling and maximized session restores.
 
 Open Desktop Settings from the gear in Quick controls (`Super+S`). Choose Lens
 or Form under Appearance. Set the edge, alignment and offset under Panel & Dock. Free placement uses X, Y and

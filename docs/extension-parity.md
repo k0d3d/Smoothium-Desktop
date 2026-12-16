@@ -15,7 +15,7 @@ The original capture listed 20 extensions. GNOME's enabled list changed more tha
 | Vitals | Linux memory and CPU usage sampled every five seconds on panels at least 900px wide. Other sensors deferred. |
 | Caffeine | Stay Awake inhibits compositor idle; manual and suspend locks remain independent. Timer presets and app rules deferred. |
 | Bluetooth Battery Meter | Quick Settings shows connected devices reporting a BlueZ battery percentage; needs hardware verification. |
-| Clipboard History | Searchable in-memory text history. No disk history import or automatic paste. |
+| Clipboard History | Dedicated `clipboard` built-in plugin with searchable text + PNG/JPEG/WebP image history, thumbnails, `Super+Shift+V` overlay, and direct paste (`Ctrl+Enter` via `wtype`) inside Keystroke. |
 | AppIndicator Support | StatusNotifierItem watcher/host with live named and pixmap icons, tooltips, attention state, activation, secondary/scroll requests, and an in-shell DBusMenu renderer for tray menus. |
 | Ubuntu AppIndicators | Shares the same watcher to avoid competing bus owners. |
 | GSConnect / KDE Connect | Native KDE Connect panel face and sheet reuse the installed GSConnect D-Bus service: paired device list, battery state, pair, ring, ping, share clipboard and a link to GSConnect preferences for pairing/SMS. Phone **Remote Input** works through GSConnect's mousepad plugin: `~/.local/bin/ydotool` and `wtype` link to `smoothium-input`, which drives the compositor's trusted virtual pointer/keyboard helper for motion, clicks, drag, scroll, keys and UTF-8 text. No device keys are migrated. |
@@ -23,7 +23,7 @@ The original capture listed 20 extensions. GNOME's enabled list changed more tha
 | Desktop Icons NG | Deferred: needs a managed desktop surface and file operations. |
 | Snap prompting | Deferred to the distribution service; no custom grant UI. |
 | Snap search | Installed desktop entries are searchable. Store search provider deferred. |
-| Web search | Deferred; overview queries remain local. |
+| Web search | Supported in the built-in **Keystroke** composable launcher (`Super+Space`) via quicklinks (`gh `, `yt `, `g `, `ddg `, `wiki `, `npm `, `mdn `, `r `, `? `) and configurable fallback search engine. |
 
 The profile also contains Smoothium defaults where GNOME has no direct equivalent, including a 9px window radius, 220ms workspace slide, 400ms switcher preview and 2s minimum visit. Reset applies the translated profile, not every setting in the snapshot.
 

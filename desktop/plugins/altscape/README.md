@@ -11,7 +11,7 @@ Built-in native window switcher and Desktop Overview plugin with 12 live-preview
 
 ## Entry Points
 
-1. **Desktop Overview (`Super`):** Replaces the built-in windows Overview through the `overview` slot on the monitor under the pointer. Use **Apps ›** or `Super+A` to open the built-in app grid. Disable Altscape to fall back to the built-in windows Overview.
+1. **Desktop Overview (`Super`):** Replaces the built-in windows Overview through the `overview` slot on the monitor under the pointer. Use **Apps**, `Super+Space`, or `Super+A` to open the composable app launcher (Keystroke by default, or the built-in app grid). Disable Altscape to fall back to the built-in windows Overview.
 2. **Window Switcher (`Super+Alt+Tab` / `Super+Alt+Shift+Tab`):** Opens the modal switcher overlay. Hold `Super+Alt` and tap `Tab` to step; release `Alt` to switch when **Switch on release** is enabled. Plain `Alt+Tab` still opens Switchboard.
 3. **Panel Gallery:** Click the Altscape icon on the panel to preview all 12 animated layouts, switch layouts immediately, or tune motion & settings.
 
@@ -24,6 +24,7 @@ Built-in native window switcher and Desktop Overview plugin with 12 live-preview
 - **Mouse wheel:** Configurable via `scroll-mode`:
   - `edge-switch` (default): On window-cycling layouts (`carousel`, `strip`, `ring`, `stack`, `fan`, `dock`, `list`), scrolling cycles windows until the first or last window and then spills smoothly into the adjacent workspace (landing on its first window scrolling forward, or its last window scrolling backward); `Ctrl+Scroll` jumps workspaces directly. On grid layouts (`grid`, `overview`, `spread`, `columns`, `compact`), scrolling switches workspaces and `Ctrl+Scroll` cycles windows.
   - `ctrl-windows`: Scrolling always switches workspaces, and `Ctrl+Scroll` cycles windows on every layout.
+- **Backdrop click:** Clicking outside any window card in Overview enters the active workspace, focusing the currently highlighted window if it belongs to that workspace (e.g. after scrolling in Carousel), otherwise the most-recently-used window on that workspace, or simply closing Overview on an empty workspace.
 - **Screenshots:** Screenshot capture (`Super+Shift+R`, `Super+Shift+S`, `Print`) works directly on top of Altscape Overviews.
 
 ## Keyboard Shortcuts (while open)
