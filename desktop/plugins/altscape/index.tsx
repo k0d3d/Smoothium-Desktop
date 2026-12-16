@@ -27,11 +27,14 @@ import { OverviewProvider } from "./overview.js";
 import { AltscapeStage } from "./stage.js";
 
 function Switcher(props: OverlayProps) {
-  const { target, blocked, subscribe, settings, workspaces: ws, Action, tokens, form } = props;
+  const { outputs, target, blocked, subscribe, settings, workspaces: ws, Action, tokens, form } = props;
   const focused = useFocusedWindow();
   const modifiers = useModifiers();
   const held = useRef(false);
   const [open, setOpen] = useState(false);
+  const [pinnedOutputName, setPinnedOutputName] = useState<string | null>(null);
+  const activeTarget =
+    (open && pinnedOutputName ? outputs.find((o) => o.name === pinnedOutputName) : null) ?? target;
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const [turn, setTurn] = useState(0);
@@ -43,7 +46,11 @@ function Switcher(props: OverlayProps) {
 
   const activeOpen = open && !blocked;
   const { clients: windows, aspect } = activeOpen ? ws.windows() : { clients: [], aspect: 16 / 9 };
-  const shown = ordered(windows, ws.stack, ws.active, scope, monitorScope, target.name).filter((w) =>
+  const stageAspect =
+    monitorScope === "current"
+      ? activeTarget.width / Math.max(1, activeTarget.height)
+      : aspect;
+  const shown = ordered(windows, ws.stack, ws.active, scope, monitorScope, activeTarget.name).filter((w) =>
     matches(w, query),
   );
   const n = shown.length;
@@ -66,7 +73,7 @@ function Switcher(props: OverlayProps) {
   function moveDirection(dir: Direction) {
     if (n <= 0) return;
     if (isGridLayout(layout) && current) {
-      const { width: W, height: H } = target;
+      const { width: W, height: H } = activeTarget;
       const small = H < 560;
       const topY = 16 + 48 + 12 + (small ? 48 : 68);
       const padX = Math.max(tokens.space.xl, W * 0.05);
@@ -86,7 +93,7 @@ function Switcher(props: OverlayProps) {
         selected,
         spaces,
         Boolean(settings.titles),
-        aspect,
+        stageAspect,
       );
       const next = neighbor(
         cards,
@@ -111,6 +118,7 @@ function Switcher(props: OverlayProps) {
   const cancel = () => {
     held.current = false;
     setOpen(false);
+    setPinnedOutputName(null);
     setQuery("");
   };
 
@@ -234,6 +242,7 @@ function Switcher(props: OverlayProps) {
       setScope(defaultScope);
       setMonitorScope(defaultMonitor);
       setQuery("");
+      setPinnedOutputName(target.name);
       setOpen(true);
     }),
   );
@@ -296,19 +305,20 @@ function Switcher(props: OverlayProps) {
   // Keep <Screen> mounted so removing <AltscapeStage> triggers Smoothium's
   // compositor-side exit transitions instead of destroying the subtree immediately.
   return (
-    <Screen output={target.name}>
+    <Screen output={activeTarget.name}>
       {activeOpen && (
         <AltscapeStage
           mode="switcher"
-          width={target.width}
-          height={target.height}
+          width={activeTarget.width}
+          height={activeTarget.height}
           windows={windows}
           shown={shown}
-          aspect={aspect}
+          aspect={stageAspect}
           workspaces={ws}
           layout={layout}
           scope={scope}
           monitorScope={monitorScope}
+          monitorName={activeTarget.name}
           query={query}
           selected={selected}
           turn={turn}

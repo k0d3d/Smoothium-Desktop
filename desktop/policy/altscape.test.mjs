@@ -12,9 +12,11 @@ import {
   neighbor,
   ordered,
   pickWorkspaceFocus,
+  previewWindowsForWorkspace,
   resolveAltscapeScroll,
   shortestTurn,
   slice,
+  workspacePreviewFrame,
 } from "./altscape.ts";
 
 const windows = [
@@ -269,4 +271,54 @@ test("pickWorkspaceFocus prefers selected window on active workspace, then MRU o
   assert.equal(pickWorkspaceFocus(10, { id: 3, workspace: 20 }, wsWindows, [1, 2, 3]), 2);
   // Active workspace is empty -> undefined (dismiss into empty workspace)
   assert.equal(pickWorkspaceFocus(30, undefined, wsWindows, [1, 2, 3]), undefined);
+});
+
+test("workspace preview filters to the active monitor and projects monitor-local boxes", () => {
+  const w1 = {
+    id: 1, title: "Editor", appId: "code", width: 960, height: 1080, workspace: 10, monitor: "DP-1",
+    box: { x: 0, y: 0, width: 960, height: 1080 },
+    frame: { x: 0, y: 0, width: 0.25, height: 1 },
+  };
+  const w2 = {
+    id: 2, title: "Browser", appId: "brave", width: 960, height: 1080, workspace: 10, monitor: "DP-1",
+    box: { x: 960, y: 0, width: 960, height: 1080 },
+    frame: { x: 0.25, y: 0, width: 0.25, height: 1 },
+  };
+  const w3 = {
+    id: 3, title: "Chat", appId: "slack", width: 1920, height: 1080, workspace: 10, monitor: "HDMI-1",
+    box: { x: 0, y: 0, width: 1920, height: 1080 },
+    frame: { x: 0.5, y: 0, width: 0.5, height: 1 },
+  };
+  const offscreenRight = {
+    id: 4, title: "Offscreen", appId: "foot", width: 960, height: 1080, workspace: 10, monitor: "DP-1",
+    box: { x: 2100, y: 16, width: 960, height: 1048 },
+    frame: { x: 0.55, y: 0.01, width: 0.25, height: 0.97 },
+  };
+
+  // Current monitor scope filters to DP-1 only and orders back-to-front (frontmost painted on top).
+  assert.deepEqual(
+    previewWindowsForWorkspace([w1, w2, w3], [2, 1, 3], 10, "current", "DP-1").map((w) => w.id),
+    [2, 1],
+  );
+  // HDMI-1 sees only its own window.
+  assert.deepEqual(
+    previewWindowsForWorkspace([w1, w2, w3], [2, 1, 3], 10, "current", "HDMI-1").map((w) => w.id),
+    [3],
+  );
+  // All-monitor scope keeps every monitor's windows.
+  assert.deepEqual(
+    previewWindowsForWorkspace([w1, w2, w3], [2, 1, 3], 10, "all", "DP-1").map((w) => w.id),
+    [2, 1, 3],
+  );
+
+  // Single-monitor projection fills the thumbnail accurately instead of squishing into the multi-monitor map.
+  assert.deepEqual(workspacePreviewFrame(w1, "current", 1920, 1080), { x: 0, y: 0, width: 0.5, height: 1 });
+  assert.deepEqual(workspacePreviewFrame(w2, "current", 1920, 1080), { x: 0.5, y: 0, width: 0.5, height: 1 });
+  assert.deepEqual(workspacePreviewFrame(w3, "current", 1920, 1080), { x: 0, y: 0, width: 1, height: 1 });
+  // Off-screen sliding tile peeks cleanly at the right edge.
+  const peek = workspacePreviewFrame(offscreenRight, "current", 1920, 1080);
+  assert.equal(peek.x, 0.92);
+  assert.equal(peek.width, 0.08);
+  // All-monitor scope keeps the combined frame.
+  assert.deepEqual(workspacePreviewFrame(w3, "all", 1920, 1080), w3.frame);
 });

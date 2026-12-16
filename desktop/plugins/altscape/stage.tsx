@@ -20,11 +20,12 @@ import {
   cells,
   dropWorkspace,
   hoverSelects,
-  ordered,
   panels,
+  previewWindowsForWorkspace,
   project,
   resolveAltscapeScroll,
   slice,
+  workspacePreviewFrame,
   type DropTarget,
   type Layout,
   type MonitorScope,
@@ -257,6 +258,7 @@ export interface StageProps {
   layout: Layout;
   scope: Scope;
   monitorScope?: MonitorScope;
+  monitorName?: string;
   query: string;
   selected: number;
   turn: number;
@@ -287,6 +289,8 @@ export function AltscapeStage(props: StageProps) {
     workspaces: ws,
     layout,
     scope,
+    monitorScope,
+    monitorName,
     query,
     selected,
     turn,
@@ -403,7 +407,11 @@ export function AltscapeStage(props: StageProps) {
   const headerH = 46;
   const small = H < 560;
   const tileH = small ? 48 : 68;
-  const tileW = Math.min(tileH * 1.72, (W - space.xxl) / Math.max(1, ws.order.length) - space.sm);
+  const tileAspect =
+    monitorScope === "current" && H > 0
+      ? Math.max(0.75, Math.min(2.4, W / H))
+      : Math.max(1.2, Math.min(2.4, aspect || 1.72));
+  const tileW = Math.min(tileH * tileAspect, (W - space.xxl) / Math.max(1, ws.order.length) - space.sm);
   const topY = 16 + headerH + 12 + tileH;
   const footerH = 44;
   const room = {
@@ -493,7 +501,6 @@ export function AltscapeStage(props: StageProps) {
   const chromeFill = fullBlur > 0 ? color.matte : glassFill;
   const cardCorner = layout === "compact" || layout === "list" ? radius.control : radius.container;
 
-  const rank = new Map(ws.stack.map((id, i) => [id, i]));
 
   function handleCardPointerMove(id: number, e: StagePointerEvent) {
     if (draggingId !== null) return;
@@ -705,13 +712,8 @@ export function AltscapeStage(props: StageProps) {
 
         {/* Live workspace strip frames (magnetic drop targets + drag-to-reorder workspaces) */}
         {stripTiles.map(({ id, index: i, box }) => {
-          const members =
-            mode === "switcher"
-              ? ordered(windows, ws.stack, ws.active, id).reverse()
-              : windows
-                  .filter((w) => w.workspace === id)
-                  .sort((a, b) => (rank.get(b.id) ?? 0) - (rank.get(a.id) ?? 0));
-          const plus = !members.length && i === ws.order.length - 1;
+          const occupiedAny = windows.some((w) => w.workspace === id);
+          const plus = !occupiedAny && i === ws.order.length - 1;
           const lit =
             mode === "switcher"
               ? scope === id || (typeof scope !== "number" && id === ws.active)
@@ -880,16 +882,17 @@ export function AltscapeStage(props: StageProps) {
         {/* Draggable miniature windows inside the top workspace previews (unclipped so they can drag between previews & panels) */}
         {stripTiles
           .flatMap(({ id: wsId, box }) => {
-            const members =
-              mode === "switcher"
-                ? ordered(windows, ws.stack, ws.active, wsId).reverse()
-                : windows
-                    .filter((w) => w.workspace === wsId)
-                    .sort((a, b) => (rank.get(b.id) ?? 0) - (rank.get(a.id) ?? 0));
+            const members = previewWindowsForWorkspace(
+              windows,
+              ws.stack,
+              wsId,
+              monitorScope ?? "all",
+              monitorName ?? "",
+            );
             return members.map((w) => {
               const proj = project(
                 { x: box.x + 4, y: box.y + 4, width: box.width - 8, height: box.height - 8 },
-                w.frame,
+                workspacePreviewFrame(w, monitorScope, W, H),
               );
               return { w, wsId, proj };
             });

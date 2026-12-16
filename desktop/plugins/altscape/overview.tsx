@@ -93,6 +93,7 @@ export function OverviewProvider(props: OverviewProps) {
   }
 
   const { clients: windows, aspect } = ws.windows();
+  const stageAspect = monitorScope === "current" ? output.width / Math.max(1, output.height) : aspect;
   const shown = ordered(windows, ws.stack, ws.active, scope, monitorScope, output.name).filter((w) =>
     matches(w, query),
   );
@@ -138,7 +139,7 @@ export function OverviewProvider(props: OverviewProps) {
         selected,
         spaces,
         Boolean(settings.titles),
-        aspect,
+        stageAspect,
       );
       const next = neighbor(
         cards,
@@ -209,7 +210,13 @@ export function OverviewProvider(props: OverviewProps) {
   );
 
   function enterActiveWorkspace() {
-    const focusId = pickWorkspaceFocus(ws.active, current, windows, ws.stack);
+    const candidates =
+      monitorScope === "current"
+        ? windows.filter((w) => w.monitor === output.name)
+        : windows;
+    const focusId =
+      pickWorkspaceFocus(ws.active, current, candidates, ws.stack) ??
+      pickWorkspaceFocus(ws.active, current, windows, ws.stack);
     if (focusId !== undefined) ws.activate(focusId);
     else closeOverview();
   }
@@ -231,11 +238,12 @@ export function OverviewProvider(props: OverviewProps) {
         height={output.height}
         windows={windows}
         shown={shown}
-        aspect={aspect}
+        aspect={stageAspect}
         workspaces={ws}
         layout={layout}
         scope={scope}
         monitorScope={monitorScope}
+        monitorName={output.name}
         query={query}
         selected={selected}
         turn={turn}

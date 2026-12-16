@@ -71,7 +71,22 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   const activeUtility = utility && instance !== null && utility.instance === instance ? utility : null;
   const [chromeOutput, setChromeOutput] = useState("");
   const [pointerOutput, setPointerOutput] = useState("");
-  const [view, setView] = useState<View>("desktop");
+  const [view, setViewState] = useState<View>("desktop");
+  const [viewOutputName, setViewOutputName] = useState<string | null>(null);
+  function setView(next: View, preferredOutput?: string) {
+    if (next === "desktop") {
+      setViewOutputName(null);
+    } else if (view === "desktop") {
+      const chosen =
+        preferredOutput ??
+        outputs.find(o => o.name === pointerOutput)?.name ??
+        outputs.find(o => o.name === (focused !== null && state.owner[focused] === state.active ? state.monitor?.[focused] : undefined))?.name ??
+        primary?.name ??
+        null;
+      setViewOutputName(chosen);
+    }
+    setViewState(next);
+  }
   const superTap = useRef(false);
   useInput(() => { superTap.current = false; });
   const [trigger, setTrigger] = useState<Trigger | null>(null);
@@ -463,6 +478,9 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   const popupOutput = outputs.find(o => o.name === chromeOutput) ?? activeOutput;
   const utilityOutput = activeUtility ? (outputs.find(o => o.name === activeUtility.output) ?? primary) : null;
   const overviewOutput = outputs.find(o => o.name === pointerOutput) ?? activeOutput;
+  const pinnedViewOutput =
+    (view !== "desktop" && viewOutputName ? outputs.find(o => o.name === viewOutputName) : null) ??
+    overviewOutput;
   const servicesOutput = overviewOutput ?? primary;
   const servicesFront = state.stack.findLast(id => state.owner[id] === state.active &&
     state.monitor[id] === servicesOutput.name);
@@ -724,7 +742,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
             primary={output.name===primary.name} windows={windows} focused={current} tray={tray}
             interactive={view==="desktop" && !trigger && !sharingPrompt}
             enter={()=>setPointerOutput(output.name)} spaces={state.order.length} index={Math.max(0,index)}
-            switchBy={switchBy} overview={mode=>{open(null);setView(mode);}}
+            switchBy={switchBy} overview={mode=>{open(null);setView(mode, output.name);}}
             activate={id=>{open(null);finish(id);}}
             open={(key)=>openOn(output.name,key)}
             onScreenshot={() => { open(null); setTimeout(() => void captureScreen(), 150); }} />
@@ -757,7 +775,8 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       {!sharingPrompt && <>
       {view !== "desktop" && outputs.map(output => {
         const toggleOverview = () => setView(view === "apps" ? "windows" : "apps");
-        const fallbackOverview = <Overview view={view} output={output} outputs={outputs} keyboard={output===overviewOutput}
+        const isPinned = output.name === pinnedViewOutput.name;
+        const fallbackOverview = <Overview view={view} output={output} outputs={outputs} keyboard={isPinned}
           windows={windows} enter={() => setPointerOutput(output.name)}
           preview={(id,x,y,width,height) => setDrag({id,source:output.name,box:{x,y,width,height}})}
           clearPreview={() => setDrag(null)}
@@ -778,14 +797,14 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
         if (view === "apps") {
           return <PluginLauncher key={`launcher:${output.name}`}
             session={{outputs,workspaces:pluginWorkspaces}}
-            launcher={{output,keyboard:output===overviewOutput,close:()=>finish(),toggleOverview,shell:launcherShell}}
-            active={output.name===overviewOutput.name}
+            launcher={{output,keyboard:isPinned,close:()=>finish(),toggleOverview,shell:launcherShell}}
+            active={isPinned}
             fallback={fallbackOverview} />;
         }
         return <PluginOverview key={`overview:${view}:${output.name}`}
           session={{outputs,workspaces:pluginWorkspaces}}
-          overview={{view,output,keyboard:output===overviewOutput,close:()=>finish(),toggle:toggleOverview}}
-          active={output.name===overviewOutput.name}
+          overview={{view,output,keyboard:isPinned,close:()=>finish(),toggle:toggleOverview}}
+          active={isPinned}
           fallback={fallbackOverview} />;
       })}
       {view !== "desktop" && drag && outputs.filter(o => o.name !== drag.source).map(o =>

@@ -41,6 +41,8 @@ export interface WindowItem {
   workspace: number;
   /** Name of the output this window is on, when supplied by the desktop. */
   monitor?: string;
+  /** Monitor-local window box when supplied by the desktop. */
+  box?: Rect;
   frame: Rect;
 }
 
@@ -115,6 +117,62 @@ export function ordered(
         (monitorScope === "all" || w.monitor === currentMonitor),
     )
     .sort((a, b) => (rank.get(b.id) ?? -1) - (rank.get(a.id) ?? -1));
+}
+
+/**
+ * Windows to draw inside a workspace preview thumbnail, filtered to the active
+ * monitor when `monitorScope === "current"` and sorted back-to-front so the
+ * frontmost window renders on top.
+ */
+export function previewWindowsForWorkspace(
+  windows: readonly WindowItem[],
+  stack: readonly number[],
+  workspaceId: number,
+  monitorScope: MonitorScope = "all",
+  currentMonitor = "",
+): WindowItem[] {
+  const rank = new Map(stack.map((id, i) => [id, i]));
+  return windows
+    .filter(
+      (w) =>
+        w.workspace === workspaceId &&
+        (monitorScope !== "current" || !currentMonitor || w.monitor === currentMonitor),
+    )
+    .sort((a, b) => (rank.get(a.id) ?? -1) - (rank.get(b.id) ?? -1));
+}
+
+/**
+ * Normalized 0..1 frame for a window inside a workspace preview thumbnail.
+ * When `monitorScope === "current"`, projects onto the single monitor's own
+ * dimensions instead of the combined multi-monitor bounding box.
+ */
+export function workspacePreviewFrame(
+  w: WindowItem,
+  monitorScope: MonitorScope | undefined,
+  monitorWidth: number,
+  monitorHeight: number,
+): Rect {
+  if (monitorScope === "current" && w.box && monitorWidth > 0 && monitorHeight > 0) {
+    const bx1 = w.box.x;
+    const by1 = w.box.y;
+    const bx2 = w.box.x + w.box.width;
+    const by2 = w.box.y + w.box.height;
+    const y1 = Math.max(0, Math.min(monitorHeight, by1));
+    const y2 = Math.max(0, Math.min(monitorHeight, by2));
+    const ny = y1 / monitorHeight;
+    const nh = Math.max(0.08, (y2 - y1) / monitorHeight);
+    if (bx2 <= 0) return { x: 0, y: ny, width: 0.08, height: nh };
+    if (bx1 >= monitorWidth) return { x: 0.92, y: ny, width: 0.08, height: nh };
+    const x1 = Math.max(0, Math.min(monitorWidth, bx1));
+    const x2 = Math.max(0, Math.min(monitorWidth, bx2));
+    return {
+      x: x1 / monitorWidth,
+      y: ny,
+      width: Math.max(0.06, (x2 - x1) / monitorWidth),
+      height: nh,
+    };
+  }
+  return w.frame;
 }
 
 export function slice(count: number, selected: number, max: number): { start: number; end: number } {
