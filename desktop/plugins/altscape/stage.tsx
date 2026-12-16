@@ -269,6 +269,7 @@ export interface StageProps {
   onStep: (delta: number) => void;
   onActivate: (id?: number) => void;
   onClose: () => void;
+  onBackdropClick?: () => void;
   onCycleLayout: (delta: number) => void;
   onClearQuery?: () => void;
   onSelectWorkspace: (id: number, isEmptyLast: boolean, edge?: "first" | "last") => void;
@@ -297,6 +298,7 @@ export function AltscapeStage(props: StageProps) {
     onStep,
     onActivate,
     onClose,
+    onBackdropClick,
     onCycleLayout,
     onClearQuery,
     onSelectWorkspace,
@@ -597,7 +599,7 @@ export function AltscapeStage(props: StageProps) {
         height={H}
         fill={scrimFill}
         blur={fullBlur || undefined}
-        onPointerDown={onClose}
+        onPointerDown={onBackdropClick ?? onClose}
         onWheel={handleStageWheel}
         initial={reduceMotion ? undefined : { opacity: 0 }}
         opacity={1}
@@ -609,7 +611,6 @@ export function AltscapeStage(props: StageProps) {
         height={H}
         originX={0.5}
         originY={0.5}
-        onWheel={handleStageWheel}
         initial={stageInitial}
         transform={stageRest}
         opacity={1}
@@ -761,6 +762,7 @@ export function AltscapeStage(props: StageProps) {
                   ? { default: motions.paint, x: instant, y: instant }
                   : { default: motions.paint, transform: motions.card, x: motions.card, y: motions.card }
               }
+              onWheel={handleStageWheel}
               onPointerDown={!tileDraggable ? () => onSelectWorkspace(id, plus) : undefined}
               onDragStart={
                 tileDraggable
@@ -868,6 +870,7 @@ export function AltscapeStage(props: StageProps) {
                   }
                   cursor="pointer"
                   transition={motions.cardTransition}
+                  onWheel={handleStageWheel}
                   onPointerDown={() => onSelectWorkspace(p.id, false)}
                 />
               </Group>
@@ -936,6 +939,7 @@ export function AltscapeStage(props: StageProps) {
                 transform={cardTransform(dragTx, dragTy, 0, 0, dragScale)}
                 cursor={isDraggingStrip ? "grabbing" : "pointer"}
                 transition={motions.cardTransition}
+                onWheel={handleStageWheel}
                 onPointerDown={(e) => {
                   if (e.button === 274) {
                     closeWindow(w.id);
@@ -1068,6 +1072,7 @@ export function AltscapeStage(props: StageProps) {
             cursor="pointer"
             clip
             transition={motions.cardTransition}
+            onWheel={handleStageWheel}
             onPointerDown={() => onActivate(current.id)}
           >
             <Mirror
@@ -1253,6 +1258,7 @@ export function AltscapeStage(props: StageProps) {
                 border={cardBorder}
                 shadow={isDragging ? elevation.popup : layout === "list" ? undefined : sel.shadow}
                 cursor={isDragging ? "grabbing" : "pointer"}
+                onWheel={handleStageWheel}
                 onPointerMove={(e) => handleCardPointerMove(id, e)}
                 onPointerLeave={() => {
                   if (hovered === id) setHovered(null);

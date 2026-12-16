@@ -207,6 +207,27 @@ export function resolveAltscapeScroll(params: {
   return nextWs !== undefined ? { kind: "workspace", workspaceId: nextWs, edge: "first" } : { kind: "none" };
 }
 
+/**
+ * Choose which window should receive focus when clicking outside any window in
+ * Overview to enter ACTIVE_WS:
+ * 1. The highlighted window if it belongs to ACTIVE_WS.
+ * 2. Otherwise the most recently focused (top-of-stack) window on ACTIVE_WS.
+ * 3. Otherwise `undefined` (empty workspace — simply dismiss Overview).
+ */
+export function pickWorkspaceFocus(
+  activeWs: number,
+  selected: Pick<WindowItem, "id" | "workspace"> | undefined,
+  windows: readonly Pick<WindowItem, "id" | "workspace">[],
+  stack: readonly number[],
+): number | undefined {
+  if (selected && selected.workspace === activeWs) return selected.id;
+  for (let i = stack.length - 1; i >= 0; i--) {
+    const id = stack[i]!;
+    if (windows.some((w) => w.id === id && w.workspace === activeWs)) return id;
+  }
+  return windows.find((w) => w.workspace === activeWs)?.id;
+}
+
 /** Shortest continuous ring turn from CURRENT toward TARGET across COUNT items. */
 export function shortestTurn(current: number, target: number, count: number): number {
   if (count <= 1) return target;

@@ -11,6 +11,7 @@ import {
   matches,
   neighbor,
   ordered,
+  pickWorkspaceFocus,
   resolveAltscapeScroll,
   shortestTurn,
   slice,
@@ -254,4 +255,18 @@ test("resolveAltscapeScroll Option B (ctrl-windows) binds Ctrl+Scroll to windows
     kind: "step",
     delta: -1,
   });
+});
+
+test("pickWorkspaceFocus prefers selected window on active workspace, then MRU on active workspace", () => {
+  const wsWindows = [
+    { id: 1, workspace: 10 },
+    { id: 2, workspace: 10 },
+    { id: 3, workspace: 20 },
+  ];
+  // Selected window is on active workspace -> focus it
+  assert.equal(pickWorkspaceFocus(10, { id: 1, workspace: 10 }, wsWindows, [1, 2, 3]), 1);
+  // Selected window is on a different workspace -> focus MRU window on active workspace
+  assert.equal(pickWorkspaceFocus(10, { id: 3, workspace: 20 }, wsWindows, [1, 2, 3]), 2);
+  // Active workspace is empty -> undefined (dismiss into empty workspace)
+  assert.equal(pickWorkspaceFocus(30, undefined, wsWindows, [1, 2, 3]), undefined);
 });

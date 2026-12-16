@@ -8,6 +8,7 @@ import {
   matches,
   neighbor,
   ordered,
+  pickWorkspaceFocus,
   shortestTurn,
   type Direction,
   type Layout,
@@ -207,6 +208,12 @@ export function OverviewProvider(props: OverviewProps) {
         },
   );
 
+  function enterActiveWorkspace() {
+    const focusId = pickWorkspaceFocus(ws.active, current, windows, ws.stack);
+    if (focusId !== undefined) ws.activate(focusId);
+    else closeOverview();
+  }
+
   // Attach exit on <Screen> so unmounting Overview fades cleanly out at 120ms (§5.18).
   const screenExit = useMemo(
     () =>
@@ -243,6 +250,7 @@ export function OverviewProvider(props: OverviewProps) {
           if (id !== undefined) ws.activate(id);
         }}
         onClose={closeOverview}
+        onBackdropClick={enterActiveWorkspace}
         onCycleLayout={cycle}
         onClearQuery={() => search("")}
         onSelectWorkspace={(id, _isEmptyLast, edge) => visitWorkspace(id, edge)}
