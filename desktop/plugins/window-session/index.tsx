@@ -295,6 +295,7 @@ export function SessionService({ workspaces, settings, notify, subscribe }: Serv
         rememberGeometry,
         rememberMonitor,
         rememberWorkspace,
+        existingClients: liveClients,
       });
       if (match) {
         if (match.consumedIndex !== undefined) {

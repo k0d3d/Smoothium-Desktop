@@ -264,3 +264,27 @@ test("reorder moves occupied workspaces while preserving window ownership, activ
   const noop = reduce(clamped, { type: "reorder", workspace: 4, toIndex: 0 });
   assert.equal(noop, clamped);
 });
+
+test("auxiliary dialogs, file choosers, fixed-size prompts, and HUD bars float at natural bounds and resist fullscreen/maximize", () => {
+  const s = displays(initial, [1, 2, 3, 4]);
+  const clients = [
+    { id: 1, width: 800, height: 600, appId: "xdg-desktop-portal-gtk", title: "Save File" },
+    { id: 2, width: 640, height: 78, appId: "openscreen", title: "Openscreen" },
+    { id: 3, width: 420, height: 220, minWidth: 420, maxWidth: 420, minHeight: 220, maxHeight: 220, appId: "brave", title: "Confirm" },
+    { id: 4, width: 900, height: 700, appId: "org.gnome.Nautilus", title: "Files" },
+  ];
+  const arranged = wm.arrange(s, clients, area, "left", 1);
+  assert.equal(arranged[1].tiled, false);
+  assert.equal(arranged[1].box.width, 800);
+  assert.equal(arranged[2].tiled, false);
+  assert.equal(arranged[2].box.height, 78);
+  assert.equal(arranged[3].tiled, false);
+  assert.equal(arranged[3].box.width, 420);
+  assert.equal(arranged[4].tiled, true);
+
+  // Even if maximized is mistakenly set on a fixed-bounds dialog, frame() keeps its bounds
+  const maxed = reduce(s, { type: "mode", id: 3, mode: "maximized", value: true });
+  const framed = wm.frame(maxed, 3, arranged[3], area, { width: 1024, height: 768 }, clients[2]);
+  assert.equal(framed.box.width, 420);
+  assert.equal(framed.box.height, 220);
+});

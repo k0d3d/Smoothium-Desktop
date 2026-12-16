@@ -12,6 +12,7 @@ import os
 import struct
 import sys
 import tempfile
+import time
 import zlib
 
 import dbus
@@ -125,6 +126,7 @@ class Watcher(dbus.service.Object):
         self.items = {}
         self.ifaces = {}
         self.menu_paths = {}
+        self.proc_names = {}
         bus.add_signal_receiver(self.owner_changed, "NameOwnerChanged", "org.freedesktop.DBus",
                                 bus_name="org.freedesktop.DBus")
         for iface in (ITEM, FDO_ITEM):
@@ -251,6 +253,7 @@ class Watcher(dbus.service.Object):
                 del self.items[key]
                 self.ifaces.pop(key, None)
                 self.menu_paths.pop(key, None)
+                self.proc_names.pop(name, None)
                 changed = True
                 self.StatusNotifierItemUnregistered(key)
         if changed:
@@ -271,6 +274,22 @@ class Watcher(dbus.service.Object):
     def properties_changed(self, interface, changed, invalidated, sender, path):
         if interface in (ITEM, FDO_ITEM) and sender + path in self.items:
             self.refresh(sender, path)
+
+    def _process_title(self, sender):
+        if sender in self.proc_names:
+            return self.proc_names[sender]
+        name = ""
+        try:
+            dbus_obj = bus.get_object("org.freedesktop.DBus", "/org/freedesktop/DBus")
+            pid = int(dbus.Interface(dbus_obj, "org.freedesktop.DBus").GetConnectionUnixProcessID(sender))
+            with open(f"/proc/{pid}/comm", "r", encoding="utf-8", errors="ignore") as f:
+                raw = f.read().strip()
+            if raw and raw not in ("electron", "chrome", "chromium", "python3", "node"):
+                name = raw[0].upper() + raw[1:] if raw.islower() else raw
+        except Exception:
+            name = ""
+        self.proc_names[sender] = name
+        return name
 
     def _apply_props(self, key, props):
         if key not in self.items:
@@ -293,15 +312,32 @@ class Watcher(dbus.service.Object):
             or icon_name
         )
         tooltip = ""
+        tip_title = ""
         raw_tooltip = props.get("ToolTip")
         if raw_tooltip:
             try:
-                t_title = as_text(raw_tooltip[2], "")
-                t_desc = as_text(raw_tooltip[3], "") if len(raw_tooltip) > 3 else ""
-                tooltip = t_desc or t_title or as_text(raw_tooltip[0], "")
+                tip_title = as_text(raw_tooltip[2], "").strip()
+                t_desc = as_text(raw_tooltip[3], "").strip() if len(raw_tooltip) > 3 else ""
+                tooltip = t_desc or tip_title or as_text(raw_tooltip[0], "").strip()
             except (TypeError, IndexError):
                 pass
-        title = as_text(props.get("Title") or props.get("Id") or "Application", "Application")[:100]
+        raw_title = as_text(props.get("Title"), "").strip()
+        raw_id = as_text(props.get("Id"), "").strip()
+        sender = key.split("/", 1)[0]
+        generic_id = not raw_id or "_status_icon_" in raw_id.lower()
+        if raw_title and "_status_icon_" not in raw_title.lower():
+            title = raw_title
+        else:
+            proc = self._process_title(sender)
+            if proc:
+                title = proc
+            elif tip_title and len(tip_title) <= 32 and "\n" not in tip_title:
+                title = tip_title
+            elif not generic_id:
+                title = raw_id
+            else:
+                title = raw_id or "Application"
+        title = title[:100]
         menu_path = as_text(props.get("Menu"), "").strip()
         if menu_path == "/":
             menu_path = ""
@@ -345,10 +381,10 @@ class Watcher(dbus.service.Object):
 
     # Commands from the desktop world.
 
-    def call_item(self, sender, path, method, signature, args):
+    def call_item(self, sender, path, method, signature, args, on_ok=None, on_error=None):
         iface = self.ifaces.get(sender + path, ITEM)
         bus.call_async(sender, path, iface, method, signature, args,
-                       lambda: None, lambda error: None, timeout=2)
+                       on_ok or (lambda *_: None), on_error or (lambda _error: None), timeout=2)
 
     def _menu_object(self, key, fallback_path):
         return self.menu_paths.get(key) or fallback_path
@@ -421,10 +457,19 @@ class Watcher(dbus.service.Object):
             emit({"type": "menu", "key": key, "items": [], "unavailable": True})
 
         def after_show(*args):
-            bus.call_async(sender, menu_path, MENU, "GetLayout", "iias", [0, -1, []],
-                           got_layout, failed, timeout=2)
+            bus.call_async(
+                sender,
+                menu_path,
+                MENU,
+                "GetLayout",
+                "iias",
+                [dbus.Int32(0), dbus.Int32(-1), dbus.Array([], signature="s")],
+                got_layout,
+                failed,
+                timeout=2,
+            )
 
-        bus.call_async(sender, menu_path, MENU, "AboutToShow", "i", [0],
+        bus.call_async(sender, menu_path, MENU, "AboutToShow", "i", [dbus.Int32(0)],
                        after_show, lambda error: after_show(), timeout=2)
 
     def menu_event(self, sender, path, key, request):
@@ -439,7 +484,7 @@ class Watcher(dbus.service.Object):
             emit({"type": "notice", "text": f"Tray action failed: {error}"})
 
         bus.call_async(sender, menu_path, MENU, "Event", "isvu",
-                       [item_id, event, dbus.Int32(0, variant_level=1), dbus.UInt32(0)],
+                       [dbus.Int32(item_id), event, dbus.Int32(0, variant_level=1), dbus.UInt32(int(time.time()))],
                        done, failed, timeout=2)
 
     def command(self, stream, condition):
@@ -467,7 +512,19 @@ class Watcher(dbus.service.Object):
         x, y = int(request.get("x", 0)), int(request.get("y", 0))
         try:
             if action == "activate":
-                self.call_item(sender, path, "Activate", "ii", [x, y])
+                def activated(*_):
+                    emit({"type": "activated", "key": key})
+
+                def activate_failed(_err):
+                    # Many Electron/AppIndicator items do not implement Activate;
+                    # fall back to opening their DBusMenu instead of failing silently.
+                    if self.menu_paths.get(key):
+                        self.open_menu(sender, path, key, request)
+                    else:
+                        self.call_item(sender, path, "ContextMenu", "ii", [x, y])
+                        emit({"type": "activated", "key": key})
+
+                self.call_item(sender, path, "Activate", "ii", [x, y], activated, activate_failed)
             elif action == "secondary":
                 self.call_item(sender, path, "SecondaryActivate", "ii", [x, y])
             elif action == "context":

@@ -99,11 +99,56 @@ export function resolveApp(appId: string, apps: readonly ApplicationInfo[]): Res
   return { key: norm, name: fallbackName, icon: "" };
 }
 
-export function isTrackableWindow(w: Pick<WindowSnapshot, "parent" | "appId" | "box">): boolean {
+const IGNORED_APP_RE = /(?:xdg-desktop-portal|file[-_.]?chooser|polkit|pinentry|zenity|kdialog|ssh-askpass)/i;
+const DIALOG_TITLE_RE = /\b(?:save\s+(?:file|as|changes)|open\s+file|choose\s+(?:file|folder|directory)|select\s+(?:file|folder|directory)|confirm(?:ation)?|unsaved\s+changes|exit\s+confirmation|quit\s+\w+\??|are\s+you\s+sure)\b/i;
+
+function isAuxiliaryOrDialog(w: {
+  width?: number;
+  height?: number;
+  minWidth?: number;
+  minHeight?: number;
+  maxWidth?: number;
+  maxHeight?: number;
+  appId?: string;
+  title?: string;
+}): boolean {
+  const minW = w.minWidth || 0;
+  const maxW = w.maxWidth || 0;
+  const minH = w.minHeight || 0;
+  const maxH = w.maxHeight || 0;
+  const width = w.width || 0;
+  const height = w.height || 0;
+  if ((minW > 0 && maxW > 0 && minW === maxW) || (minH > 0 && maxH > 0 && minH === maxH)) return true;
+  if ((maxW > 0 && maxW <= 760) || (maxH > 0 && maxH <= 560)) return true;
+  if (w.appId && IGNORED_APP_RE.test(w.appId)) return true;
+  if (width >= 320 && height > 0 && height <= 140 && width / height >= 2.8) return true;
+  if (w.title && DIALOG_TITLE_RE.test(w.title)) return true;
+  return false;
+}
+
+export function isTrackableWindow(
+  w: Pick<WindowSnapshot, "parent" | "appId" | "box"> &
+    Partial<Pick<WindowSnapshot, "width" | "height" | "minWidth" | "minHeight" | "maxWidth" | "maxHeight" | "title">>,
+): boolean {
   if (w.parent !== null) return false;
   if (!w.appId || !w.appId.trim()) return false;
   if (!Number.isFinite(w.box.width) || !Number.isFinite(w.box.height)) return false;
   if (w.box.width < 32 || w.box.height < 32) return false;
+  // Never persist or restore dialogs, file choosers, confirmation prompts, or floating HUD bars.
+  if (
+    isAuxiliaryOrDialog({
+      width: w.width || w.box.width,
+      height: w.height || w.box.height,
+      minWidth: w.minWidth,
+      minHeight: w.minHeight,
+      maxWidth: w.maxWidth,
+      maxHeight: w.maxHeight,
+      appId: w.appId,
+      title: w.title,
+    })
+  ) {
+    return false;
+  }
   return true;
 }
 
@@ -292,9 +337,10 @@ export function matchRestore(
     rememberGeometry: boolean;
     rememberMonitor: boolean;
     rememberWorkspace: boolean;
+    existingClients?: readonly WindowSnapshot[];
   },
 ): { spec: RestoreSpec; consumedIndex?: number; source: "session" | "geometry" } | null {
-  if (w.parent !== null || !w.appId || !w.appId.trim()) return null;
+  if (!isTrackableWindow(w)) return null;
   const now = opts.now ?? Date.now();
   const key = resolveApp(w.appId, apps).key;
   if (!key) return null;
@@ -319,6 +365,37 @@ export function matchRestore(
   if (!opts.rememberGeometry) return null;
   const remembered = geometries[key];
   if (!remembered) return null;
+
+  // If the app already has another open top-level window, a newly spawned window
+  // with noticeably smaller natural dimensions is usually a dialog, confirmation
+  // prompt, or auxiliary tool window — do not blow it up to the main window's
+  // maximized/fullscreen size.
+  const hasSibling = (opts.existingClients ?? []).some(
+    other => other.id !== w.id && other.parent === null && resolveApp(other.appId, apps).key === key,
+  );
+  if (hasSibling && w.width > 0 && w.height > 0) {
+    const savedW = remembered.box.width;
+    const savedH = remembered.box.height;
+    if (w.width < savedW * 0.72 || w.height < savedH * 0.72) {
+      return null;
+    }
+  }
+
+  // Never maximize or stretch a compact prompt/HUD or a window past its own max bounds.
+  if (
+    (remembered.maximized || remembered.fullscreen) &&
+    w.width > 0 &&
+    w.height > 0 &&
+    w.width <= 560 &&
+    w.height <= 360
+  ) {
+    return null;
+  }
+  const bounded =
+    (w.maxWidth > 0 && w.maxWidth < remembered.box.width) ||
+    (w.maxHeight > 0 && w.maxHeight < remembered.box.height);
+  if (bounded) return null;
+
   return {
     spec: toRestoreSpec(remembered, {
       includeMonitor: opts.rememberMonitor,
@@ -354,7 +431,7 @@ export function parseStore(text: string): WindowSessionStore {
         const box = validBox(g.box);
         if (!box || typeof g.appId !== "string" || !g.appId) continue;
         const key = normalizeId(typeof g.key === "string" && g.key ? g.key : k);
-        if (!key) continue;
+        if (!key || IGNORED_APP_RE.test(key) || IGNORED_APP_RE.test(g.appId)) continue;
         geometries[key] = {
           key,
           appId: g.appId,

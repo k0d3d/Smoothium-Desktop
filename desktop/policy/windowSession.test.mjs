@@ -131,3 +131,89 @@ test("parseStore round-trips cleanly and rejects corrupted input", () => {
   assert.equal(describePlacement(store.snapshot[0]), "WS 1 · DP-1 · Left");
   assert.equal(summarizeSnapshot(store.snapshot).length, 1);
 });
+
+test("windowSession ignores portal dialogs, HUD bars, and compact secondary prompts of maximized apps", () => {
+  let store = emptyStore();
+  const mainWin = makeWindow({
+    id: 10,
+    appId: "openscreen",
+    title: "Openscreen",
+    width: 1200,
+    height: 800,
+    box: { x: 100, y: 100, width: 1200, height: 800 },
+    maximized: true,
+  });
+  const portal = makeWindow({
+    id: 11,
+    appId: "xdg-desktop-portal-gtk",
+    title: "Save File",
+    width: 850,
+    height: 620,
+    box: { x: 200, y: 200, width: 850, height: 620 },
+  });
+  const hud = makeWindow({
+    id: 12,
+    appId: "openscreen",
+    title: "Openscreen",
+    width: 680,
+    height: 82,
+    box: { x: 300, y: 900, width: 680, height: 82 },
+  });
+  store = updateSession(store, [mainWin, portal, hud], [10, 11, 12], apps, { now: 5000 });
+  assert.ok(store.geometries["openscreen"]);
+  assert.equal(store.geometries["xdg-desktop-portal-gtk"], undefined);
+  assert.equal(store.snapshot.length, 1);
+
+  // Floating HUD bar must NOT inherit main window's maximized geometry
+  assert.equal(
+    matchRestore(hud, apps, [], store.geometries, {
+      rememberGeometry: true,
+      rememberMonitor: true,
+      rememberWorkspace: false,
+      existingClients: [mainWin, hud],
+    }),
+    null,
+  );
+
+  // Compact exit confirmation prompt spawned while main window is open must NOT be maximized
+  const prompt = makeWindow({
+    id: 13,
+    appId: "openscreen",
+    title: "Openscreen",
+    width: 460,
+    height: 240,
+    box: { x: 400, y: 400, width: 460, height: 240 },
+  });
+  assert.equal(
+    matchRestore(prompt, apps, [], store.geometries, {
+      rememberGeometry: true,
+      rememberMonitor: true,
+      rememberWorkspace: false,
+      existingClients: [mainWin, prompt],
+    }),
+    null,
+  );
+
+  // Stale portal entries saved in older window-session.json files are scrubbed on parseStore()
+  const dirty = JSON.stringify({
+    version: 1,
+    savedAt: 5000,
+    geometries: {
+      "xdg-desktop-portal-gtk": {
+        key: "xdg-desktop-portal-gtk",
+        appId: "xdg-desktop-portal-gtk",
+        name: "Portal",
+        output: "DP-1",
+        workspaceIndex: 0,
+        box: { x: 0, y: 0, width: 900, height: 1000 },
+        tiled: false,
+        maximized: true,
+        fullscreen: false,
+        updatedAt: 5000,
+      },
+    },
+    snapshot: [],
+    excluded: [],
+  });
+  assert.equal(parseStore(dirty).geometries["xdg-desktop-portal-gtk"], undefined);
+});

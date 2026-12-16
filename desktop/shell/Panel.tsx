@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Group, Image, launch, Mirror, Rect, Shortcut, Text, instant, scale, spring, translate, tween, usePersistentState, type WindowInfo } from "smoothium";
 import { settingsCommand } from "../policy/activities.js";
 import { FocusScope, Icon } from "smoothium/ui";
@@ -137,10 +137,23 @@ export function Panel(props:Props) {
     return ()=>clearTimeout(timer);
   },[hover,popup]);
   useEffect(()=>{if (!popup) setSource("");},[popup]);
+  const wasTray=useRef(false);
+  const lastActivated=useRef(tray.activatedSeq);
   useEffect(()=>{
-    if (popup==="tray") tray.discover();
-    if (popup!=="tray" && tray.menu) tray.closeMenu();
-  },[popup,tray.menu]);
+    if (popup==="tray") {
+      tray.discover();
+      wasTray.current=true;
+    } else if (wasTray.current) {
+      wasTray.current=false;
+      if (tray.menu) tray.closeMenu();
+    }
+  },[popup]);
+  useEffect(()=>{
+    if (tray.activatedSeq!==lastActivated.current) {
+      lastActivated.current=tray.activatedSeq;
+      if (popup==="tray" && !tray.menu) open(null);
+    }
+  },[tray.activatedSeq,popup,tray.menu]);
   const selected=items.find(item=>popup===`preview:${item.key}`);
   const anchor=source || popup || "quick";
   const close=()=>open(null);
@@ -336,7 +349,7 @@ export function Panel(props:Props) {
                 const right=e?.button===273;
                 const x=e?.screenX ?? 0, y=e?.screenY ?? 0;
                 if (right || item.menu) tray.openMenu(item.key,x,y);
-                else { tray.activate(item.key,false,x,y); close(); }
+                else tray.activate(item.key,false,x,y);
               }}>
                 <Rect x={10} y={11} width={36} height={36} radius={radius.control}
                   fill={color.surfaceHover} border={item.attention ? {width:1,color:color.warning} : hairline}

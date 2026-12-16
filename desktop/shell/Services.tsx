@@ -59,14 +59,16 @@ interface TrayDaemon {
   idle: ReturnType<typeof setTimeout> | null;
   items: Indicator[];
   menu: TrayMenu | null;
+  activatedSeq: number;
   listeners: Set<() => void>;
   hooked: boolean;
 }
 
 const trayDaemon = ((globalThis as {smoothiumTray?: TrayDaemon}).smoothiumTray ??= {
   child: null, version: "", users: 0, idle: null, items: [], menu: null,
-  listeners: new Set(), hooked: false,
+  activatedSeq: 0, listeners: new Set(), hooked: false,
 });
+if (typeof trayDaemon.activatedSeq !== "number") trayDaemon.activatedSeq = 0;
 
 function trayVersion(): string {
   try { return createHash("sha1").update(readFileSync(watcher)).digest("hex"); }
@@ -104,6 +106,9 @@ function startTrayDaemon() {
           trayDaemon.menu = null;
           if (message.unavailable) console.warn("Tray item has no DBusMenu; requested its native menu");
         } else trayDaemon.menu = {key: message.key, items: message.items};
+        notifyTray();
+      } else if (message.type === "activated") {
+        trayDaemon.activatedSeq = (trayDaemon.activatedSeq ?? 0) + 1;
         notifyTray();
       } else if (message.type === "notice") {
         notify({title: "System tray", body: String(message.text ?? "Tray action failed")}, {always: true});
@@ -156,6 +161,7 @@ export function useIndicators() {
   return {
     items: trayDaemon.items,
     menu: trayDaemon.menu,
+    activatedSeq: trayDaemon.activatedSeq ?? 0,
     discover: () => send({action: "discover"}),
     activate: (key: string, menuFlag: boolean, x: number, y: number) =>
       send(menuFlag ? {action: "menu", key, x: Math.round(x), y: Math.round(y)}

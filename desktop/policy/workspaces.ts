@@ -325,12 +325,75 @@ export function divider(area: Rectangle, rightEdge: number, left?: Client, right
   return Math.max(min, Math.min(max, rightEdge - area.x - gap)) / width;
 }
 
+interface Client {
+  id: number; width: number; height: number;
+  minWidth?: number; minHeight?: number; maxWidth?: number; maxHeight?: number;
+  appId?: string; title?: string;
+}
+
+const AUXILIARY_APP_RE = /(?:xdg-desktop-portal|file[-_.]?chooser|polkit|pinentry|zenity|kdialog|ssh-askpass)/i;
+const DIALOG_TITLE_RE = /\b(?:save\s+(?:file|as|changes)|open\s+file|choose\s+(?:file|folder|directory)|select\s+(?:file|folder|directory)|confirm(?:ation)?|unsaved\s+changes|exit\s+confirmation|quit\s+\w+\??|are\s+you\s+sure)\b/i;
+
+/**
+ * Whether CLIENT looks like a floating dialog, portal file chooser, confirmation
+ * prompt, or compact HUD overlay that should never be auto-tiled or stretched
+ * to full screen.
+ */
+export function isAuxiliaryClient(client: Pick<Client, "width" | "height" | "minWidth" | "minHeight" | "maxWidth" | "maxHeight" | "appId" | "title">): boolean {
+  const minW = client.minWidth || 0;
+  const maxW = client.maxWidth || 0;
+  const minH = client.minHeight || 0;
+  const maxH = client.maxHeight || 0;
+  const w = client.width || 0;
+  const h = client.height || 0;
+
+  // Fixed-size / non-resizable window along either axis
+  if ((minW > 0 && maxW > 0 && minW === maxW) || (minH > 0 && maxH > 0 && minH === maxH)) {
+    return true;
+  }
+  // Explicitly bounded compact/medium window
+  if ((maxW > 0 && maxW <= 760) || (maxH > 0 && maxH <= 560)) {
+    return true;
+  }
+  // Portal / file chooser / auth / dialog helper processes
+  if (client.appId && AUXILIARY_APP_RE.test(client.appId)) {
+    return true;
+  }
+  // Horizontal floating HUD strip / recording toolbar (wide and short)
+  if (w >= 320 && h > 0 && h <= 140 && w / h >= 2.8) {
+    return true;
+  }
+  // File save/open or exit confirmation dialogs that didn't set transient parent
+  if (client.title && DIALOG_TITLE_RE.test(client.title)) {
+    return true;
+  }
+  return false;
+}
+
+/** Clamp a floating box to the client's advertised min/max bounds (if any). */
+function clampToClientBounds(box: Rectangle, client?: Client): Rectangle {
+  if (!client) return box;
+  let width = box.width;
+  let height = box.height;
+  if (client.maxWidth && client.maxWidth > 0) width = Math.min(width, client.maxWidth);
+  if (client.maxHeight && client.maxHeight > 0) height = Math.min(height, client.maxHeight);
+  if (client.minWidth && client.minWidth > 0) width = Math.max(width, client.minWidth);
+  if (client.minHeight && client.minHeight > 0) height = Math.max(height, client.minHeight);
+  return { ...box, width: Math.round(width), height: Math.round(height) };
+}
+
 type Placement = { box: Rectangle; tiled: boolean };
 export function frame(state: State, id: number, placement: Placement, area: Rectangle,
-  output: Pick<Rectangle, "width" | "height">): Placement {
+  output: Pick<Rectangle, "width" | "height">, client?: Client): Placement {
   const mode = state.modes[id];
-  if (mode?.fullscreen) return { box: { x: 0, y: 0, width: output.width, height: output.height }, tiled: false };
-  if (mode?.maximized) return { box: area, tiled: false };
+  const fixedBounds = client && ((client.maxWidth && client.maxWidth > 0 && client.maxWidth < area.width) ||
+    (client.maxHeight && client.maxHeight > 0 && client.maxHeight < area.height));
+  if (mode?.fullscreen && !fixedBounds) {
+    return { box: { x: 0, y: 0, width: output.width, height: output.height }, tiled: false };
+  }
+  if (mode?.maximized && !fixedBounds && state.root[id] === id) {
+    return { box: area, tiled: false };
+  }
   return placement;
 }
 
@@ -342,11 +405,6 @@ export function fit(box: Rectangle, area: Rectangle): Rectangle {
     y: Math.round(Math.max(area.y, Math.min(box.y, area.y + area.height - height))),
     width: Math.round(width), height: Math.round(height),
   };
-}
-
-interface Client {
-  id: number; width: number; height: number;
-  minWidth?: number; minHeight?: number; maxWidth?: number; maxHeight?: number;
 }
 
 /** Assign by creation order, never by stacking order. Explicit geometry means floating. */
@@ -361,7 +419,8 @@ export function arrange(state: State, clients: readonly Client[], area: Rectangl
     const { id } = client;
     const saved = state.boxes[id];
     const dialog = state.root[id] !== id;
-    const slot = !saved && !dialog && (tiling.auto || state.pinned[id]!==undefined) ? slots.findIndex((rect, i) => {
+    const auxiliary = dialog || isAuxiliaryClient(client);
+    const slot = !saved && (!auxiliary || state.pinned[id] !== undefined) && (tiling.auto || state.pinned[id] !== undefined) ? slots.findIndex((rect, i) => {
       const { width, height } = rect;
       return available.has(rect) && (state.pinned[id] === undefined || state.pinned[id] === i) &&
       width >= (client.minWidth || 1) && height >= (client.minHeight || 1) &&
@@ -372,10 +431,13 @@ export function arrange(state: State, clients: readonly Client[], area: Rectangl
       result[id] = { box: slots[slot], tiled: true };
       continue;
     }
-    const width = Math.round(saved?.width ?? (client.width || 640));
-    const height = Math.round(saved?.height ?? (client.height || 480));
+    const rawW = Math.round(saved?.width ?? (client.width || 640));
+    const rawH = Math.round(saved?.height ?? (client.height || 480));
+    const clamped = clampToClientBounds({ x: 0, y: 0, width: rawW, height: rawH }, client);
+    const width = clamped.width;
+    const height = clamped.height;
     const anchor = dialog ? result[state.root[id]]?.box ?? area : area;
-    const shift = dialog ? 0 : 24 * (offset++ % 6);
+    const shift = auxiliary ? 0 : 24 * (offset++ % 6);
     const x = saved?.x ?? Math.round(anchor.x + (anchor.width - width) / 2) + shift;
     const y = saved?.y ?? Math.round(anchor.y + (anchor.height - height) / 2) + shift;
     result[id] = { box: fit({ x, y, width, height }, area), tiled: false };

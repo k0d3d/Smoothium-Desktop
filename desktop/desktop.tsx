@@ -287,7 +287,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
         return windows.flatMap(w=>{
           if(!placements[w.id]) return [];
           const placement=placements[w.id];
-          const {box,tiled}=frame(state,w.id,placement,area,output);
+          const {box,tiled}=frame(state,w.id,placement,area,output,w);
           const mode=state.modes[w.id];
           const savedBox=state.boxes[w.id];
           return [{
@@ -346,7 +346,8 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
                   if (!placement) return null;
                   const area = output.workArea;
                   const mode = state.modes[id];
-                  const { box, tiled } = frame(state, id, placement, area, output);
+                  const clientWin = windows.find(w => w.id === id);
+                  const { box, tiled } = frame(state, id, placement, area, output, clientWin);
                   const fixed = mode?.fullscreen || mode?.maximized;
                   const snap = (e: StageDragEvent) => baseline || state.root[id] !== id ? null :
                     edge(area, e.x + (e.grabX ?? 0), e.y + (e.grabY ?? 0));
