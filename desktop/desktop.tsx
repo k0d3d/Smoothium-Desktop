@@ -282,7 +282,12 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
 
   function setWorkspaceLayout(mode: LayoutMode) {
     panOverride.current = null;
-    dispatch({ type: "workspaceMode", workspace: state.active, mode });
+    const tileIds = mode === "floating"
+      ? undefined
+      : windows
+          .filter(w => state.owner[w.id] === state.active && state.root[w.id] === w.id && !isAuxiliaryClient(w))
+          .map(w => w.id);
+    dispatch({ type: "workspaceMode", workspace: state.active, mode, tileIds });
     flashLayoutHud(`${layoutModeLabel(mode)} · WS ${index + 1}`);
   }
 

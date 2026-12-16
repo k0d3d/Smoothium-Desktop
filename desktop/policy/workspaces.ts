@@ -38,7 +38,7 @@ type Action =
   | { type: "raise"; id: number }
   | { type: "place"; id: number; box: Box }
   | { type: "reorder"; workspace: number; toIndex: number }
-  | { type: "workspaceMode"; workspace?: number; mode: "floating" | "columns" | "sliding" }
+  | { type: "workspaceMode"; workspace?: number; mode: "floating" | "columns" | "sliding"; tileIds?: readonly number[] }
   | {
       type: "restore";
       id: number;
@@ -220,10 +220,31 @@ export function reduce(state: State, action: Action): State {
     case "workspaceMode": {
       const ws = action.workspace ?? state.active;
       if (!state.order.includes(ws)) return state;
-      return {
-        ...state,
-        workspaceModes: { ...(state.workspaceModes ?? {}), [ws]: action.mode },
-      };
+      const workspaceModes = { ...(state.workspaceModes ?? {}), [ws]: action.mode };
+      if (action.mode === "floating") {
+        return { ...state, workspaceModes };
+      }
+      // Switching a workspace into Columns or Sliding Tiles immediately tiles
+      // its normal top-level windows (clearing prior floating boxes and maximized
+      // flags while leaving fullscreen windows and dialogs untouched).
+      const boxes = { ...state.boxes };
+      const modes = { ...state.modes };
+      const pinned = { ...state.pinned };
+      const allowed = action.tileIds ? new Set(action.tileIds) : null;
+      for (const id of state.stack) {
+        if (state.owner[id] !== ws || state.root[id] !== id) continue;
+        if (allowed && !allowed.has(id)) continue;
+        if (modes[id]?.fullscreen) continue;
+        delete boxes[id];
+        delete pinned[id];
+        if (modes[id]?.maximized) {
+          const nextMode = { ...modes[id] };
+          delete nextMode.maximized;
+          if (nextMode.fullscreen) modes[id] = nextMode;
+          else delete modes[id];
+        }
+      }
+      return { ...state, workspaceModes, boxes, modes, pinned };
     }
     case "restore": {
       const { id } = action;

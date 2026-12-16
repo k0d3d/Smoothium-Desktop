@@ -289,12 +289,16 @@ test("auxiliary dialogs, file choosers, fixed-size prompts, and HUD bars float a
   assert.equal(framed.box.height, 220);
 });
 
-test("workspaceMode switches per-workspace layout modes and cleans up pruned workspaces", () => {
+test("workspaceMode switches per-workspace layout modes and tiles previously floating or maximized windows", () => {
   let s = displays(initial, [1, 2]);
+  s = reduce(s, { type: "place", id: 1, box: { x: 100, y: 100, width: 600, height: 500 } });
+  s = reduce(s, { type: "mode", id: 1, mode: "maximized", value: true });
   s = reduce(s, { type: "move", id: 2, workspace: 2 });
   assert.equal(wm.workspaceLayoutMode(s, 1, "floating"), "floating");
-  s = reduce(s, { type: "workspaceMode", workspace: 1, mode: "sliding" });
-  s = reduce(s, { type: "workspaceMode", workspace: 2, mode: "columns" });
+  s = reduce(s, { type: "workspaceMode", workspace: 1, mode: "sliding", tileIds: [1] });
   assert.equal(wm.workspaceLayoutMode(s, 1, "floating"), "sliding");
+  assert.equal(s.boxes[1], undefined);
+  assert.equal(s.modes[1]?.maximized, undefined);
+  s = reduce(s, { type: "workspaceMode", workspace: 2, mode: "columns", tileIds: [2] });
   assert.equal(wm.workspaceLayoutMode(s, 2, "floating"), "columns");
 });
