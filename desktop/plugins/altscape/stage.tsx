@@ -9,8 +9,10 @@ import {
   instant,
   scale,
   tween,
+  useModifiers,
   type StageDragEvent,
   type StagePointerEvent,
+  type StageWheelEvent,
 } from "smoothium";
 import { Icon } from "smoothium/ui";
 import type { OverlayProps } from "../../shell/Plugins.js";
@@ -21,12 +23,14 @@ import {
   ordered,
   panels,
   project,
+  resolveAltscapeScroll,
   slice,
   type DropTarget,
   type Layout,
   type MonitorScope,
   type Rect as BoxRect,
   type Scope,
+  type ScrollMode,
   type WindowItem,
 } from "../../policy/altscape.js";
 import { dragMoved } from "../../policy/activities.js";
@@ -267,7 +271,7 @@ export interface StageProps {
   onClose: () => void;
   onCycleLayout: (delta: number) => void;
   onClearQuery?: () => void;
-  onSelectWorkspace: (id: number, isEmptyLast: boolean) => void;
+  onSelectWorkspace: (id: number, isEmptyLast: boolean, edge?: "first" | "last") => void;
   onToggleApps?: () => void;
 }
 
@@ -308,12 +312,51 @@ export function AltscapeStage(props: StageProps) {
     grabX: number;
     grabY: number;
   } | null>(null);
+  const [draggingWs, setDraggingWs] = useState<{
+    id: number;
+    fromIndex: number;
+    targetIndex: number;
+  } | null>(null);
   const [dropTargetWs, setDropTargetWs] = useState<number | null>(null);
   // Toggling a subpixel offset after a cancelled drag forces the compositor
   // to spring the card cleanly back from its dropped drag position.
   const [snapFlip, setSnapFlip] = useState<Record<string, number>>({});
   const lastPointer = useRef<{ x: number; y: number } | null>(null);
   const wheel = useRef(wheelState());
+  const wsSwitchCooldownUntil = useRef(0);
+  const activeModifiers = useModifiers();
+  const scrollMode: ScrollMode =
+    settings["scroll-mode"] === "ctrl-windows" ? "ctrl-windows" : "edge-switch";
+
+  function handleStageWheel(e: StageWheelEvent) {
+    const now = performance.now();
+    const ctrl =
+      (Array.isArray(e.modifiers) && e.modifiers.includes("control")) ||
+      activeModifiers.includes("control");
+    for (const direction of wheelDirections(wheel.current, e, now)) {
+      const action = resolveAltscapeScroll({
+        mode,
+        layout,
+        scrollMode,
+        scope,
+        direction,
+        ctrl,
+        selected,
+        count: n,
+        wsOrder: ws.order,
+        activeWs: ws.active,
+      });
+      if (action.kind === "select") {
+        onSelect(action.index);
+      } else if (action.kind === "step") {
+        onStep(action.delta);
+      } else if (action.kind === "workspace") {
+        if (now < wsSwitchCooldownUntil.current) continue;
+        wsSwitchCooldownUntil.current = now + 180;
+        onSelectWorkspace(action.workspaceId, false, action.edge);
+      }
+    }
+  }
   const draggingId = dragging?.id ?? null;
 
   const iconLookup = useMemo(() => buildIconLookup(apps), [apps]);
@@ -344,6 +387,14 @@ export function AltscapeStage(props: StageProps) {
   const preview = Math.max(120, Number(settings.preview) || 240);
   const showTitles = Boolean(settings.titles);
   const canDrag = typeof ws.move === "function";
+  const lastWsId = ws.order.at(-1);
+  const trailingPlus =
+    lastWsId !== undefined &&
+    ws.order.length > 1 &&
+    !windows.some((w) => w.workspace === lastWsId) &&
+    lastWsId !== ws.active;
+  const reorderableCount = trailingPlus ? ws.order.length - 1 : ws.order.length;
+  const canReorderWs = typeof ws.reorder === "function" && reorderableCount > 1;
 
   const headerW = Math.min(W - space.xxl, 540);
   const footerW = Math.min(W - space.xxl, 640);
@@ -517,14 +568,27 @@ export function AltscapeStage(props: StageProps) {
 
   const activeIcon = current ? iconFor(current.appId) : null;
   const dropWsIndex = dropTargetWs !== null ? ws.order.indexOf(dropTargetWs) : -1;
-  const dropHint =
-    draggingId !== null
+  const dropHint = draggingWs
+    ? draggingWs.targetIndex !== draggingWs.fromIndex
+      ? `Release to move Workspace ${draggingWs.fromIndex + 1} → position ${draggingWs.targetIndex + 1}`
+      : `Drag Workspace ${draggingWs.fromIndex + 1} left or right to reorder`
+    : draggingId !== null
       ? dropWsIndex >= 0
         ? dropWsIndex === ws.order.length - 1 && !windows.some((w) => w.workspace === dropTargetWs)
           ? "Release to move to new workspace"
           : `Release to move to Workspace ${dropWsIndex + 1}`
         : "Drag onto any workspace to move"
       : null;
+
+  function resolveWsDropIndex(pointerX: number): number {
+    const maxIdx = Math.max(0, reorderableCount - 1);
+    for (let j = 0; j <= maxIdx; j++) {
+      const tile = stripTiles[j];
+      if (!tile) break;
+      if (pointerX < tile.box.x + tile.box.width / 2) return j;
+    }
+    return maxIdx;
+  }
 
   return (
     <>
@@ -534,17 +598,7 @@ export function AltscapeStage(props: StageProps) {
         fill={scrimFill}
         blur={fullBlur || undefined}
         onPointerDown={onClose}
-        onWheel={(e) => {
-          for (const direction of wheelDirections(wheel.current, e, performance.now())) {
-            if (mode === "overview") {
-              const i = ws.order.indexOf(ws.active);
-              const next = ws.order[i + direction];
-              if (next !== undefined) onSelectWorkspace(next, false);
-            } else {
-              onStep(direction);
-            }
-          }
-        }}
+        onWheel={handleStageWheel}
         initial={reduceMotion ? undefined : { opacity: 0 }}
         opacity={1}
         transition={motions.scrimIn}
@@ -555,6 +609,7 @@ export function AltscapeStage(props: StageProps) {
         height={H}
         originX={0.5}
         originY={0.5}
+        onWheel={handleStageWheel}
         initial={stageInitial}
         transform={stageRest}
         opacity={1}
@@ -647,7 +702,7 @@ export function AltscapeStage(props: StageProps) {
           );
         })()}
 
-        {/* Live workspace strip frames (magnetic drop targets for dragged windows) */}
+        {/* Live workspace strip frames (magnetic drop targets + drag-to-reorder workspaces) */}
         {stripTiles.map(({ id, index: i, box }) => {
           const members =
             mode === "switcher"
@@ -661,10 +716,13 @@ export function AltscapeStage(props: StageProps) {
               ? scope === id || (typeof scope !== "number" && id === ws.active)
               : id === ws.active;
           const isDrop = draggingId !== null && dropTargetWs === id;
+          const isDraggingTile = draggingWs?.id === id;
+          const tileDraggable = canReorderWs && !plus && i < reorderableCount;
+          const nudge = (snapFlip[`ws:${id}`] ?? 0) * 0.001;
           return (
             <Rect
               key={id}
-              x={box.x}
+              x={box.x + nudge}
               y={box.y}
               width={box.width}
               height={box.height}
@@ -672,7 +730,7 @@ export function AltscapeStage(props: StageProps) {
               originY={0.5}
               radius={radius.container}
               fill={
-                isDrop
+                isDrop || isDraggingTile
                   ? form
                     ? `${color.accent}3F`
                     : color.surfacePressed
@@ -684,7 +742,7 @@ export function AltscapeStage(props: StageProps) {
               }
               blur={nestedBlur}
               border={
-                isDrop
+                isDrop || isDraggingTile
                   ? { width: 2, color: color.accent }
                   : lit
                     ? { width: 1.5, color: color.accent }
@@ -692,12 +750,52 @@ export function AltscapeStage(props: StageProps) {
                       ? { width: 1, color: color.textMuted }
                       : border
               }
-              shadow={isDrop ? elevation.popup : elevation.window}
-              transform={[scale(isDrop && !reduceMotion ? 1.06 : 1)]}
-              cursor="pointer"
+              shadow={isDrop || isDraggingTile ? elevation.popup : elevation.window}
+              transform={[scale((isDrop || isDraggingTile) && !reduceMotion ? 1.06 : 1)]}
+              opacity={isDraggingTile ? 0.92 : 1}
+              cursor={isDraggingTile ? "grabbing" : tileDraggable ? "grab" : "pointer"}
               clip
-              transition={{ default: motions.paint, transform: motions.card }}
-              onPointerDown={() => onSelectWorkspace(id, plus)}
+              draggable={tileDraggable}
+              transition={
+                isDraggingTile
+                  ? { default: motions.paint, x: instant, y: instant }
+                  : { default: motions.paint, transform: motions.card, x: motions.card, y: motions.card }
+              }
+              onPointerDown={!tileDraggable ? () => onSelectWorkspace(id, plus) : undefined}
+              onDragStart={
+                tileDraggable
+                  ? () => setDraggingWs({ id, fromIndex: i, targetIndex: i })
+                  : undefined
+              }
+              onDrag={
+                tileDraggable
+                  ? (e) => {
+                      const px = e.x + (e.grabX ?? box.width / 2);
+                      const nextIdx = resolveWsDropIndex(px);
+                      setDraggingWs((prev) =>
+                        prev && prev.id === id && prev.targetIndex !== nextIdx
+                          ? { ...prev, targetIndex: nextIdx }
+                          : prev,
+                      );
+                    }
+                  : undefined
+              }
+              onDragEnd={
+                tileDraggable
+                  ? (e) => {
+                      const moved = dragMoved(e, box.x, box.y);
+                      const px = e.x + (e.grabX ?? box.width / 2);
+                      const targetIndex = resolveWsDropIndex(px);
+                      setDraggingWs(null);
+                      setSnapFlip((prev) => ({ ...prev, [`ws:${id}`]: ((prev[`ws:${id}`] ?? 0) + 1) % 2 }));
+                      if (!moved) {
+                        onSelectWorkspace(id, plus);
+                      } else if (targetIndex !== i) {
+                        ws.reorder?.(id, targetIndex);
+                      }
+                    }
+                  : undefined
+              }
             >
               {plus && (
                 <Text
@@ -715,6 +813,28 @@ export function AltscapeStage(props: StageProps) {
             </Rect>
           );
         })}
+
+        {/* Vertical accent insertion indicator while dragging a workspace tile */}
+        {draggingWs && draggingWs.targetIndex !== draggingWs.fromIndex && (() => {
+          const targetTile = stripTiles[draggingWs.targetIndex];
+          if (!targetTile) return null;
+          const after = draggingWs.targetIndex > draggingWs.fromIndex;
+          const barX = after
+            ? targetTile.box.x + targetTile.box.width + Math.round(space.sm / 2) - 1
+            : targetTile.box.x - Math.round(space.sm / 2) - 2;
+          return (
+            <Rect
+              x={barX}
+              y={targetTile.box.y + 4}
+              width={3}
+              height={targetTile.box.height - 8}
+              radius={radius.pill}
+              fill={color.accent}
+              shadow={elevation.popup}
+              interactive={false}
+            />
+          );
+        })()}
 
         {/* Workspace desktop / column backdrop panels (also drop targets when dragging) */}
         {grouped &&

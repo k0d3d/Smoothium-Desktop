@@ -17,6 +17,13 @@ export type Layout = (typeof layouts)[number];
 export type Scope = "all" | "current" | "other" | number;
 export type MonitorScope = "all" | "current";
 export type Direction = "left" | "right" | "up" | "down";
+export type ScrollMode = "edge-switch" | "ctrl-windows";
+
+export type ScrollAction =
+  | { kind: "select"; index: number }
+  | { kind: "step"; delta: -1 | 1 }
+  | { kind: "workspace"; workspaceId: number; edge: "first" | "last" }
+  | { kind: "none" };
 
 export interface Rect {
   x: number;
@@ -129,6 +136,75 @@ export function isGridLayout(layout: Layout): boolean {
     layout === "columns" ||
     layout === "compact"
   );
+}
+
+/** Whether LAYOUT arranges windows along a focused sequence where mouse scrolling naturally cycles windows. */
+export function isWindowCycleLayout(layout: Layout): boolean {
+  return !isGridLayout(layout);
+}
+
+/**
+ * Decide how a discrete vertical mouse-wheel notch should act inside Altscape.
+ *
+ * - In switcher mode: always steps through windows.
+ * - In overview mode with `scrollMode === "edge-switch"` (Option A):
+ *   On window-cycling layouts (carousel, strip, ring, stack, fan, dock, list),
+ *   scrolling steps through windows until reaching the first/last window, then
+ *   crosses into the adjacent workspace in that direction (landing on its first
+ *   window when scrolling forward, or its last window when scrolling backward).
+ *   Ctrl+Scroll switches workspaces directly on cycle layouts, or cycles windows
+ *   on grid layouts.
+ * - In overview mode with `scrollMode === "ctrl-windows"` (Option B):
+ *   Plain scroll always switches workspaces; Ctrl+Scroll cycles windows.
+ */
+export function resolveAltscapeScroll(params: {
+  mode: "overview" | "switcher";
+  layout: Layout;
+  scrollMode: ScrollMode;
+  scope: Scope;
+  direction: -1 | 1;
+  ctrl: boolean;
+  selected: number;
+  count: number;
+  wsOrder: readonly number[];
+  activeWs: number;
+}): ScrollAction {
+  const { mode, layout, scrollMode, scope, direction, ctrl, selected, count, wsOrder, activeWs } = params;
+  if (mode === "switcher") return count > 0 ? { kind: "step", delta: direction } : { kind: "none" };
+
+  const wsIdx = wsOrder.indexOf(activeWs);
+  const nextWs = wsIdx >= 0 ? wsOrder[wsIdx + direction] : undefined;
+  const edge: "first" | "last" = direction > 0 ? "first" : "last";
+
+  // Option B: Ctrl + Scroll cycles windows, plain Scroll cycles workspaces.
+  if (scrollMode === "ctrl-windows") {
+    if (ctrl) return count > 0 ? { kind: "step", delta: direction } : { kind: "none" };
+    return nextWs !== undefined ? { kind: "workspace", workspaceId: nextWs, edge: "first" } : { kind: "none" };
+  }
+
+  // Option A (default): On window-cycling layouts, scroll windows until edge, then switch workspace.
+  if (isWindowCycleLayout(layout)) {
+    if (ctrl) {
+      return nextWs !== undefined ? { kind: "workspace", workspaceId: nextWs, edge: "first" } : { kind: "none" };
+    }
+    if (count <= 0) {
+      return nextWs !== undefined ? { kind: "workspace", workspaceId: nextWs, edge } : { kind: "none" };
+    }
+    const nextIndex = selected + direction;
+    if (nextIndex >= 0 && nextIndex < count) {
+      return { kind: "select", index: nextIndex };
+    }
+    // Past the first/last window: switch workspace when viewing a single workspace;
+    // when viewing all workspaces together, wrap around the carousel seamlessly.
+    if (scope === "current" || typeof scope === "number") {
+      return nextWs !== undefined ? { kind: "workspace", workspaceId: nextWs, edge } : { kind: "none" };
+    }
+    return { kind: "step", delta: direction };
+  }
+
+  // Spatial/grid layouts: plain scroll switches workspaces, Ctrl+Scroll cycles windows.
+  if (ctrl) return count > 0 ? { kind: "step", delta: direction } : { kind: "none" };
+  return nextWs !== undefined ? { kind: "workspace", workspaceId: nextWs, edge: "first" } : { kind: "none" };
 }
 
 /** Shortest continuous ring turn from CURRENT toward TARGET across COUNT items. */

@@ -131,6 +131,15 @@
       "label": "Switch on release",
       "type": "boolean",
       "default": true
+    },
+    "scroll-mode": {
+      "label": "Mouse wheel in overview",
+      "type": "string",
+      "default": "edge-switch",
+      "choices": [
+        "edge-switch",
+        "ctrl-windows"
+      ]
     }
   },
   "shortcuts": {

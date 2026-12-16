@@ -6,10 +6,12 @@ import {
   dropWorkspace,
   hoverSelects,
   isGridLayout,
+  isWindowCycleLayout,
   layouts,
   matches,
   neighbor,
   ordered,
+  resolveAltscapeScroll,
   shortestTurn,
   slice,
 } from "./altscape.ts";
@@ -179,4 +181,77 @@ test("dropWorkspace resolves hits with optional magnetic margin and aligns colum
   const room = { x: 0, y: 0, width: 1100, height: 550 };
   const [a, , c] = cells(clients, room, "columns", 12, 240, 0, [4, 7]);
   assert.equal(a.box.y, c.box.y);
+});
+
+test("resolveAltscapeScroll Option A (edge-switch) cycles windows until boundary then switches workspace", () => {
+  assert.equal(isWindowCycleLayout("carousel"), true);
+  assert.equal(isWindowCycleLayout("ring"), true);
+  assert.equal(isWindowCycleLayout("stack"), true);
+  assert.equal(isWindowCycleLayout("grid"), false);
+  assert.equal(isWindowCycleLayout("overview"), false);
+
+  const base = {
+    mode: "overview",
+    layout: "carousel",
+    scrollMode: "edge-switch",
+    scope: "current",
+    ctrl: false,
+    count: 3,
+    wsOrder: [10, 20, 30],
+    activeWs: 20,
+  };
+
+  assert.deepEqual(resolveAltscapeScroll({ ...base, direction: 1, selected: 0 }), { kind: "select", index: 1 });
+  assert.deepEqual(resolveAltscapeScroll({ ...base, direction: 1, selected: 1 }), { kind: "select", index: 2 });
+  assert.deepEqual(resolveAltscapeScroll({ ...base, direction: 1, selected: 2 }), {
+    kind: "workspace",
+    workspaceId: 30,
+    edge: "first",
+  });
+  assert.deepEqual(resolveAltscapeScroll({ ...base, direction: -1, selected: 0 }), {
+    kind: "workspace",
+    workspaceId: 10,
+    edge: "last",
+  });
+  assert.deepEqual(resolveAltscapeScroll({ ...base, direction: -1, selected: 0, count: 0 }), {
+    kind: "workspace",
+    workspaceId: 10,
+    edge: "last",
+  });
+  assert.deepEqual(resolveAltscapeScroll({ ...base, layout: "grid", direction: 1, selected: 0 }), {
+    kind: "workspace",
+    workspaceId: 30,
+    edge: "first",
+  });
+  assert.deepEqual(resolveAltscapeScroll({ ...base, layout: "grid", direction: 1, selected: 0, ctrl: true }), {
+    kind: "step",
+    delta: 1,
+  });
+});
+
+test("resolveAltscapeScroll Option B (ctrl-windows) binds Ctrl+Scroll to windows and plain scroll to workspaces", () => {
+  const base = {
+    mode: "overview",
+    layout: "carousel",
+    scrollMode: "ctrl-windows",
+    scope: "current",
+    count: 3,
+    selected: 0,
+    wsOrder: [10, 20, 30],
+    activeWs: 20,
+  };
+
+  assert.deepEqual(resolveAltscapeScroll({ ...base, direction: 1, ctrl: false }), {
+    kind: "workspace",
+    workspaceId: 30,
+    edge: "first",
+  });
+  assert.deepEqual(resolveAltscapeScroll({ ...base, direction: 1, ctrl: true }), {
+    kind: "step",
+    delta: 1,
+  });
+  assert.deepEqual(resolveAltscapeScroll({ ...base, direction: -1, ctrl: true }), {
+    kind: "step",
+    delta: -1,
+  });
 });

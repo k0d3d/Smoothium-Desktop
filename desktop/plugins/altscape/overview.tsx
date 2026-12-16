@@ -153,11 +153,20 @@ export function OverviewProvider(props: OverviewProps) {
     step(dir === "right" || dir === "down" ? 1 : -1);
   }
 
-  function visitWorkspace(id: number) {
+  function visitWorkspace(id: number, edge: "first" | "last" = "first") {
     if (!ws.order.includes(id)) return;
     ws.visit(id);
-    setIndex(0);
-    setTurn(0);
+    if (edge === "last") {
+      const targetCount = ordered(windows, ws.stack, id, scope, monitorScope, output.name).filter((w) =>
+        matches(w, query),
+      ).length;
+      const last = Math.max(0, targetCount - 1);
+      setIndex(last);
+      setTurn(last);
+    } else {
+      setIndex(0);
+      setTurn(0);
+    }
   }
 
   function search(value: string) {
@@ -236,7 +245,7 @@ export function OverviewProvider(props: OverviewProps) {
         onClose={closeOverview}
         onCycleLayout={cycle}
         onClearQuery={() => search("")}
-        onSelectWorkspace={(id) => visitWorkspace(id)}
+        onSelectWorkspace={(id, _isEmptyLast, edge) => visitWorkspace(id, edge)}
         onToggleApps={toggle}
       />
     </Screen>

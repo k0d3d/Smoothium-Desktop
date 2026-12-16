@@ -21,6 +21,9 @@ Built-in native window switcher and Desktop Overview plugin with 12 live-preview
 
 - **Drag & drop:** Drag window cards onto workspace pills in the strip or drag between miniature workspace previews in `overview` to move windows across workspaces. Drag any occupied workspace tile horizontally in the top strip to reorder workspaces (or use `Super+Ctrl+PageUp` / `Super+Ctrl+PageDown` on the desktop).
 - **Close badge:** Hovering cards exposes an `×` close button (or middle-click / press `Delete`).
+- **Mouse wheel:** Configurable via `scroll-mode`:
+  - `edge-switch` (default): On window-cycling layouts (`carousel`, `strip`, `ring`, `stack`, `fan`, `dock`, `list`), scrolling cycles windows until the first or last window and then spills smoothly into the adjacent workspace (landing on its first window scrolling forward, or its last window scrolling backward); `Ctrl+Scroll` jumps workspaces directly. On grid layouts (`grid`, `overview`, `spread`, `columns`, `compact`), scrolling switches workspaces and `Ctrl+Scroll` cycles windows.
+  - `ctrl-windows`: Scrolling always switches workspaces, and `Ctrl+Scroll` cycles windows on every layout.
 - **Screenshots:** Screenshot capture (`Super+Shift+R`, `Super+Shift+S`, `Print`) works directly on top of Altscape Overviews.
 
 ## Keyboard Shortcuts (while open)
@@ -54,6 +57,7 @@ Workspace scope (`scope`) and monitor scope (`monitor`) are configured in **Desk
 | `gap` | `integer` | `12` | `0`–`48` px |
 | `titles` | `boolean` | `true` | Show window titles |
 | `switch-on-release` | `boolean` | `true` | Activate on modifier release in switcher mode |
+| `scroll-mode` | `string` | `"edge-switch"` | `edge-switch` (cycle windows to edge then switch workspace), `ctrl-windows` (`Ctrl+Scroll` windows, scroll workspaces) |
 
 ## Files
 
