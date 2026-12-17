@@ -57,6 +57,8 @@ const fallbackWindowIcon =
   "/usr/share/icons/Adwaita/symbolic/apps/preferences-system-windows-symbolic.svg";
 const closeWindowIcon = "/usr/share/icons/Adwaita/symbolic/ui/window-close-symbolic.svg";
 const appsGridIcon = "/usr/share/icons/Adwaita/symbolic/actions/view-app-grid-symbolic.svg";
+const dockOntopIcon = "/usr/share/icons/Adwaita/symbolic/actions/view-pin-symbolic.svg";
+const dockDesktopIcon = "/usr/share/icons/Adwaita/symbolic/devices/video-display-symbolic.svg";
 
 function ChromePill({
   x,
@@ -364,6 +366,14 @@ export function AltscapeStage(props: StageProps) {
     }
   }
   const draggingId = dragging?.id ?? null;
+
+  const dockById = useMemo(() => {
+    const map = new Map<number, NonNullable<WindowItem["dock"]>>();
+    for (const w of windows) {
+      if (w.dock) map.set(w.id, w.dock);
+    }
+    return map;
+  }, [windows]);
 
   const iconLookup = useMemo(() => buildIconLookup(apps), [apps]);
   const iconCache = useRef(new Map<string, string | null>());
@@ -979,6 +989,17 @@ export function AltscapeStage(props: StageProps) {
                     interactive={false}
                   />
                 )}
+                {w.dock && proj.width >= 14 && proj.height >= 12 && (
+                  <Rect
+                    x={3}
+                    y={3}
+                    width={5}
+                    height={5}
+                    radius={radius.pill}
+                    fill={w.dock.layer === "ontop" ? color.accent : color.success}
+                    interactive={false}
+                  />
+                )}
               </Rect>
             );
           })}
@@ -1235,6 +1256,13 @@ export function AltscapeStage(props: StageProps) {
           const closeInset = layout === "list" ? 6 : Math.max(6, Math.min(space.sm, Math.round(closeSize * 0.35)));
           const bump = (snapFlip[`card:${id}`] ?? 0) * 0.001;
           const wsIndex = ws.order.indexOf(cardWs) + 1;
+          const dockInfo = dockById.get(id);
+          const dockTint = dockInfo?.layer === "ontop" ? color.accent : color.success;
+          const showDockPill =
+            !!dockInfo && layout !== "list" && baseMirror.width >= 44 && baseMirror.height >= 36;
+          const dockPillLabeled = showDockPill && baseMirror.width >= 140;
+          const dockPillW = dockPillLabeled ? (dockInfo?.layer === "ontop" ? 68 : 74) : 22;
+          const dockPillH = 22;
 
           return (
             <Fragment key={id}>
@@ -1316,6 +1344,46 @@ export function AltscapeStage(props: StageProps) {
                     />
                   ))}
 
+                {/* Dock layer indicator badge (top-left pill: amber Pin for On-Top, sage Display for Desktop) */}
+                {showDockPill && dockInfo && (
+                  <Rect
+                    x={baseMirror.x + badgeInset}
+                    y={baseMirror.y + badgeInset}
+                    width={dockPillW}
+                    height={dockPillH}
+                    radius={radius.pill}
+                    fill={color.matte}
+                    border={{ width: 1, color: dockTint }}
+                    shadow={elevation.window}
+                    interactive={false}
+                    transition={motions.card}
+                  >
+                    <Icon
+                      src={dockInfo.layer === "ontop" ? dockOntopIcon : dockDesktopIcon}
+                      x={dockPillLabeled ? 6 : 5}
+                      y={5}
+                      size={12}
+                      tint={dockTint}
+                      interactive={false}
+                    />
+                    {dockPillLabeled && (
+                      <Text
+                        x={21}
+                        y={4}
+                        width={dockPillW - 26}
+                        maxLines={1}
+                        font={type.mono}
+                        size={10}
+                        weight={600}
+                        color={dockTint}
+                        interactive={false}
+                      >
+                        {dockInfo.layer === "ontop" ? "On-Top" : "Desktop"}
+                      </Text>
+                    )}
+                  </Rect>
+                )}
+
                 {/* List sidebar row metadata: fixed-column app icon + title + workspace number */}
                 {layout === "list" && base.width >= 110 && (() => {
                   const pad = Math.min(6, base.height * 0.12);
@@ -1357,7 +1425,7 @@ export function AltscapeStage(props: StageProps) {
                       >
                         {title}
                       </Text>
-                      {base.height >= 42 && wsIndex > 0 && (
+                      {base.height >= 42 && (dockInfo || wsIndex > 0) && (
                         <Text
                           x={textX}
                           y={base.height / 2 + 2}
@@ -1366,10 +1434,14 @@ export function AltscapeStage(props: StageProps) {
                           font={type.mono}
                           size={11}
                           weight={500}
-                          color={color.textMuted}
+                          color={dockInfo ? dockTint : color.textMuted}
                           interactive={false}
                         >
-                          WS {wsIndex}
+                          {dockInfo
+                            ? dockInfo.layer === "ontop"
+                              ? "On-Top Dock"
+                              : "Desktop Dock"
+                            : `WS ${wsIndex}`}
                         </Text>
                       )}
                     </>
@@ -1557,7 +1629,9 @@ export function AltscapeStage(props: StageProps) {
                     color={color.text}
                     interactive={false}
                   >
-                    {showTitles ? current.title || current.appId : current.appId}
+                    {`${showTitles ? current.title || current.appId : current.appId}${
+                      current.dock ? (current.dock.layer === "ontop" ? " · On-Top" : " · Desktop") : ""
+                    }`}
                   </Text>
                 </>
               ) : (

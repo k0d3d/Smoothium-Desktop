@@ -43,6 +43,8 @@ export interface WindowItem {
   monitor?: string;
   /** Monitor-local window box when supplied by the desktop. */
   box?: Rect;
+  /** Dock zone assignment when the window is pinned to a Desktop or On-Top dock layer. */
+  dock?: { zoneId: string; layer: "desktop" | "ontop"; opacity?: number };
   frame: Rect;
 }
 
