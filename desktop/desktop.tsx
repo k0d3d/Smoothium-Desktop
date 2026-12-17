@@ -728,7 +728,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     setEdgeHint(null);
   }
 
-  const EDGE_HOLD_MS = 800;
+  const EDGE_HOLD_MS = 1500;
 
   /** Holding a dragged window in a screen-edge band moves it to that workspace. */
   function armEdgeHold(side: -1 | 0 | 1, id: number, output: string) {
@@ -1208,7 +1208,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
             const targetText = edgeHint.isNew
               ? (leftEdge ? "← New Workspace" : "New Workspace →")
               : (leftEdge ? `← Workspace ${edgeHint.targetIndex + 1}` : `Workspace ${edgeHint.targetIndex + 1} →`);
-            const chargeMotion = theme.reduceMotion ? instant : tween(EDGE_HOLD_MS / 1000, [0.16, 1, 0.3, 1]);
+            const chargeMotion = theme.reduceMotion ? instant : tween(EDGE_HOLD_MS / 1000, [0.2, 0.85, 0.35, 1]);
             return (
               <Group key={`edge-hold:${edgeHint.startedAt}`} width={output.width} height={output.height} interactive={false}>
                 {/* Vertical edge charge rail */}

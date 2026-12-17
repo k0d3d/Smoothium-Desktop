@@ -5,7 +5,7 @@ move 200 300
 hold super
 down left
 glide 960 300 500
-sleep 900
+sleep 1700
 up left
 release super
 sleep 700
