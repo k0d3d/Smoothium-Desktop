@@ -6,6 +6,7 @@ import {
   Screen,
   Text,
   instant,
+  scale,
   tween,
   useKeyboardGrab,
   type OutputInfo,
@@ -78,6 +79,7 @@ export function DockZoneHeader({
   const [hoverFlip, setHoverFlip] = useState(false);
   const [hoverDial, setHoverDial] = useState(false);
   const scrubbing = useRef(false);
+  const pressedTab = useRef<number | null>(null);
 
   const isOntop = zone.layer === "ontop";
   const layerAccent = isOntop ? color.accent : color.success;
@@ -140,9 +142,13 @@ export function DockZoneHeader({
         fill="transparent"
         cursor="grab"
         draggable
-        onDragStart={(e) => onHeaderDragStart(activeId, e)}
-        onDrag={(e) => onHeaderDrag(activeId, e)}
-        onDragEnd={(e) => onHeaderDragEnd(activeId, e)}
+        onDragStart={(e) => onHeaderDragStart(pressedTab.current ?? activeId, e)}
+        onDrag={(e) => onHeaderDrag(pressedTab.current ?? activeId, e)}
+        onDragEnd={(e) => {
+          const targetId = pressedTab.current ?? activeId;
+          pressedTab.current = null;
+          onHeaderDragEnd(targetId, e);
+        }}
       >
         {/* Layer indicator dot */}
         <Rect
@@ -173,7 +179,11 @@ export function DockZoneHeader({
               cursor="pointer"
               onPointerDown={(e) => {
                 e.stopPropagation();
+                pressedTab.current = id;
                 onSelectTab(id);
+              }}
+              onPointerUp={() => {
+                pressedTab.current = null;
               }}
             >
               <Text
@@ -334,6 +344,10 @@ export function DockZoneHeader({
 export interface DockDragState {
   windowId: number;
   sourceOutput: string;
+  /** Zone being dragged out of (stays subdued while other zones fade in). */
+  sourceZoneId?: string;
+  /** Progressive 0..1 distance-driven reveal progress. */
+  reveal: number;
   /** Pointer coordinates in global compositor space. */
   globalX: number;
   globalY: number;
@@ -342,9 +356,8 @@ export interface DockDragState {
 }
 
 /**
- * Full-screen Dock Zone Drop Overlay shown only while dragging a window from
- * the Window Action Menu's handlebar or a docked zone's header bar.
- * Always listens for Escape and orphan pointer clicks so it can never get stuck.
+ * Full-screen Dock Zone Drop Overlay shown only once a drag passes the click
+ * deadzone, fading other dock zones in progressively with drag distance.
  */
 export function DockDropOverlay({
   outputs,
@@ -359,10 +372,22 @@ export function DockDropOverlay({
   drag: DockDragState;
   onCancel: () => void;
 }) {
-  useKeyboardGrab((ev) => {
-    if (!ev.pressed || ev.repeat) return;
-    if (ev.key === "Escape") onCancel();
-  });
+  const activeReveal = Math.max(0, Math.min(1, drag.reveal));
+  useKeyboardGrab(
+    activeReveal > 0
+      ? (ev) => {
+          if (!ev.pressed || ev.repeat) return;
+          if (ev.key === "Escape") onCancel();
+        }
+      : null,
+  );
+
+  if (activeReveal <= 0) return null;
+
+  const mirrorOpacity = Math.min(0.88, activeReveal * 1.65);
+  const mirrorScale = theme.reduceMotion ? 1 : 0.88 + 0.12 * Math.min(1, activeReveal * 1.4);
+  const otherZoneScale = theme.reduceMotion ? 1 : 0.96 + 0.04 * activeReveal;
+  const smoothMotion = theme.reduceMotion ? instant : tween(0.09, easing.snappy);
 
   return (
     <>
@@ -374,6 +399,11 @@ export function DockDropOverlay({
           localX >= 0 && localX <= output.width && localY >= 0 && localY <= output.height;
         const previewW = 240;
         const previewH = 150;
+        const hoveredHere = drag.hovered?.output === output.name ? drag.hovered.zone : null;
+        const hoveringOrigin =
+          !!hoveredHere &&
+          drag.sourceOutput === output.name &&
+          drag.sourceZoneId === hoveredHere.id;
         return (
           <Screen key={`dock-drop:${output.name}`} output={output.name}>
             {/* Orphaned-drag failsafe backdrop: inactive during live manipulation, cancels on click if drag ever drops abnormally */}
@@ -394,6 +424,8 @@ export function DockDropOverlay({
                 fill={color.matte}
                 border={border}
                 shadow={elevation.popup}
+                opacity={activeReveal}
+                transition={smoothMotion}
                 interactive={false}
               >
                 <Text
@@ -404,22 +436,30 @@ export function DockDropOverlay({
                   color={color.text}
                   interactive={false}
                 >
-                  {drag.hovered?.output === output.name
-                    ? `Drop to dock · ${drag.hovered.zone.label} (${dockLayerLabel(drag.hovered.zone.layer)})`
-                    : "Drop onto a Desktop or On-Top zone · Esc to cancel"}
+                  {hoveredHere
+                    ? hoveringOrigin
+                      ? `Release to keep in ${hoveredHere.label} · Drag further to move or undock`
+                      : `Drop to dock · ${hoveredHere.label} (${dockLayerLabel(hoveredHere.layer)})`
+                    : "Drop onto a Desktop or On-Top zone · Outside to undock · Esc to cancel"}
                 </Text>
               </Rect>
 
               {outZones.map((zone) => {
                 const resolved = resolveZoneBox(zone, output.workArea);
-                const isHovered =
-                  drag.hovered?.output === output.name && drag.hovered.zone.id === zone.id;
+                const isSource = drag.sourceOutput === output.name && drag.sourceZoneId === zone.id;
+                const isHovered = hoveredHere?.id === zone.id;
                 const isOntop = zone.layer === "ontop";
                 const stackCount = Object.values(docked ?? {}).filter(
                   (d) => d.output === output.name && d.zoneId === zone.id && d.layer === zone.layer,
                 ).length;
                 const accentHex = isOntop ? color.accent : color.success;
-                const fillHex = isHovered ? `${accentHex}36` : `${accentHex}16`;
+                const fillHex = isHovered && !isSource ? `${accentHex}36` : `${accentHex}16`;
+                const zoneOpacity = isSource
+                  ? activeReveal * (isHovered ? 0.55 : 0.28)
+                  : isHovered
+                    ? Math.max(0.92, activeReveal)
+                    : activeReveal;
+                const zScale = isSource ? 1 : isHovered && !theme.reduceMotion ? 1.01 : otherZoneScale;
                 return (
                   <Rect
                     key={zone.id}
@@ -427,13 +467,17 @@ export function DockDropOverlay({
                     y={resolved.outer.y}
                     width={resolved.outer.width}
                     height={resolved.outer.height}
+                    originX={0.5}
+                    originY={0.5}
                     radius={radius.container}
                     fill={fillHex}
+                    opacity={zoneOpacity}
+                    transform={[scale(zScale)]}
                     border={{
-                      width: isHovered ? 2 : 1,
-                      color: isHovered ? accentHex : `${accentHex}77`,
+                      width: isHovered && !isSource ? 2 : 1,
+                      color: isHovered && !isSource ? accentHex : `${accentHex}77`,
                     }}
-                    transition={theme.reduceMotion ? instant : tween(0.12, easing.snappy)}
+                    transition={smoothMotion}
                     interactive={false}
                   >
                     <Rect
@@ -443,7 +487,7 @@ export function DockDropOverlay({
                       height={46}
                       radius={radius.control}
                       fill={color.matte}
-                      border={{ width: 1, color: isHovered ? accentHex : color.border }}
+                      border={{ width: 1, color: isHovered && !isSource ? accentHex : color.border }}
                       interactive={false}
                     >
                       <Text
@@ -451,7 +495,7 @@ export function DockDropOverlay({
                         width={190}
                         align="center"
                         {...type.label}
-                        color={isHovered ? accentHex : color.text}
+                        color={isHovered && !isSource ? accentHex : color.text}
                         maxLines={1}
                         interactive={false}
                       >
@@ -467,7 +511,9 @@ export function DockDropOverlay({
                         maxLines={1}
                         interactive={false}
                       >
-                        {`${dockLayerLabel(zone.layer)}${stackCount > 0 ? ` · Stack (${stackCount + 1})` : ""}`}
+                        {isSource
+                          ? "Current zone"
+                          : `${dockLayerLabel(zone.layer)}${stackCount > 0 ? ` · Stack (${stackCount + 1})` : ""}`}
                       </Text>
                     </Rect>
                   </Rect>
@@ -481,10 +527,14 @@ export function DockDropOverlay({
                   y={Math.round(localY - previewH / 2)}
                   width={previewW}
                   height={previewH}
+                  originX={0.5}
+                  originY={0.5}
                   radius={radius.container}
                   border={{ width: 1.5, color: color.accent }}
                   shadow={elevation.popup}
-                  opacity={0.86}
+                  opacity={mirrorOpacity}
+                  transform={[scale(mirrorScale)]}
+                  transition={{ default: smoothMotion, x: instant, y: instant }}
                   clip
                   interactive={false}
                 >

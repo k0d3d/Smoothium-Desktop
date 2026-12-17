@@ -4,6 +4,7 @@ import {
   DOCK_HEADER_H,
   defaultDockZones,
   defaultZoneForLayer,
+  dockRevealProgress,
   dockedGroups,
   hitTestDockZone,
   normalizeDockZones,
@@ -94,10 +95,24 @@ test("dockedGroups stacks multiple windows in the same zone and picks the most r
   assert.deepEqual(desktopDP1.get("desktop-top-left"), { ids: [30], activeId: 30 });
 });
 
-test("shouldTearOff and normalizeDockZones validate drag threshold and custom definitions", () => {
+test("shouldTearOff, dockRevealProgress, and normalizeDockZones validate drag thresholds", () => {
   assert.equal(shouldTearOff(10, 10), false);
   assert.equal(shouldTearOff(48, 0), true);
   assert.equal(shouldTearOff(35, 35), true);
+
+  // Clicking a dock header tab stays at 0 reveal throughout the 16px deadzone, then fades smoothly to 1.
+  assert.equal(dockRevealProgress(0, true), 0);
+  assert.equal(dockRevealProgress(12, true), 0);
+  assert.equal(dockRevealProgress(16, true), 0);
+  const mid = dockRevealProgress(64, true);
+  assert.ok(mid > 0.45 && mid < 0.55, `expected ~0.5 mid-ramp, got ${mid}`);
+  assert.equal(dockRevealProgress(112, true), 1);
+  assert.equal(dockRevealProgress(240, true), 1);
+
+  // Window Action Menu handlebar ramps faster after a tiny 6px deadzone.
+  assert.equal(dockRevealProgress(4, false), 0);
+  assert.ok(dockRevealProgress(30, false) > 0.4);
+  assert.equal(dockRevealProgress(60, false), 1);
 
   assert.equal(normalizeDockZones(null).length, 6);
   const custom = normalizeDockZones([

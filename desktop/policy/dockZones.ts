@@ -34,6 +34,25 @@ export interface ResolvedDockZone {
 
 export const DOCK_HEADER_H = 28;
 export const DOCK_TEAR_OFF_PX = 48;
+export const DOCK_HEADER_DRAG_START_PX = 16;
+export const DOCK_HEADER_REVEAL_SPAN_PX = 96;
+export const DOCK_HANDLE_DRAG_START_PX = 6;
+export const DOCK_HANDLE_REVEAL_SPAN_PX = 48;
+
+/**
+ * Progressive 0..1 reveal opacity for the Dock Drop Overlay based on pointer
+ * drag distance from press origin. Returns 0 within the click deadzone so
+ * clicking stacked tabs never flashes dock zones, then eases smoothly to 1
+ * as the user drags further away.
+ */
+export function dockRevealProgress(distancePx: number, fromHeader: boolean): number {
+  const start = fromHeader ? DOCK_HEADER_DRAG_START_PX : DOCK_HANDLE_DRAG_START_PX;
+  const span = fromHeader ? DOCK_HEADER_REVEAL_SPAN_PX : DOCK_HANDLE_REVEAL_SPAN_PX;
+  if (!Number.isFinite(distancePx) || distancePx <= start) return 0;
+  const t = Math.max(0, Math.min(1, (distancePx - start) / span));
+  // Smoothstep easing for tactile progressive fade-in.
+  return Math.round((t * t * (3 - 2 * t)) * 1000) / 1000;
+}
 
 /**
  * Six balanced, non-overlapping default dock zones:

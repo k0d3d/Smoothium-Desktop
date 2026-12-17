@@ -31,7 +31,7 @@ import {
   syncStrip, widthPresetValue, type LayoutMode, type SlidingStrip,
 } from "./policy/slidingTiles.js";
 import {
-  defaultZoneForLayer, dockedGroups, dockLayerLabel, hitTestDockZone, normalizeDockZones,
+  defaultZoneForLayer, dockRevealProgress, dockedGroups, dockLayerLabel, hitTestDockZone, normalizeDockZones,
   resolveZoneBox, shouldTearOff, type DockLayer,
 } from "./policy/dockZones.js";
 import { DockDropOverlay, DockZoneHeader, type DockDragState } from "./shell/DockOverlay.js";
@@ -106,7 +106,15 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   const [dockHeaderSnap, setDockHeaderSnap] = useState<Record<string, number>>({});
   const dockDragRef = useRef<DockDragState | null>(null);
   dockDragRef.current = dockDrag;
-  const dockDragOrigin = useRef<{ x: number; y: number; fromHeader: boolean; zoneKey?: string } | null>(null);
+  const dockDragOrigin = useRef<{
+    windowId: number;
+    sourceOutput: string;
+    x: number;
+    y: number;
+    fromHeader: boolean;
+    zoneKey?: string;
+    sourceZoneId?: string;
+  } | null>(null);
   const superRightDown = useRef<{ window: number; output: string; x: number; y: number } | null>(null);
   const dockZones = useMemo(() => normalizeDockZones(tilingSettings.dockZones), []);
   const history = useVisits(windows.find(w => w.id === focused)?.appId);
@@ -114,7 +122,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   const [progress, setProgress] = useState<number | null>(null);
   useLayoutEffect(() => {
     open(null);
-    if (!dockDragRef.current) setWindowMenu(null);
+    if (!dockDragRef.current && !dockDragOrigin.current) setWindowMenu(null);
   }, [view, trigger, state.active, focused, membership]);
   useLayoutEffect(() => {
     if (sharingPrompt) { open(null); setWindowMenu(null); setDockDrag(null); dockDragOrigin.current = null; setView("desktop"); setTrigger(null); }
@@ -589,44 +597,76 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     globalY: number,
     fromHeader: boolean,
     zoneKey?: string,
+    sourceZoneId?: string,
   ) {
-    dockDragOrigin.current = { x: globalX, y: globalY, fromHeader, zoneKey };
-    setDockDrag({
+    // Wait until the pointer crosses the drag deadzone before revealing DockDropOverlay,
+    // so clicking stacked tabs on a dock header never flashes other dock zones.
+    dockDragOrigin.current = {
       windowId,
       sourceOutput,
-      globalX,
-      globalY,
-      hovered: resolveDockHover(globalX, globalY),
-    });
+      x: globalX,
+      y: globalY,
+      fromHeader,
+      zoneKey,
+      sourceZoneId,
+    };
+    setDockDrag(null);
   }
 
   function updateDockDrag(globalX: number, globalY: number) {
-    setDockDrag(prev =>
-      prev
-        ? {
-            ...prev,
-            globalX,
-            globalY,
-            hovered: resolveDockHover(globalX, globalY),
-          }
-        : null,
-    );
+    const origin = dockDragOrigin.current;
+    if (!origin) return;
+    const dist = Math.hypot(globalX - origin.x, globalY - origin.y);
+    const baseReveal = dockRevealProgress(dist, origin.fromHeader);
+    if (baseReveal <= 0) {
+      if (dockDragRef.current) setDockDrag(null);
+      return;
+    }
+    const hovered = resolveDockHover(globalX, globalY);
+    const hoveringOther =
+      !!hovered &&
+      !(hovered.output === origin.sourceOutput && hovered.zone.id === origin.sourceZoneId);
+    const reveal = hoveringOther ? Math.max(baseReveal, 0.85) : baseReveal;
+    setDockDrag({
+      windowId: origin.windowId,
+      sourceOutput: origin.sourceOutput,
+      sourceZoneId: origin.sourceZoneId,
+      reveal,
+      globalX,
+      globalY,
+      hovered,
+    });
   }
 
   function endDockDrag(windowId: number, globalX: number, globalY: number) {
     const origin = dockDragOrigin.current;
     dockDragOrigin.current = null;
-    const hovered = resolveDockHover(globalX, globalY);
     if (origin?.zoneKey) {
       setDockHeaderSnap(prev => ({ ...prev, [origin.zoneKey!]: ((prev[origin.zoneKey!] ?? 0) + 1) % 2 }));
     }
     setDockDrag(null);
-    setWindowMenu(null);
-    if (hovered) {
-      dockWindowTo(windowId, hovered.zone.layer, hovered.zone.id, hovered.output);
+    if (!origin) {
+      setWindowMenu(null);
       return;
     }
-    if (origin?.fromHeader && shouldTearOff(globalX - origin.x, globalY - origin.y)) {
+    const dist = Math.hypot(globalX - origin.x, globalY - origin.y);
+    const reveal = dockRevealProgress(dist, origin.fromHeader);
+    // Short tap / jitter inside deadzone: keep current state without flashing or undocking.
+    if (reveal <= 0) {
+      if (!origin.fromHeader) setWindowMenu(null);
+      return;
+    }
+    setWindowMenu(null);
+    const hovered = resolveDockHover(globalX, globalY);
+    if (hovered) {
+      const sameZone =
+        hovered.output === origin.sourceOutput && hovered.zone.id === origin.sourceZoneId;
+      if (!sameZone) {
+        dockWindowTo(windowId, hovered.zone.layer, hovered.zone.id, hovered.output);
+      }
+      return;
+    }
+    if (origin.fromHeader && shouldTearOff(globalX - origin.x, globalY - origin.y)) {
       const dropOut =
         outputs.find(o => globalX >= o.x && globalX <= o.x + o.width && globalY >= o.y && globalY <= o.y + o.height) ??
         activeOutput;
@@ -889,7 +929,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
                       onHeaderDragStart={(id, e) => {
                         const gx = output.x + resolved.header.x + e.x + (e.grabX ?? 60);
                         const gy = output.y + resolved.header.y + e.y + (e.grabY ?? 14);
-                        startDockDrag(id, output.name, gx, gy, true, zoneKey);
+                        startDockDrag(id, output.name, gx, gy, true, zoneKey, zone.id);
                       }}
                       onHeaderDrag={(_id, e) => {
                         const gx = output.x + resolved.header.x + e.x + (e.grabX ?? 60);
