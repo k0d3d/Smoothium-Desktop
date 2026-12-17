@@ -222,10 +222,14 @@ export function WindowMenu(props: WindowMenuProps) {
   const [draggingHandle, setDraggingHandle] = useState(false);
   const [handleHover, setHandleHover] = useState(false);
 
-  useKeyboardGrab((ev) => {
-    if (!ev.pressed || ev.repeat) return;
-    if (ev.key === "Escape") onClose();
-  });
+  useKeyboardGrab(
+    draggingHandle
+      ? null
+      : (ev) => {
+          if (!ev.pressed || ev.repeat) return;
+          if (ev.key === "Escape") onClose();
+        },
+  );
 
   const width = 264;
   const showWorkspaces = workspaces.length > 1;
@@ -271,14 +275,13 @@ export function WindowMenu(props: WindowMenuProps) {
 
   return (
     <Screen output={output.name}>
-      {!draggingHandle && (
-        <Rect
-          width={output.width}
-          height={output.height}
-          fill="#00000001"
-          onPointerDown={() => onClose()}
-        />
-      )}
+      <Rect
+        width={output.width}
+        height={output.height}
+        fill="#00000001"
+        interactive={!draggingHandle}
+        onPointerDown={() => onClose()}
+      />
       <Group
         x={menuX}
         y={menuY}

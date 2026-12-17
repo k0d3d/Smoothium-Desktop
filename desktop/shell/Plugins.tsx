@@ -32,7 +32,7 @@ export interface WindowSnapshot extends WindowInfo {
   pinned?:0|1;
   maximized:boolean;
   fullscreen:boolean;
-  dock?:{zoneId:string;layer:"desktop"|"ontop"};
+  dock?:{zoneId:string;layer:"desktop"|"ontop";opacity?:number};
 }
 export interface RestoreSpec {
   workspaceIndex?:number;
@@ -42,7 +42,7 @@ export interface RestoreSpec {
   fullscreen?:boolean;
   pinned?:0|1;
   tiled?:boolean;
-  dock?:{zoneId:string;layer:"desktop"|"ontop"};
+  dock?:{zoneId:string;layer:"desktop"|"ontop";opacity?:number};
 }
 type Workspaces = {
   active:number; order:readonly number[]; stack:readonly number[];

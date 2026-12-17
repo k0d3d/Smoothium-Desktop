@@ -447,6 +447,14 @@ test("dock, dockActivate, undock, and restore maintain single-owner guarantee an
   assert.equal(s.docked?.[1]?.activeAt, 300);
   assert.equal(s.stack.at(-1), 1);
 
+  // Per-window dock opacity clamps to 0.25..1 and clears when returned to 1.
+  s = reduce(s, { type: "dockOpacity", id: 1, opacity: 0.65 });
+  assert.equal(s.docked?.[1]?.opacity, 0.65);
+  s = reduce(s, { type: "dockOpacity", id: 1, opacity: 0.05 });
+  assert.equal(s.docked?.[1]?.opacity, 0.25);
+  s = reduce(s, { type: "dockOpacity", id: 1, opacity: 1 });
+  assert.equal(s.docked?.[1]?.opacity, undefined);
+
   // Undocking window 1 onto a Floating workspace restores its original pre-dock floating box.
   s = reduce(s, { type: "undock", id: 1, defaultLayoutMode: "floating" });
   assert.equal(s.docked?.[1], undefined);

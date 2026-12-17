@@ -32,7 +32,7 @@ if [ -z "${SMOOTHIUM_TEST_SCRATCH:-}" ]; then
     mkdir -p "$scratch/run" "$scratch/state" "$scratch/config" "$scratch/data" "$scratch/pictures"
     chmod 700 "$scratch/run"
     export SMOOTHIUM_TEST_SCRATCH="$scratch" XDG_RUNTIME_DIR="$scratch/run" XDG_STATE_HOME="$scratch/state"
-    export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data" XDG_PICTURES_DIR="$scratch/pictures" WAYLAND_DISPLAY=wayland-0
+    export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="${XDG_DATA_HOME:-$scratch/data}" XDG_PICTURES_DIR="$scratch/pictures" WAYLAND_DISPLAY=wayland-0
     export DESKTOP_TERMINAL="${DESKTOP_TERMINAL:-foot}"
     # Test pages run without Chromium's sandbox, which needs scripts/install-web-sandbox.
     printf '#!/bin/sh\nexec "%s" "$@" --no-sandbox\n' "$root/build/meson/web/smoothium-web-helper" > "$scratch/web-helper"
@@ -41,7 +41,7 @@ if [ -z "${SMOOTHIUM_TEST_SCRATCH:-}" ]; then
     export OMARCHY_SHOTS="$scratch/shots"
     # A desktop this runs inside leaves its own director socket in the environment, and a
     # world started by a drive file's `spawn` would connect to that desktop and replace its world.
-    unset DISPLAY DBUS_SESSION_BUS_ADDRESS SMOOTHIUM_SOCKET SMOOTHIUM_PARENT SMOOTHIUM_WORLD DESKTOP_CONFIG DESKTOP_EDITOR DESKTOP_BASELINE DESKTOP_WALLPAPER
+    unset DISPLAY DBUS_SESSION_BUS_ADDRESS SMOOTHIUM_SOCKET SMOOTHIUM_PARENT SMOOTHIUM_WORLD DESKTOP_CONFIG DESKTOP_EDITOR DESKTOP_BASELINE
     exec dbus-run-session -- "$0" "$@"
 fi
 scratch=$SMOOTHIUM_TEST_SCRATCH

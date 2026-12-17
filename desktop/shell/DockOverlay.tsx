@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Group,
   Mirror,
@@ -7,9 +7,12 @@ import {
   Text,
   instant,
   tween,
+  useKeyboardGrab,
   type OutputInfo,
   type Rectangle,
   type StageDragEvent,
+  type StagePointerEvent,
+  type StageWheelEvent,
   type WindowInfo,
 } from "smoothium";
 import { Icon } from "smoothium/ui";
@@ -26,10 +29,17 @@ import { border, color, easing, elevation, glassFill, hairline, radius, type, bl
 const ICON_UNDOCK = "/usr/share/icons/Adwaita/symbolic/ui/window-close-symbolic.svg";
 const ICON_SWITCH_LAYER = "/usr/share/icons/Adwaita/symbolic/actions/view-pin-symbolic.svg";
 
+const MIN_OPACITY = 0.25;
+const MAX_OPACITY = 1;
+
+function clampOpacity(value: number): number {
+  return Math.round(Math.max(MIN_OPACITY, Math.min(MAX_OPACITY, value)) * 100) / 100;
+}
+
 /**
  * Slim 28px Smoked Glass tab/header bar anchored above each occupied Dock Zone.
- * - Single window: shows layer dot, window title, drag-to-move/tear-off handle, layer flip & undock buttons.
- * - Multiple stacked windows: shows clickable tabs so users switch between stacked apps in place.
+ * - Left section: layer indicator + clickable stacked window tabs + draggable strip to move/tear off.
+ * - Right section (sibling, never inside draggable ancestor): Opacity dial + Layer flip + Undock.
  */
 export function DockZoneHeader({
   zone,
@@ -38,7 +48,10 @@ export function DockZoneHeader({
   activeId,
   windows,
   focused,
+  opacity,
+  snapBump,
   onSelectTab,
+  onOpacity,
   onUndock,
   onFlipLayer,
   onHeaderDragStart,
@@ -51,7 +64,10 @@ export function DockZoneHeader({
   activeId: number;
   windows: readonly WindowInfo[];
   focused: boolean;
+  opacity: number;
+  snapBump: number;
   onSelectTab: (id: number) => void;
+  onOpacity: (id: number, opacity: number) => void;
   onUndock: (id: number) => void;
   onFlipLayer: (id: number) => void;
   onHeaderDragStart: (id: number, e: StageDragEvent) => void;
@@ -60,79 +76,205 @@ export function DockZoneHeader({
 }) {
   const [hoverUndock, setHoverUndock] = useState(false);
   const [hoverFlip, setHoverFlip] = useState(false);
+  const [hoverDial, setHoverDial] = useState(false);
+  const scrubbing = useRef(false);
 
   const isOntop = zone.layer === "ontop";
-  const layerAccent = isOntop ? color.accent : color.textSecondary;
-  const actionsW = 56; // flip-layer (24) + gap (4) + undock (24) + right pad (4)
+  const layerAccent = isOntop ? color.accent : color.success;
+  const showDial = header.width >= 240;
+  const dialW = showDial ? 86 : 0;
+  const rightControlsW = 56 + (showDial ? dialW + 4 : 0);
+  const dragStripW = Math.max(64, header.width - rightControlsW);
   const tabsStartX = 22;
-  const tabsAvailW = Math.max(48, header.width - tabsStartX - actionsW - 4);
+  const tabsAvailW = Math.max(40, dragStripW - tabsStartX - 4);
   const count = windowIds.length;
   const tabGap = 4;
-  const tabW = Math.max(44, Math.floor((tabsAvailW - tabGap * Math.max(0, count - 1)) / Math.max(1, count)));
+  const tabW = Math.max(
+    40,
+    Math.floor((tabsAvailW - tabGap * Math.max(0, count - 1)) / Math.max(1, count)),
+  );
+
+  const safeOpacity = clampOpacity(opacity);
+  const pct = Math.round(safeOpacity * 100);
+  const ratio = (safeOpacity - MIN_OPACITY) / (MAX_OPACITY - MIN_OPACITY);
+  const trackX = 6;
+  const trackW = 40;
+  const thumbX = Math.round(trackX + ratio * trackW);
+
+  function applyPointerOpacity(e: StagePointerEvent) {
+    const t = Math.max(0, Math.min(1, (e.localX - trackX) / trackW));
+    onOpacity(activeId, clampOpacity(MIN_OPACITY + t * (MAX_OPACITY - MIN_OPACITY)));
+  }
+
+  function handleDialWheel(e: StageWheelEvent) {
+    const dir = e.discrete ? -Math.sign(e.discrete) : -Math.sign(e.delta);
+    if (!dir) return;
+    onOpacity(activeId, clampOpacity(safeOpacity + dir * 0.05));
+  }
 
   return (
-    <Rect
+    <Group
       x={header.x}
       y={header.y}
       width={header.width}
       height={header.height}
-      radius={radius.control}
-      fill={glassFill}
-      blur={blur || undefined}
-      border={focused ? { width: 1, color: layerAccent } : border}
-      shadow={elevation.window}
-      cursor="grab"
-      draggable
-      onDragStart={(e) => onHeaderDragStart(activeId, e)}
-      onDrag={(e) => onHeaderDrag(activeId, e)}
-      onDragEnd={(e) => onHeaderDragEnd(activeId, e)}
     >
-      {/* Layer indicator dot */}
+      {/* Smoked Glass bar frame */}
       <Rect
-        x={8}
-        y={Math.round((header.height - 8) / 2)}
-        width={8}
-        height={8}
-        radius={radius.pill}
-        fill={layerAccent}
+        width={header.width}
+        height={header.height}
+        radius={radius.control}
+        fill={glassFill}
+        blur={blur || undefined}
+        border={focused ? { width: 1, color: layerAccent } : border}
+        shadow={elevation.window}
         interactive={false}
       />
 
-      {/* Stacked window tabs */}
-      {windowIds.map((id, i) => {
-        const w = windows.find((item) => item.id === id);
-        const active = id === activeId;
-        const label = (w?.title || w?.appId || `Window ${id}`).trim();
-        return (
-          <Rect
-            key={id}
-            x={tabsStartX + i * (tabW + tabGap)}
-            y={3}
-            width={tabW}
-            height={header.height - 6}
-            radius={radius.micro}
-            fill={active ? color.surfaceHover : "transparent"}
-            border={active ? hairline : undefined}
-            cursor="pointer"
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              onSelectTab(id);
-            }}
-          >
-            <Text
-              x={6}
-              y={4}
-              width={Math.max(16, tabW - 12)}
-              {...type.micro}
-              color={active ? color.text : color.textMuted}
-              maxLines={1}
-              interactive={false}
+      {/* Left draggable strip: grab to move window to another dock zone or tear off to workspace */}
+      <Rect
+        x={snapBump}
+        y={0}
+        width={dragStripW}
+        height={header.height}
+        fill="transparent"
+        cursor="grab"
+        draggable
+        onDragStart={(e) => onHeaderDragStart(activeId, e)}
+        onDrag={(e) => onHeaderDrag(activeId, e)}
+        onDragEnd={(e) => onHeaderDragEnd(activeId, e)}
+      >
+        {/* Layer indicator dot */}
+        <Rect
+          x={8}
+          y={Math.round((header.height - 8) / 2)}
+          width={8}
+          height={8}
+          radius={radius.pill}
+          fill={layerAccent}
+          interactive={false}
+        />
+
+        {/* Stacked window tabs */}
+        {windowIds.map((id, i) => {
+          const w = windows.find((item) => item.id === id);
+          const active = id === activeId;
+          const label = (w?.title || w?.appId || `Window ${id}`).trim();
+          return (
+            <Rect
+              key={id}
+              x={tabsStartX + i * (tabW + tabGap)}
+              y={3}
+              width={tabW}
+              height={header.height - 6}
+              radius={radius.micro}
+              fill={active ? color.surfaceHover : "transparent"}
+              border={active ? hairline : undefined}
+              cursor="pointer"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                onSelectTab(id);
+              }}
             >
-              {label}
-            </Text>
-          </Rect>
-        );
-      })}
+              <Text
+                x={6}
+                y={4}
+                width={Math.max(16, tabW - 12)}
+                {...type.micro}
+                color={active ? color.text : color.textMuted}
+                maxLines={1}
+                interactive={false}
+              >
+                {label}
+              </Text>
+            </Rect>
+          );
+        })}
+      </Rect>
+
+      {/* Compact Opacity Dial (click/drag track, scroll wheel, or click % to quick-toggle 100% <-> 65%) */}
+      {showDial && (
+        <Rect
+          x={header.width - 56 - dialW}
+          y={3}
+          width={dialW}
+          height={header.height - 6}
+          radius={radius.micro}
+          fill={hoverDial ? color.surfaceHover : color.surface}
+          border={hoverDial ? { width: 1, color: color.border } : hairline}
+          cursor="ew-resize"
+          onPointerEnter={() => setHoverDial(true)}
+          onPointerLeave={() => {
+            setHoverDial(false);
+            scrubbing.current = false;
+          }}
+          onWheel={handleDialWheel}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            if (e.localX >= trackX + trackW + 4) {
+              onOpacity(activeId, safeOpacity < 0.99 ? 1 : 0.65);
+              return;
+            }
+            scrubbing.current = true;
+            applyPointerOpacity(e);
+          }}
+          onPointerMove={(e) => {
+            if (!scrubbing.current) return;
+            e.stopPropagation();
+            applyPointerOpacity(e);
+          }}
+          onPointerUp={(e) => {
+            e.stopPropagation();
+            scrubbing.current = false;
+          }}
+        >
+          {/* Slider track */}
+          <Rect
+            x={trackX}
+            y={9}
+            width={trackW}
+            height={4}
+            radius={radius.pill}
+            fill={color.border}
+            interactive={false}
+          />
+          {/* Active filled bar */}
+          <Rect
+            x={trackX}
+            y={9}
+            width={Math.max(4, Math.round(ratio * trackW))}
+            height={4}
+            radius={radius.pill}
+            fill={layerAccent}
+            interactive={false}
+          />
+          {/* Precision thumb dot */}
+          <Rect
+            x={Math.max(trackX - 2, Math.min(trackX + trackW - 6, thumbX - 4))}
+            y={7}
+            width={8}
+            height={8}
+            radius={radius.pill}
+            fill={color.text}
+            interactive={false}
+          />
+          {/* Live percentage readout */}
+          <Text
+            x={trackX + trackW + 3}
+            y={5}
+            width={34}
+            align="end"
+            font={type.mono}
+            size={10}
+            weight={500}
+            color={pct < 100 ? layerAccent : color.textSecondary}
+            maxLines={1}
+            interactive={false}
+          >
+            {`${pct}%`}
+          </Text>
+        </Rect>
+      )}
 
       {/* Switch layer button (Desktop <-> On-Top) */}
       <Rect
@@ -185,7 +327,7 @@ export function DockZoneHeader({
           interactive={false}
         />
       </Rect>
-    </Rect>
+    </Group>
   );
 }
 
@@ -202,18 +344,26 @@ export interface DockDragState {
 /**
  * Full-screen Dock Zone Drop Overlay shown only while dragging a window from
  * the Window Action Menu's handlebar or a docked zone's header bar.
+ * Always listens for Escape and orphan pointer clicks so it can never get stuck.
  */
 export function DockDropOverlay({
   outputs,
   zones,
   docked,
   drag,
+  onCancel,
 }: {
   outputs: readonly OutputInfo[];
   zones: readonly DockZone[];
   docked: Readonly<Record<number, DockAssignment>> | undefined;
   drag: DockDragState;
+  onCancel: () => void;
 }) {
+  useKeyboardGrab((ev) => {
+    if (!ev.pressed || ev.repeat) return;
+    if (ev.key === "Escape") onCancel();
+  });
+
   return (
     <>
       {outputs.map((output) => {
@@ -226,12 +376,19 @@ export function DockDropOverlay({
         const previewH = 150;
         return (
           <Screen key={`dock-drop:${output.name}`} output={output.name}>
+            {/* Orphaned-drag failsafe backdrop: inactive during live manipulation, cancels on click if drag ever drops abnormally */}
+            <Rect
+              width={output.width}
+              height={output.height}
+              fill="#00000001"
+              onPointerDown={() => onCancel()}
+            />
             <Group width={output.width} height={output.height} interactive={false}>
               {/* Top instructional pill */}
               <Rect
-                x={Math.round((output.width - 360) / 2)}
+                x={Math.round((output.width - 400) / 2)}
                 y={12}
-                width={360}
+                width={400}
                 height={32}
                 radius={radius.pill}
                 fill={color.matte}
@@ -241,7 +398,7 @@ export function DockDropOverlay({
               >
                 <Text
                   y={8}
-                  width={360}
+                  width={400}
                   align="center"
                   {...type.caption}
                   color={color.text}
@@ -249,7 +406,7 @@ export function DockDropOverlay({
                 >
                   {drag.hovered?.output === output.name
                     ? `Drop to dock · ${drag.hovered.zone.label} (${dockLayerLabel(drag.hovered.zone.layer)})`
-                    : "Drop onto a Desktop or On-Top zone · Outside to cancel/undock"}
+                    : "Drop onto a Desktop or On-Top zone · Esc to cancel"}
                 </Text>
               </Rect>
 
@@ -262,9 +419,7 @@ export function DockDropOverlay({
                   (d) => d.output === output.name && d.zoneId === zone.id && d.layer === zone.layer,
                 ).length;
                 const accentHex = isOntop ? color.accent : color.success;
-                const fillHex = isHovered
-                  ? `${accentHex}36`
-                  : `${accentHex}16`;
+                const fillHex = isHovered ? `${accentHex}36` : `${accentHex}16`;
                 return (
                   <Rect
                     key={zone.id}

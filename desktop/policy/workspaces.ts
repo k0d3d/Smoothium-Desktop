@@ -8,6 +8,7 @@ export interface DockedEntry {
   layer: DockLayer;
   output: string;
   activeAt: number;
+  opacity?: number;
 }
 export interface FloatingBackup {
   box?: Box;
@@ -91,6 +92,7 @@ type Action =
       defaultLayoutMode?: WorkspaceLayoutMode;
     }
   | { type: "dockActivate"; id: number; activeAt?: number }
+  | { type: "dockOpacity"; id: number; opacity: number }
   | {
       type: "restore";
       id: number;
@@ -102,7 +104,7 @@ type Action =
       fullscreen?: boolean;
       pinned?: 0 | 1;
       tiled?: boolean;
-      dock?: { zoneId: string; layer: DockLayer };
+      dock?: { zoneId: string; layer: DockLayer; opacity?: number };
       defaultLayoutMode?: WorkspaceLayoutMode;
     };
 
@@ -385,11 +387,13 @@ export function reduce(state: State, action: Action): State {
       delete boxes[id];
       delete pinned[id];
       delete modes[id];
+      const prevOpacity = state.docked?.[id]?.opacity;
       docked[id] = {
         zoneId,
         layer,
         output,
         activeAt: action.activeAt ?? Date.now(),
+        ...(prevOpacity !== undefined ? { opacity: prevOpacity } : {}),
       };
       const monitor = familyMove(state, id, state.monitor, output);
       const home = familyMove(state, id, state.home ?? {}, output);
@@ -439,6 +443,15 @@ export function reduce(state: State, action: Action): State {
       const stack = state.stack.at(-1) === id ? state.stack : [...state.stack.filter(x => x !== id), id];
       return { ...state, docked, stack };
     }
+    case "dockOpacity": {
+      const { id } = action;
+      if (!state.docked?.[id] || !Number.isFinite(action.opacity)) return state;
+      const clamped = Math.round(Math.max(0.25, Math.min(1, action.opacity)) * 100) / 100;
+      const entry = { ...state.docked[id]! };
+      if (clamped >= 1) delete entry.opacity;
+      else entry.opacity = clamped;
+      return { ...state, docked: { ...state.docked, [id]: entry } };
+    }
     case "restore": {
       const { id } = action;
       if (!state.owner[id] || state.root[id] !== id) return state;
@@ -470,11 +483,16 @@ export function reduce(state: State, action: Action): State {
       delete docked[id];
       const hasBox = action.box && Number.isFinite(action.box.x) && Number.isFinite(action.box.y);
       if (action.dock && action.dock.zoneId && (action.dock.layer === "desktop" || action.dock.layer === "ontop")) {
+        const rawOpacity = action.dock.opacity;
+        const opacity = typeof rawOpacity === "number" && Number.isFinite(rawOpacity) && rawOpacity < 1
+          ? Math.round(Math.max(0.25, Math.min(1, rawOpacity)) * 100) / 100
+          : undefined;
         docked[id] = {
           zoneId: action.dock.zoneId,
           layer: action.dock.layer,
           output: monitor[id] || action.output || "",
           activeAt: Date.now(),
+          ...(opacity !== undefined ? { opacity } : {}),
         };
         if (hasBox || action.maximized) {
           floatingBackup[id] = {

@@ -103,15 +103,21 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   const [ontopHidden, setOntopHidden] = useState(false);
   const [windowMenu, setWindowMenu] = useState<{ id: number; output: string; x: number; y: number } | null>(null);
   const [dockDrag, setDockDrag] = useState<DockDragState | null>(null);
-  const dockDragOrigin = useRef<{ x: number; y: number; fromHeader: boolean } | null>(null);
+  const [dockHeaderSnap, setDockHeaderSnap] = useState<Record<string, number>>({});
+  const dockDragRef = useRef<DockDragState | null>(null);
+  dockDragRef.current = dockDrag;
+  const dockDragOrigin = useRef<{ x: number; y: number; fromHeader: boolean; zoneKey?: string } | null>(null);
   const superRightDown = useRef<{ window: number; output: string; x: number; y: number } | null>(null);
   const dockZones = useMemo(() => normalizeDockZones(tilingSettings.dockZones), []);
   const history = useVisits(windows.find(w => w.id === focused)?.appId);
   const swipe = useRef({ x: 0, y: 0 });
   const [progress, setProgress] = useState<number | null>(null);
-  useLayoutEffect(() => { open(null); setWindowMenu(null); }, [view, trigger, state.active, focused, membership]);
   useLayoutEffect(() => {
-    if (sharingPrompt) { open(null); setWindowMenu(null); setDockDrag(null); setView("desktop"); setTrigger(null); }
+    open(null);
+    if (!dockDragRef.current) setWindowMenu(null);
+  }, [view, trigger, state.active, focused, membership]);
+  useLayoutEffect(() => {
+    if (sharingPrompt) { open(null); setWindowMenu(null); setDockDrag(null); dockDragOrigin.current = null; setView("desktop"); setTrigger(null); }
   }, [sharingPrompt]);
 
   useLayoutEffect(() => {
@@ -167,8 +173,21 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   }, [all, displays, connected]);
 
   // Persisted boxes are local to their monitor. Only a live grab spans the layout.
-  useLayoutEffect(() => { setDrag(null); setResizingId(null); setPreview(null); clearEdgeHold(); },
-    [topology, membership, view, sharingPrompt, state.active, trigger]);
+  useLayoutEffect(() => {
+    setDrag(null);
+    setResizingId(null);
+    setPreview(null);
+    clearEdgeHold();
+    setDockDrag(null);
+    setWindowMenu(null);
+    dockDragOrigin.current = null;
+  }, [topology, view, sharingPrompt, state.active, trigger]);
+  useLayoutEffect(() => {
+    setDrag(null);
+    setResizingId(null);
+    setPreview(null);
+    clearEdgeHold();
+  }, [membership]);
 
   useEffect(() => {
     if (!identify) return;
@@ -553,8 +572,25 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     return hit ? { output: out.name, zone: hit.zone } : null;
   }
 
-  function startDockDrag(windowId: number, sourceOutput: string, globalX: number, globalY: number, fromHeader: boolean) {
-    dockDragOrigin.current = { x: globalX, y: globalY, fromHeader };
+  function cancelDockDrag() {
+    const origin = dockDragOrigin.current;
+    dockDragOrigin.current = null;
+    if (origin?.zoneKey) {
+      setDockHeaderSnap(prev => ({ ...prev, [origin.zoneKey!]: ((prev[origin.zoneKey!] ?? 0) + 1) % 2 }));
+    }
+    setDockDrag(null);
+    setWindowMenu(null);
+  }
+
+  function startDockDrag(
+    windowId: number,
+    sourceOutput: string,
+    globalX: number,
+    globalY: number,
+    fromHeader: boolean,
+    zoneKey?: string,
+  ) {
+    dockDragOrigin.current = { x: globalX, y: globalY, fromHeader, zoneKey };
     setDockDrag({
       windowId,
       sourceOutput,
@@ -581,6 +617,9 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     const origin = dockDragOrigin.current;
     dockDragOrigin.current = null;
     const hovered = resolveDockHover(globalX, globalY);
+    if (origin?.zoneKey) {
+      setDockHeaderSnap(prev => ({ ...prev, [origin.zoneKey!]: ((prev[origin.zoneKey!] ?? 0) + 1) % 2 }));
+    }
     setDockDrag(null);
     setWindowMenu(null);
     if (hovered) {
@@ -742,7 +781,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
             box,restoreBox:savedBox ? {...savedBox} : undefined,
             tiled:false,pinned:undefined,
             maximized:false,fullscreen:false,
-            dock:{zoneId:dock.zoneId,layer:dock.layer},
+            dock:{zoneId:dock.zoneId,layer:dock.layer,...(dock.opacity !== undefined ? {opacity:dock.opacity} : {})},
             frame:{x:(output.x+box.x-x)/width,y:(output.y+box.y-y)/height,
               width:box.width/width,height:box.height/height},
           }];
@@ -826,6 +865,9 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
                   dockZones.find(z => z.id === zoneId) ??
                   defaultZoneForLayer(dockZones, output.name, layer);
                 const resolved = resolveZoneBox(zone, output.workArea);
+                const zoneKey = `${output.name}:${layer}:${zoneId}`;
+                const dockOpacity = state.docked?.[activeId]?.opacity ?? 1;
+                const snapBump = (dockHeaderSnap[zoneKey] ?? 0) * 0.001;
                 return (
                   <Group key={`dock-zone:${layer}:${zoneId}`} width={output.width} height={output.height}>
                     <DockZoneHeader
@@ -835,25 +877,28 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
                       activeId={activeId}
                       windows={windows}
                       focused={current === activeId}
+                      opacity={dockOpacity}
+                      snapBump={snapBump}
                       onSelectTab={id => {
                         dispatch({ type: "dockActivate", id });
                         focus(id);
                       }}
+                      onOpacity={(id, op) => dispatch({ type: "dockOpacity", id, opacity: op })}
                       onUndock={id => undockWindowById(id)}
                       onFlipLayer={id => dockWindowTo(id, layer === "ontop" ? "desktop" : "ontop", undefined, output.name)}
                       onHeaderDragStart={(id, e) => {
-                        const gx = output.x + e.x + (e.grabX ?? resolved.header.width / 2);
-                        const gy = output.y + e.y + (e.grabY ?? resolved.header.height / 2);
-                        startDockDrag(id, output.name, gx, gy, true);
+                        const gx = output.x + resolved.header.x + e.x + (e.grabX ?? 60);
+                        const gy = output.y + resolved.header.y + e.y + (e.grabY ?? 14);
+                        startDockDrag(id, output.name, gx, gy, true, zoneKey);
                       }}
                       onHeaderDrag={(_id, e) => {
-                        const gx = output.x + e.x + (e.grabX ?? resolved.header.width / 2);
-                        const gy = output.y + e.y + (e.grabY ?? resolved.header.height / 2);
+                        const gx = output.x + resolved.header.x + e.x + (e.grabX ?? 60);
+                        const gy = output.y + resolved.header.y + e.y + (e.grabY ?? 14);
                         updateDockDrag(gx, gy);
                       }}
                       onHeaderDragEnd={(id, e) => {
-                        const gx = output.x + e.x + (e.grabX ?? resolved.header.width / 2);
-                        const gy = output.y + e.y + (e.grabY ?? resolved.header.height / 2);
+                        const gx = output.x + resolved.header.x + e.x + (e.grabX ?? 60);
+                        const gy = output.y + resolved.header.y + e.y + (e.grabY ?? 14);
                         endDockDrag(id, gx, gy);
                       }}
                     />
@@ -861,6 +906,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
                       key={activeId}
                       window={activeId}
                       {...resolved.content}
+                      opacity={dockOpacity}
                       tiled={false}
                       movable={false}
                       resizable={false}
@@ -1074,6 +1120,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
           zones={dockZones}
           docked={state.docked}
           drag={dockDrag}
+          onCancel={cancelDockDrag}
         />
       )}
       {windowMenu && view === "desktop" && !trigger && !sharingPrompt && (() => {
@@ -1100,7 +1147,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
             workspaces={state.order}
             activeWorkspace={state.active}
             windowWorkspace={wsId}
-            onClose={() => setWindowMenu(null)}
+            onClose={() => cancelDockDrag()}
             onScreenshot={() => setTimeout(() => void captureWindow(menuWin.id), 120)}
             onToggleMaximize={() => dispatch({ type: "mode", id: rootId, mode: "maximized", value: !mode?.maximized })}
             onToggleFullscreen={() => dispatch({ type: "mode", id: rootId, mode: "fullscreen", value: !mode?.fullscreen })}

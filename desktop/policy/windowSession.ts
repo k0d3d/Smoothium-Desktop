@@ -5,6 +5,7 @@ import type { RestoreSpec, WindowSnapshot } from "../shell/Plugins.js";
 export interface SavedDock {
   zoneId: string;
   layer: "desktop" | "ontop";
+  opacity?: number;
 }
 
 export interface SavedGeometry {
@@ -197,7 +198,13 @@ export function captureWindow(
     ...(w.pinned === 0 || w.pinned === 1 ? { pinned: w.pinned } : {}),
     maximized: !!w.maximized,
     fullscreen: !!w.fullscreen,
-    ...(w.dock ? { dock: { zoneId: w.dock.zoneId, layer: w.dock.layer } } : {}),
+    ...(w.dock ? {
+      dock: {
+        zoneId: w.dock.zoneId,
+        layer: w.dock.layer,
+        ...(typeof w.dock.opacity === "number" && w.dock.opacity < 1 ? { opacity: w.dock.opacity } : {}),
+      },
+    } : {}),
     stackIndex,
   };
 }
@@ -435,7 +442,10 @@ function validDock(raw: unknown): SavedDock | undefined {
   const zoneId = typeof d.zoneId === "string" ? d.zoneId.trim() : "";
   const layer = d.layer === "desktop" || d.layer === "ontop" ? d.layer : null;
   if (!zoneId || !layer) return undefined;
-  return { zoneId, layer };
+  const opacity = typeof d.opacity === "number" && Number.isFinite(d.opacity) && d.opacity < 1
+    ? Math.round(Math.max(0.25, Math.min(1, d.opacity)) * 100) / 100
+    : undefined;
+  return { zoneId, layer, ...(opacity !== undefined ? { opacity } : {}) };
 }
 
 /** Parse and sanitize persisted store JSON safely. */
