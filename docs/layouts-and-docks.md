@@ -1,19 +1,20 @@
 # Smoothium Window Layouts & Two-Layer Dock Areas
 
-**Status:** Phase 1 & Phase 2 implemented and headless-verified (17 December 2026).
+**Status:** Phase 1 & Phase 2 implemented and verified in headless compositor suites (17 December 2026).
 
-This document defines Smoothium's multi-mode window layout engine (**Floating**, **Columns**, and **Omarchy-style Sliding Tiles**), its **four-layer scene architecture** for **Desktop** and **On-Top Window Dock Areas**, and the **Super + Right-Click Window Action Menu**.
+This document describes Smoothium's multi-mode window layout engine (**Floating**, **Columns**, and **Omarchy-style Sliding Tiles**), its **four-layer scene architecture** for **Desktop** and **On-Top Stacked Dock Areas**, and the **Super + Right-Click Window Action Menu**.
 
 ---
 
 ## 1. Four-Layer Scene Architecture
 
-Smoothium renders every monitor inside `<Screen output={output.name}>` in explicit sibling paint order (no `z-index`). Window docking leverages this scene graph directly so docked apps are **real, live, interactive Wayland `<Window>` nodes**—never modal overlays or static mirrors.
+Smoothium renders every monitor inside `<Screen output={output.name}>` in explicit sibling paint order (no `z-index`). Window docking uses this scene graph directly so docked apps are **real, live, interactive Wayland `<Window>` nodes**—never modal overlays or static mirrors.
 
 ```
 ┌───────────────────────────────────────────────────────────────────┐
 │ Layer 4 · Shell Chrome                                            │
-│           Floating Panel, Popups, Keystroke, Altscape, OSD, Lock  │
+│           Floating Panel, Popups, Keystroke, Altscape, OSD,       │
+│           Window Action Menu, Dock Drop Overlay, Lock             │
 ├───────────────────────────────────────────────────────────────────┤
 │ Layer 3 · On-Top Dock Layer  (Toggleable · no dim scrim)          │
 │           Live <Window>s docked above all workspaces              │
@@ -21,7 +22,7 @@ Smoothium renders every monitor inside `<Screen output={output.name}>` in explic
 ├───────────────────────────────────────────────────────────────────┤
 │ Layer 2 · Workspace Layer    (Hideable via Show Desktop)          │
 │           Dynamic horizontal workspaces                           │
-│           Per-workspace layout: Floating | Columns | Sliding      │
+│           Per-monitor, per-workspace: Floating | Columns | Sliding│
 ├───────────────────────────────────────────────────────────────────┤
 │ Layer 1 · Desktop Dock Layer (Desktop Widgets Surface)            │
 │           Live <Window>s pinned directly above the wallpaper      │
@@ -35,50 +36,54 @@ Smoothium renders every monitor inside `<Screen output={output.name}>` in explic
 1. **Desktop Dock Layer (Layer 1):**
    - Painted immediately above the wallpaper and below normal workspace windows on its assigned monitor.
    - Persists across workspace switches.
-   - Pressing **Show Desktop (`Super+D`)** smoothly hides/slides away Layer 2 (normal workspace windows), exposing the wallpaper and every live app docked on Layer 1 for direct interaction. Focusing or launching a workspace window, or pressing `Super+D` again, restores Layer 2.
+   - Pressing **Show Desktop (`Super+D`)** smoothly hides and slides away Layer 2 (normal workspace windows), exposing the wallpaper and every live app docked on Layer 1 for direct interaction. Focusing or launching a workspace window, switching workspaces, or pressing `Super+D` again restores Layer 2.
 2. **On-Top Dock Layer (Layer 3):**
    - Painted above all workspaces without dimming the screen or trapping focus, so users interact freely with both docked companion windows and normal workspace windows.
    - Pressing **Toggle On-Top Docks (``Super+` ``)** smoothly hides or reveals all Layer 3 docked windows at once.
-   - When a workspace window enters **fullscreen**, Layer 3 hides automatically (matching the panel) unless explicitly revealed via the toggle shortcut.
+   - When a workspace window on that monitor enters **fullscreen**, Layer 3 hides automatically (matching the panel).
 3. **Single-Owner `<Window>` Guarantee:**
-   - Smoothium allows exactly one `<Window window={id}>` instance per client ID. A window belongs to **either** a workspace (Layer 2) **or** a dock zone on Layer 1 or Layer 3—never both simultaneously.
+   - Smoothium mounts exactly one `<Window window={id}>` per client ID. A window belongs to **either** a workspace (Layer 2) **or** a dock zone on Layer 1 or Layer 3—never both simultaneously.
 
 ---
 
-## 2. Window Layout Modes (Phase 1)
+## 2. Per-Monitor Window Layout Modes (Phase 1)
 
-Each workspace has a layout mode (`floating`, `columns`, or `sliding`) initialized from the user's profile (`tiling.mode`) and switchable per workspace at any time.
+Layout modes are tracked **per monitor and per workspace** (`workspaceModes[workspace][output]`), initialized from `tiling.mode` in `~/.config/smoothium/desktop.json`. Pressing `Super+Shift+L` toggles **only the monitor under the mouse pointer**, leaving other monitors' layouts and windows untouched.
+
+All workspace `<Window>` nodes remain mounted directly under `<Group key={workspace}>` with screen-local coordinates and compositor `transition={slide}` (switching to `instant` during pointer drags/resizes), so mode transitions never unmount/remount windows or drift.
 
 ### 2.1 Floating (`floating`)
 - Classic GNOME-style floating placement centered within `output.workArea` with gentle cascade offsets.
-- **Manual edge-snapping:** Dragging any normal top-level window to the left, right, or top screen edge displays a translucent accent snap preview and snaps to left half, right half, or maximized on drop (available in both baseline and personal sessions).
+- **Manual edge-snapping:** Dragging any normal top-level window to the left, right, or top screen edge previews and snaps to left half, right half, or maximized on drop.
+- **Exact geometry backup (`floatingBackup`):** Switching from Floating into Columns or Sliding Tiles snapshots each window's floating box and maximized state (without overwriting that backup when cycling Columns → Sliding Tiles). Returning to Floating restores every window's exact pre-tiling geometry and maximized state, and seeds deterministic floating boxes for windows launched while tiled.
 
 ### 2.2 Columns (`columns`)
-- Two-column auto-tiling (Tiling Shell heritage) with configurable inner/outer gaps, ordered split ratio presets (`[0.33, 0.67, 0.205]`), shared divider drag-resize, and edge snapping.
-- Auxiliary windows (dialogs, XDG portal file choosers, fixed-size prompts, wide-short HUD bars) and overflow windows remain floating cleanly.
+- Two-column auto-tiling (Tiling Shell heritage) with configurable inner/outer gaps, split ratio presets (`[0.33, 0.67, 0.205]`), shared divider drag-resize, and edge snapping.
+- Auxiliary windows (dialogs, XDG portal file choosers, fixed-size prompts, wide-short HUD bars) and overflow windows remain floating cleanly (overflow windows inherit their `floatingBackup` box instead of drifting).
 
 ### 2.3 Sliding Tiles (`sliding` — Omarchy / Niri Style)
 - Windows live on an **infinite horizontal strip of columns** per workspace and monitor.
-- **Column widths:** Each column has an independent fractional width with presets (`1/3`, `1/2`, `2/3`, `100%`) plus free border drag-resize. Default new-column width is configurable (`tiling.defaultWidth`, default `50%`).
-- **Vertical stacking:** Multiple windows can be stacked vertically inside a single column (`Consume` / `Expel`), sharing the column's height.
-- **Compositor-driven camera glide:** The strip renders inside a clipped `<Group x={-cameraX}>` animated via Smoothium's compositor transitions—panning never resizes or forces client redraws.
-  - Default pan policy: **minimal scroll** (shifts `cameraX` just enough to keep the focused column fully visible inside `workArea`).
+- **Column widths:** Independent fractional width per column with presets (`33%`, `50%`, `67%`, `100%`) plus free border drag-resize. Default new-column width is configurable via `tiling.defaultWidth` (default `"half"`).
+- **Vertical stacking:** Multiple windows can be stacked vertically inside a single column (`Super+[` consume / `Super+]` expel), sharing column height.
+- **Compositor-driven camera glide:** Panning shifts every strip column's screen-local `x` together via compositor transitions without forcing client redraws.
+  - Default pan policy: **minimal scroll** (shifts camera just enough to keep the focused column fully visible inside `workArea`).
   - Optional `tiling.centerActive`: centers the focused column horizontally.
 - **Zero-conflict scrolling:**
   - `Super + Wheel` switches workspaces everywhere.
-  - `Super + Shift + Wheel` (and `Super + Left/Right`) pans / navigates the Sliding Tiles strip.
-- **Float escape hatch:** `Super+T` floats or re-tiles any window; auxiliary dialogs and HUDs always float above the strip.
+  - `Super + Shift + Wheel` pans the Sliding Tiles strip on the monitor under the pointer.
+- **Window Session coordination:** Switching to Columns or Sliding Tiles never overwrites a window's remembered floating box in `window-session`; newly opened remembered apps on tiled monitors join the active tiled layout while stashing their floating restore geometry in `floatingBackup`.
 
 ### Phase 1 Shortcuts
 
 | Shortcut | Behavior |
 | --- | --- |
-| `Super+Shift+L` | Cycle active workspace layout (`Floating` → `Columns` → `Sliding Tiles`) |
+| `Super+Shift+L` | Cycle layout on the monitor under the pointer (`Floating` → `Columns` → `Sliding Tiles`) |
 | `Super+Left` / `Super+Right` | **Sliding:** focus previous/next column · **Floating/Columns:** snap left/right |
-| `Super+Ctrl+Left` / `Super+Ctrl+Right` | **Sliding:** move focused column left/right |
-| `Super+Shift+Wheel` | **Sliding:** pan column strip horizontally |
+| `Super+Up` / `Super+Down` | **Sliding:** focus up/down in stacked column (or maximize/unmaximize) |
+| `Super+Ctrl+Left` / `Super+Ctrl+Right` | **Sliding:** reorder focused column left/right |
+| `Super+Shift+Wheel` | **Sliding:** pan column strip horizontally on pointer monitor |
 | `Super+R` | **Sliding:** cycle focused column width (`33%` → `50%` → `67%` → `100%`) |
-| `Super+[` / `Super+]` | **Sliding:** consume window into left column / expel window out of column |
+| `Super+[` / `Super+]` | **Sliding:** stack window into left column / unstack to new column |
 | `Super+T` | Toggle float / tile on focused window |
 | `Super+Shift+T` | **Columns:** cycle split ratio · **Sliding:** cycle column width |
 
@@ -87,16 +92,21 @@ Each workspace has a layout mode (`floating`, `columns`, or `sliding`) initializ
 ## 3. Window Action Menu & Stacked Dock Areas (Phase 2)
 
 ### 3.1 Window Action Menu (`Super + Right-Click`)
-- Right-clicking a window while holding `Super` (short tap, preserving `Super + Right-Drag` for resize) opens a native Smoked Glass context menu at the pointer:
-  - **Window Screenshot** — captures that specific window to PNG & clipboard.
-  - **Maximize / Restore**, **Fullscreen**, **Tile / Float**, **Move to Workspace / Monitor**, **Close**.
-  - **Dock to Desktop** / **Dock On Top** / **Undock**.
-  - **Drag Handlebar** at the top of the menu — grabbing and dragging the handlebar illuminates all **Dock Areas** (Desktop & On-Top zones) so you can drop the window directly into any zone without conflicting modifier keys.
+- Short `Super + Right-Click` (`≤ 6 px` movement) on any window—floating, tiled, sliding, maximized, fullscreen, or docked—opens a Smoked Glass context menu at the pointer, while `Super + Right-Drag` preserves native resizing without detaching tiled windows:
+  - **Drag Handlebar** at the top of the menu — grabbing and pulling past `6 px` smoothly fades in all **Dock Zones** across monitors with a live floating `<Mirror>` so you can drop the window directly into any zone without conflicting modifier keys.
+  - **Take Window Screenshot** — captures that exact window (`screenshot({ window })`) to `~/Pictures/Screenshots/Smoothium-Window-*.png` and copies `image/png` to the clipboard.
+  - **Maximize / Restore**, **Fullscreen**, **Tile / Float**, **Dock On Top**, **Dock to Desktop**, **Undock / Switch Layer**, **Move to Workspace**, **Move to Monitor**, and **Close**.
 
-### 3.2 Stacked Dock Zones
-- **Built-in & Custom Zones:** Monitors ship with clean preset zones (corners & edge strips) plus custom user-defined zones persisted per monitor.
-- **Tab / Stack per Zone:** Dropping multiple windows into the same dock zone **stacks** them inside that slot with a compact Smoked Glass tab pill bar to switch, reorder, or tear off individual windows.
-- **Tear-Off & Session Memory:** Dragging a docked window out past the tear-off threshold returns it to the active workspace. **Window Session** remembers docked app → `(zoneId, layer)` assignments across restarts.
+### 3.2 Stacked Dock Zones & Header Controls
+- **Default non-overlapping 3×2 grid** (customizable per monitor via `tiling.dockZones` in `desktop.json`):
+  - **Desktop Layer 1 (Sage accent):** `Top-Left`, `Bottom-Left`, `Center Widget`
+  - **On-Top Layer 3 (Amber accent):** `Top Scratchpad`, `Top-Right`, `Bottom-Right`
+- **Slim 28 px Smoked Glass Zone Header Bar (`DockZoneHeader`):**
+  - **Stacked Window Tabs:** Dropping multiple windows into the same zone stacks them with clickable tabs. Clicking any tab switches the active window silently within a **16 px click deadzone** (never flashing other dock zones); grabbing and pulling even an inactive tab past `16 px` drags that specific window out of the stack.
+  - **Distance-Driven Progressive Reveal:** Past `16 px` (`16 → 112 px` smoothstep), other dock zones fade in (`0 → 1`) and subtly bloom (`0.96 → 1.0`) while the source zone stays muted (`Current zone`). Pressing `Escape` or clicking an orphaned overlay always cancels cleanly.
+  - **Per-Window Opacity Dial:** Compact slider (`25%–100%`) right beside the pin button dims or restores the docked `<Window>` while keeping the header bar crisp: click/drag the track, scroll the mouse wheel (`±5%`), or click the `%` badge to quick-toggle `100% ↔ 65%`.
+  - **Layer Flip (`📌`), Undock (`×`), & Tear-Off:** Flip a window between Desktop and On-Top in one click, undock directly to the active workspace, or drag past `48 px` into open space to tear it off onto the active workspace at the pointer.
+- **Session Memory:** `window-session` persists `{ zoneId, layer, opacity? }` alongside the underlying floating `restoreBox`, re-docking remembered apps automatically on reopen/relaunch.
 
 ### Phase 2 Shortcuts
 
@@ -104,19 +114,24 @@ Each workspace has a layout mode (`floating`, `columns`, or `sliding`) initializ
 | --- | --- |
 | `Super+D` | Show / Peek Desktop (hide/restore Layer 2 windows to expose Desktop Docks) |
 | ``Super+` `` *(Super+Grave)* | Hide / Reveal all On-Top Docks (Layer 3) |
-| `Super+P` / `Super+Shift+P` | Dock focused window On-Top / to Desktop (or undock if already docked) |
-| `Super+Right-Click` | Open Window Action Menu (with Screenshot & Handlebar Drag-to-Dock) |
+| `Super+P` | Toggle Dock On Top on focused window (or undock if already On-Top) |
+| `Super+Shift+P` | Toggle Dock to Desktop on focused window (or undock if already on Desktop) |
+| `Super+Right-Click` | Open Window Action Menu (with Window Screenshot & Handlebar Drag-to-Dock) |
 
 ---
 
-## 4. Module Map
+## 4. Module & Test Map
 
 | File | Responsibility |
 | --- | --- |
-| `desktop/policy/slidingTiles.ts` | Pure Sliding Tiles column/stack/camera engine + `.test.mjs` |
-| `desktop/policy/dockZones.ts` *(Phase 2)* | Pure stacked dock zone geometry, hit-testing & layer state + `.test.mjs` |
-| `desktop/policy/workspaces.ts` | Unified workspace reducer (`mode`, `sliding`, edge-snap, future `docked`) |
-| `desktop/desktop.tsx` | 4-layer `<Screen>` composition, input bindings, animations |
-| `desktop/shell/Settings.tsx` | **Tiling** / **Layouts & Docks** profile configuration |
-| `desktop/plugins/keystroke/` | Command palette actions for layouts, width cycling, stacking & docking |
-| `desktop/plugins/window-session/` | Persisting layout/dock placements across restarts |
+| `desktop/policy/slidingTiles.ts` + `.test.mjs` | Pure Sliding Tiles column/stack/camera engine |
+| `desktop/policy/dockZones.ts` + `.test.mjs` | Pure dock zone geometry, stacking, hit-testing, tear-off & distance-reveal curve |
+| `desktop/policy/workspaces.ts` + `.test.mjs` | Unified per-monitor layout, `floatingBackup`, single-owner `docked` & opacity reducer |
+| `desktop/shell/WindowMenu.tsx` | `Super+Right-Click` Smoked Glass Window Action Menu with drag handlebar |
+| `desktop/shell/DockOverlay.tsx` | `DockZoneHeader` (stacked tabs + opacity dial) & progressive `DockDropOverlay` |
+| `desktop/desktop.tsx` | 4-layer `<Screen>` composition, input bindings, window screenshot, transitions |
+| `desktop/shell/Settings.tsx` | **Tiling** profile configuration |
+| `desktop/plugins/keystroke/index.tsx` | Command palette actions for layouts, width cycling, stacking, docking & window screenshot |
+| `desktop/plugins/window-session/` | Persisting floating restore geometry, dock zone/layer & opacity across restarts |
+| `tests/layouts-smoke.sh` + `tests/layouts.drive` | 2-monitor headless compositor test for independent Floating ↔ Columns ↔ Sliding Tiles |
+| `tests/docks-smoke.sh` + `tests/docks.drive` | Headless compositor test for On-Top/Desktop docks, Show Desktop, `Super+Right-Click`, undock |

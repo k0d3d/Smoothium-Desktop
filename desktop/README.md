@@ -26,11 +26,23 @@ preferences.
 | `shell/Settings.tsx` | Native Desktop Settings sheet: profile sections and plugin management |
 | `policy/settingsForm.ts` | Pure form schema types, panel fitting and field parsing |
 | `system/profile.ts` | CLI bridge to the profile validator and plugin registry |
-| `policy/` | Pure reducers and their tests: workspaces, sliding tiles, overview/search, displays, dock order, idle, sharing, switching |
-| `shell/` | Surfaces: Panel, Dock, Overview, Switchboard, Session, Services, Displays, SharePicker, Authorization, Vitals |
+| `policy/` | Pure reducers and their tests: workspaces, sliding tiles, dock zones, overview/search, displays, dock order, idle, sharing, switching |
+| `shell/` | Surfaces: Panel, Dock, Overview, WindowMenu, DockOverlay, Switchboard, Session, Services, Displays, SharePicker, Authorization, Vitals |
 | `system/` | Vendored platform modules (applications, notifications, polkit, network, sound, power, media) and Python helpers |
 | `ui/` | Design tokens, primitives, motion and the token contract test |
 | `design.tsx` | Design board: every token, type role and primitive on one page |
+
+### Window Layouts & Stacked Dock Areas
+
+Smoothium supports per-monitor, per-workspace **Floating**, **Columns**, and
+Omarchy-style **Sliding Tiles** layouts (`Super+Shift+L` cycles the monitor
+under the pointer while preserving floating geometry across switches), a
+four-layer **Desktop Dock** (`Super+D` Show Desktop / `Super+Shift+P`) and
+**On-Top Dock** (``Super+` `` / `Super+P`) system with stacked zone tabs,
+per-window opacity dials, and distance-driven drag-to-dock, plus a
+`Super+Right-Click` **Window Action Menu** with single-window screenshots and a
+drag handlebar. See [docs/layouts-and-docks.md](../docs/layouts-and-docks.md)
+for the full specification and shortcut table.
 
 ### System tray and KDE Connect
 
@@ -201,6 +213,9 @@ launcher under `/usr/local/bin` and point the entry there, then restart
 node --experimental-strip-types --test "desktop/**/*.test.mjs"
 sdk/node_modules/.bin/tsc -p desktop
 tests/baseline-smoke.sh
+tests/layouts-smoke.sh
+tests/docks-smoke.sh
+tests/screenshot-smoke.sh
 tests/pam-helper-smoke.sh
 tests/logind-smoke.sh
 ```
