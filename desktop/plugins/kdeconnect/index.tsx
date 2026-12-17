@@ -18,6 +18,7 @@ type SheetProps = Pick<OverlayProps, "tokens" | "Action" | "notify" | "form"> & 
   invoke: (key: string) => void | Promise<void>;
   settings: OverlayProps["settings"];
   size: number;
+  close?: () => void;
   setHeight?: (height: number) => void;
 };
 
@@ -37,7 +38,7 @@ export function Face({ size, tokens }: FaceProps) {
 }
 
 /** Native device controls backed by GSConnect's installed D-Bus service. */
-export function ConnectSheet({ tokens, Action, notify, setHeight }: SheetProps) {
+export function ConnectSheet({ tokens, Action, notify, close, setHeight }: SheetProps) {
   const { color, hairline, radius, space, type } = tokens;
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [status, setStatus] = useState("");
@@ -45,6 +46,8 @@ export function ConnectSheet({ tokens, Action, notify, setHeight }: SheetProps) 
   const [shareDevice, setShareDevice] = useState<string | null>(null);
   const [shareValue, setShareValue] = useState("");
   const pipe = useRef<ReturnType<typeof spawn> | null>(null);
+  const closeRef = useRef(close);
+  closeRef.current = close;
 
   useEffect(() => {
     let stopped = false;
@@ -72,6 +75,8 @@ export function ConnectSheet({ tokens, Action, notify, setHeight }: SheetProps) 
         setShareValue(String(message.path ?? ""));
         setStatus("");
         setStatusError(false);
+      } else if (message.type === "opened") {
+        closeRef.current?.();
       }
     });
     child.on("exit", () => {
@@ -158,25 +163,43 @@ export function ConnectSheet({ tokens, Action, notify, setHeight }: SheetProps) 
           <Icon src={`/usr/share/icons/Adwaita/symbolic/devices/${device.icon}.svg`}
             size={18} x={7} y={7} tint={device.connected ? color.text : color.textMuted} interactive={false} />
         </Rect>
-        <Text x={54} y={10} width={batteryLevel ? 222 : 276} maxLines={1} {...type.label} weight={600}
+        <Text x={54} y={10} width={device.paired ? (batteryLevel ? 156 : 204) : (batteryLevel ? 222 : 276)}
+          maxLines={1} {...type.label} weight={600}
           color={color.text} interactive={false}>{device.name}</Text>
         <Rect x={54} y={33} width={6} height={6} radius={radius.pill}
           fill={device.connected ? color.success : color.textMuted} interactive={false} />
-        <Text x={66} y={29} width={210} maxLines={1} {...type.caption}
+        <Text x={66} y={29} width={device.paired ? 148 : 210} maxLines={1} {...type.caption}
           color={color.textSecondary} interactive={false}>{statusLabel(device)}</Text>
-        {batteryLevel && <Text x={278} y={12} width={54} align="end" maxLines={1}
+        {batteryLevel && <Text x={device.paired ? 214 : 278} y={device.paired ? 20 : 12} width={device.paired ? 48 : 54}
+          align="end" maxLines={1}
           {...type.caption} font={type.mono}
           color={device.battery?.charging ? color.success : color.textSecondary} interactive={false}>
           {batteryLevel}
         </Text>}
+        {device.paired && (
+          <>
+            <Action x={270} y={14} width={28} height={28} disabled={!device.connected} press={() => press("ring")}>
+              <Icon src="/usr/share/icons/Adwaita/symbolic/status/alarm-symbolic.svg"
+                size={14} x={7} y={7} tint={device.connected ? color.textSecondary : color.textMuted} interactive={false} />
+            </Action>
+            <Action x={304} y={14} width={28} height={28} disabled={!device.connected} press={() => press("ping")}>
+              <Icon src="/usr/share/icons/Adwaita/symbolic/actions/mail-send-symbolic.svg"
+                size={14} x={7} y={7} tint={device.connected ? color.textSecondary : color.textMuted} interactive={false} />
+            </Action>
+          </>
+        )}
         {!device.paired ? (
           <Action x={space.md} y={54} width={140} height={32} press={() => press("pair")}>
             <Text y={8} width={140} align="center" {...type.label}
               color={color.text} interactive={false}>Pair device</Text>
           </Action>
         ) : (
-          ([["ring", "Ring"], ["ping", "Ping"], ["clipboard", "Clipboard"], ["share", "File / URL"]] as const).map(([cmd, label], index) => (
-            <Action key={cmd} x={space.md + index * 81} y={54} width={77} height={32}
+          ([
+            { cmd: "keyboard", label: "Remote Input", icon: "devices/input-keyboard-symbolic", x: 12, width: 124 },
+            { cmd: "clipboard", label: "Clipboard", icon: "actions/edit-paste-symbolic", x: 142, width: 92 },
+            { cmd: "share", label: "File / URL", icon: "actions/send-to-symbolic", x: 240, width: 92 },
+          ] as const).map(({ cmd, label, icon, x, width }) => (
+            <Action key={cmd} x={x} y={54} width={width} height={32}
               active={cmd === "share" && shareDevice === device.id}
               disabled={!device.connected}
               press={() => {
@@ -187,7 +210,11 @@ export function ConnectSheet({ tokens, Action, notify, setHeight }: SheetProps) 
                   setStatusError(false);
                 } else press(cmd);
               }}>
-              <Text y={8} width={77} align="center" {...type.caption}
+              <Icon src={`/usr/share/icons/Adwaita/symbolic/${icon}.svg`}
+                size={14} x={8} y={9}
+                tint={device.connected ? (cmd === "keyboard" ? color.accent : color.textSecondary) : color.textMuted}
+                interactive={false} />
+              <Text x={25} y={8} width={width - 31} align="center" maxLines={1} {...type.caption}
                 color={color.text} interactive={false}>{label}</Text>
             </Action>
           ))

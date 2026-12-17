@@ -8,18 +8,21 @@ click left
 sleep 900
 spawn grim "$SMOOTHIUM_TEST_SCRATCH/sheet.png"
 sleep 950
-move 906 462
+move 1140 420
 click left
 sleep 600
-move 987 462
+move 1174 420
 click left
 sleep 600
 spawn wl-copy "hello from desktop"
 sleep 500
-move 1068 462
+move 1044 462
 click left
 sleep 650
 spawn grim "$SMOOTHIUM_TEST_SCRATCH/after.png"
-sleep 950
+sleep 500
+move 930 462
+click left
+sleep 650
 spawn cp "$SMOOTHIUM_TEST_SCRATCH/gsconnect-actions" "$SMOOTHIUM_TEST_SCRATCH/actions.txt"
 sleep 300

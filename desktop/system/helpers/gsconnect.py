@@ -368,6 +368,14 @@ def command(request):
         elif cmd == "ping":
             activate(path, "ping", "")
             notice(f"Pinged {device['name']}")
+        elif cmd in ("keyboard", "remote_input"):
+            desc = describe(path, "keyboard")
+            if desc is not None and len(desc) >= 1 and not bool(desc[0]):
+                notice(f"Enable Remote Input for {device['name']} in GSConnect preferences", True)
+            else:
+                activate(path, "keyboard")
+                notice(f"Opened Remote Input for {device['name']}")
+                emit({"type": "opened", "cmd": "keyboard"})
         elif cmd == "clipboard":
             text, available = read_clipboard()
             if not available:
