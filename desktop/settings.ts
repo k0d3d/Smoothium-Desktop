@@ -13,6 +13,7 @@ const defaults = {
     ratios: [0.33, 0.67, 0.20512820512820512],
     defaultWidth: "half" as "third" | "half" | "two-thirds" | "full",
     centerActive: false,
+    dockZones: undefined as import("./policy/dockZones.js").DockZone[] | undefined,
   },
   dock: {visible:true, iconSize:32, opacity:93, appsAtTop:false, trash:true},
   theme: {language:"lens", compact:false, accent:"#89b4ff", background:"#101014", radius:12, slideMs:220,

@@ -411,3 +411,58 @@ test("window-session restore respects per-monitor Sliding Tiles and Columns whil
   assert.deepEqual(s.boxes[2], remembered);
   assert.equal(s.modes[2]?.maximized, true);
 });
+
+test("dock, dockActivate, undock, and restore maintain single-owner guarantee and restore floating geometry", () => {
+  let s = displays(initial, [1, 2]);
+  const box1 = { x: 120, y: 80, width: 640, height: 480 };
+  s = reduce(s, { type: "place", id: 1, box: box1 });
+  s = reduce(s, {
+    type: "dock",
+    id: 1,
+    zoneId: "ontop-top-right",
+    layer: "ontop",
+    output: "left",
+    activeAt: 100,
+  });
+  assert.equal(s.docked?.[1]?.zoneId, "ontop-top-right");
+  assert.equal(s.docked?.[1]?.layer, "ontop");
+  assert.equal(s.boxes[1], undefined);
+  assert.deepEqual(s.floatingBackup?.[1], { box: box1 });
+
+  // Single-owner guarantee: arrange() skips docked window 1 so only window 2 is placed on workspace 1.
+  const placed = wm.arrange(s, [1, 2].map(id => ({ id, width: 400, height: 300 })), area, "left", 1, true);
+  assert.equal(placed[1], undefined);
+  assert.ok(placed[2]);
+
+  // Stacking window 2 into the same dock zone and activating window 1 updates activeAt + stack.
+  s = reduce(s, {
+    type: "dock",
+    id: 2,
+    zoneId: "ontop-top-right",
+    layer: "ontop",
+    output: "left",
+    activeAt: 200,
+  });
+  s = reduce(s, { type: "dockActivate", id: 1, activeAt: 300 });
+  assert.equal(s.docked?.[1]?.activeAt, 300);
+  assert.equal(s.stack.at(-1), 1);
+
+  // Undocking window 1 onto a Floating workspace restores its original pre-dock floating box.
+  s = reduce(s, { type: "undock", id: 1, defaultLayoutMode: "floating" });
+  assert.equal(s.docked?.[1], undefined);
+  assert.deepEqual(s.boxes[1], box1);
+
+  // Window-session restore can re-dock an app directly into its remembered zone while preserving floatingBackup.
+  s = reduce(s, {
+    type: "restore",
+    id: 1,
+    output: "right",
+    outputs: ["left", "right"],
+    box: box1,
+    dock: { zoneId: "desktop-top-left", layer: "desktop" },
+  });
+  assert.equal(s.docked?.[1]?.zoneId, "desktop-top-left");
+  assert.equal(s.docked?.[1]?.layer, "desktop");
+  assert.equal(s.docked?.[1]?.output, "right");
+  assert.deepEqual(s.floatingBackup?.[1], { box: box1 });
+});

@@ -1,6 +1,6 @@
 # Smoothium Window Layouts & Two-Layer Dock Areas
 
-**Status:** Architecture specification & phased implementation roadmap (16 December 2026).
+**Status:** Phase 1 & Phase 2 implemented and headless-verified (17 December 2026).
 
 This document defines Smoothium's multi-mode window layout engine (**Floating**, **Columns**, and **Omarchy-style Sliding Tiles**), its **four-layer scene architecture** for **Desktop** and **On-Top Window Dock Areas**, and the **Super + Right-Click Window Action Menu**.
 

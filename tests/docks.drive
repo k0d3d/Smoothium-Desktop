@@ -1,0 +1,53 @@
+extent 1280 800
+chord super+Return
+sleep 750
+move 600 400
+hold super
+down left
+glide 380 320 250
+up left
+release super
+sleep 650
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/before-dock.json"
+sleep 150
+chord super+p
+sleep 650
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/docked-ontop.json"
+sleep 150
+chord super+Return
+sleep 750
+chord super+shift+p
+sleep 650
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/docked-both.json"
+sleep 150
+chord super+d
+sleep 400
+chord super+d
+sleep 400
+chord super+grave
+sleep 400
+chord super+grave
+sleep 400
+move 1050 220
+down left
+up left
+sleep 250
+hold super
+down right
+up right
+release super
+sleep 400
+key Escape
+sleep 300
+chord super+p
+sleep 650
+spawn cp "$XDG_STATE_HOME/smoothium/desktop.json" "$SMOOTHIUM_TEST_SCRATCH/after-undock.json"
+sleep 150
+chord alt+F4
+sleep 350
+move 180 220
+down left
+up left
+sleep 250
+chord alt+F4
+sleep 400

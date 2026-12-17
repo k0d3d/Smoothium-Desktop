@@ -2,10 +2,10 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   close, configureOutputs, copyData, encodePng, focus, GestureBinding, Group, hasFeature, Image, instant, launch, PointerBinding, Rect, Reserve,
-  Mirror, Screen, screenshot, Shortcut, Text, tween, useCompositorInstance, useFocusedWindow, useOutputs, usePersistentReducer,
+  Mirror, Screen, screenshot, Shortcut, Text, translate, tween, useCompositorInstance, useFocusedWindow, useOutputs, usePersistentReducer,
   usePersistentState, useInput, useShares, useWindows, WheelBinding, Window, type Rectangle,
   type StageDragEvent, type StageResizeEvent, type StageWheelEvent,
 } from "smoothium";
@@ -30,6 +30,12 @@ import {
   layoutModeLabel, layoutStrip, moveColumn, nextLayoutMode, panStripCamera, resizeColumnPixelWidth,
   syncStrip, widthPresetValue, type LayoutMode, type SlidingStrip,
 } from "./policy/slidingTiles.js";
+import {
+  defaultZoneForLayer, dockedGroups, dockLayerLabel, hitTestDockZone, normalizeDockZones,
+  resolveZoneBox, shouldTearOff, type DockLayer,
+} from "./policy/dockZones.js";
+import { DockDropOverlay, DockZoneHeader, type DockDragState } from "./shell/DockOverlay.js";
+import { WindowMenu } from "./shell/WindowMenu.js";
 import { Switchboard, useVisits, type Trigger } from "./shell/Switchboard.js";
 
 const slide = !theme.reduceMotion && theme.slideMs ? tween(theme.slideMs/1000, [0.22, 1, 0.36, 1]) : instant;
@@ -93,12 +99,19 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   const [preview, setPreview] = useState<{output: string; box: Rectangle} | null>(null);
   const [drag, setDrag] = useState<{id:number; source:string; box:Rectangle} | null>(null);
   const [resizingId, setResizingId] = useState<number | null>(null);
+  const [showDesktop, setShowDesktop] = useState(false);
+  const [ontopHidden, setOntopHidden] = useState(false);
+  const [windowMenu, setWindowMenu] = useState<{ id: number; output: string; x: number; y: number } | null>(null);
+  const [dockDrag, setDockDrag] = useState<DockDragState | null>(null);
+  const dockDragOrigin = useRef<{ x: number; y: number; fromHeader: boolean } | null>(null);
+  const superRightDown = useRef<{ window: number; output: string; x: number; y: number } | null>(null);
+  const dockZones = useMemo(() => normalizeDockZones(tilingSettings.dockZones), []);
   const history = useVisits(windows.find(w => w.id === focused)?.appId);
   const swipe = useRef({ x: 0, y: 0 });
   const [progress, setProgress] = useState<number | null>(null);
-  useLayoutEffect(() => { open(null); }, [view, trigger, state.active, focused, membership]);
+  useLayoutEffect(() => { open(null); setWindowMenu(null); }, [view, trigger, state.active, focused, membership]);
   useLayoutEffect(() => {
-    if (sharingPrompt) { open(null); setView("desktop"); setTrigger(null); }
+    if (sharingPrompt) { open(null); setWindowMenu(null); setDockDrag(null); setView("desktop"); setTrigger(null); }
   }, [sharingPrompt]);
 
   useLayoutEffect(() => {
@@ -109,8 +122,14 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   }, [instance, membership, topology]);
 
   useLayoutEffect(() => {
-    if (focused !== null && state.owner[focused] === state.active) {
-      dispatch({ type: "raise", id: focused });
+    if (focused !== null) {
+      const rootId = state.root[focused] ?? focused;
+      if (state.docked?.[rootId]) {
+        dispatch({ type: "dockActivate", id: rootId });
+      } else if (state.owner[focused] === state.active) {
+        if (showDesktop) setShowDesktop(false);
+        dispatch({ type: "raise", id: focused });
+      }
     }
   }, [focused, state.owner, state.active]);
 
@@ -202,6 +221,22 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     }
   }
 
+  async function captureWindow(id: number) {
+    try {
+      const png = await encodePng(await screenshot({ window: id }));
+      const directory = join(process.env.XDG_PICTURES_DIR || join(homedir(), "Pictures"), "Screenshots");
+      await mkdir(directory, { recursive: true });
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      const file = join(directory, `Smoothium-Window-${stamp}.png`);
+      await writeFile(file, png, { mode: 0o600 });
+      await copyData("image/png", png);
+      notify({ title: "Window screenshot saved", body: file }, { always: true });
+      console.info(`[screenshot:window] ${file}`);
+    } catch (error) {
+      notify({ title: "Window screenshot failed", body: String(error) }, { always: true });
+    }
+  }
+
   function changeDisplay(name: string, update: Partial<SavedDisplay>) {
     setDisplays(old => {
       const output = all.find(item => item.name === name);
@@ -212,7 +247,11 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     });
   }
 
-  const current = focused !== null && state.owner[focused] === state.active ? focused : null;
+  const current =
+    focused !== null &&
+    (state.owner[focused] === state.active || !!state.docked?.[state.root[focused] ?? focused])
+      ? focused
+      : null;
   const index = state.order.indexOf(state.active);
   const monitor = current === null ? undefined : state.monitor?.[current];
   const activeOutput = outputs.find(o => o.name === monitor) ?? primary;
@@ -220,8 +259,9 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   function switchBy(delta: number, moving = false) {
     const target = state.order[index + delta];
     if (!delta || !target || (moving && current === null)) return;
+    setShowDesktop(false);
     dispatch({ type: "switch", delta, move: moving ? current! : undefined });
-    focus(moving ? current : state.stack.findLast(id => state.owner[id] === target) ?? null);
+    focus(moving ? current : state.stack.findLast(id => state.owner[id] === target && !state.docked?.[state.root[id] ?? id]) ?? null);
   }
 
   const defaultLayoutMode: LayoutMode = tilingSettings.mode ?? (baseline ? "floating" : tiling.auto ? "columns" : "floating");
@@ -241,6 +281,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
         state.owner[w.id] === workspace &&
         state.monitor[w.id] === outputName &&
         state.root[w.id] === w.id &&
+        !state.docked?.[w.id] &&
         !state.boxes[w.id] &&
         !state.modes[w.id]?.fullscreen &&
         !state.modes[w.id]?.maximized &&
@@ -427,10 +468,155 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     dispatch({ type: "tile", id: current });
   }
 
+  function dockWindowTo(id: number, layer: DockLayer, zoneId?: string, outputName?: string) {
+    const rootId = state.root[id] ?? id;
+    if (!state.owner[rootId]) return;
+    const targetOut =
+      outputs.find(o => o.name === (outputName ?? state.monitor[rootId] ?? pointerTarget?.name)) ??
+      activeOutput;
+    if (!targetOut) return;
+    const zone =
+      (zoneId ? dockZones.find(z => z.id === zoneId) : undefined) ??
+      defaultZoneForLayer(dockZones, targetOut.name, layer);
+    let floatingBox: Rectangle | undefined;
+    if (!state.boxes[rootId] && !state.floatingBackup?.[rootId]?.box && !state.modes[rootId]?.maximized) {
+      const ws = state.owner[rootId];
+      const placements = arrange(state, windows, targetOut.workArea, targetOut.name, ws, false);
+      floatingBox = placements[rootId]?.box;
+    }
+    dispatch({
+      type: "dock",
+      id: rootId,
+      zoneId: zone.id,
+      layer: zone.layer,
+      output: targetOut.name,
+      floatingBox,
+    });
+    if (zone.layer === "ontop" && ontopHidden) setOntopHidden(false);
+    focus(rootId);
+    flashLayoutHud(`Docked · ${zone.label} (${dockLayerLabel(zone.layer)})`, targetOut.name);
+  }
+
+  function undockWindowById(id: number, box?: Rectangle, outputName?: string) {
+    const rootId = state.root[id] ?? id;
+    if (!state.docked?.[rootId]) return;
+    const targetOut = outputName ?? state.docked[rootId]!.output;
+    setShowDesktop(false);
+    dispatch({
+      type: "undock",
+      id: rootId,
+      workspace: state.active,
+      output: targetOut,
+      box,
+      defaultLayoutMode,
+    });
+    focus(rootId);
+    flashLayoutHud(`Undocked · WS ${index + 1}`, targetOut);
+  }
+
+  function toggleDockForWindow(id: number | null, layer: DockLayer) {
+    if (id === null) return;
+    const rootId = state.root[id] ?? id;
+    const existing = state.docked?.[rootId];
+    if (existing) {
+      if (existing.layer === layer) undockWindowById(rootId);
+      else dockWindowTo(rootId, layer, undefined, existing.output);
+    } else {
+      dockWindowTo(rootId, layer);
+    }
+  }
+
+  function toggleShowDesktopMode() {
+    setWindowMenu(null);
+    setShowDesktop(prev => {
+      const next = !prev;
+      flashLayoutHud(next ? "Show Desktop" : "Workspaces Restored", pointerTarget?.name);
+      return next;
+    });
+  }
+
+  function toggleOnTopDocksMode() {
+    setWindowMenu(null);
+    setOntopHidden(prev => {
+      const next = !prev;
+      flashLayoutHud(next ? "On-Top Docks Hidden" : "On-Top Docks Shown", pointerTarget?.name);
+      return next;
+    });
+  }
+
+  function resolveDockHover(globalX: number, globalY: number) {
+    const out = outputs.find(
+      o => globalX >= o.x && globalX <= o.x + o.width && globalY >= o.y && globalY <= o.y + o.height,
+    );
+    if (!out) return null;
+    const hit = hitTestDockZone(dockZones, out.workArea, out.name, globalX - out.x, globalY - out.y);
+    return hit ? { output: out.name, zone: hit.zone } : null;
+  }
+
+  function startDockDrag(windowId: number, sourceOutput: string, globalX: number, globalY: number, fromHeader: boolean) {
+    dockDragOrigin.current = { x: globalX, y: globalY, fromHeader };
+    setDockDrag({
+      windowId,
+      sourceOutput,
+      globalX,
+      globalY,
+      hovered: resolveDockHover(globalX, globalY),
+    });
+  }
+
+  function updateDockDrag(globalX: number, globalY: number) {
+    setDockDrag(prev =>
+      prev
+        ? {
+            ...prev,
+            globalX,
+            globalY,
+            hovered: resolveDockHover(globalX, globalY),
+          }
+        : null,
+    );
+  }
+
+  function endDockDrag(windowId: number, globalX: number, globalY: number) {
+    const origin = dockDragOrigin.current;
+    dockDragOrigin.current = null;
+    const hovered = resolveDockHover(globalX, globalY);
+    setDockDrag(null);
+    setWindowMenu(null);
+    if (hovered) {
+      dockWindowTo(windowId, hovered.zone.layer, hovered.zone.id, hovered.output);
+      return;
+    }
+    if (origin?.fromHeader && shouldTearOff(globalX - origin.x, globalY - origin.y)) {
+      const dropOut =
+        outputs.find(o => globalX >= o.x && globalX <= o.x + o.width && globalY >= o.y && globalY <= o.y + o.height) ??
+        activeOutput;
+      if (dropOut) {
+        const backup = state.floatingBackup?.[windowId]?.box;
+        const w = backup?.width ?? Math.round(dropOut.workArea.width * 0.55);
+        const h = backup?.height ?? Math.round(dropOut.workArea.height * 0.65);
+        const box = fit(
+          { x: globalX - dropOut.x - Math.round(w / 2), y: globalY - dropOut.y - 24, width: w, height: h },
+          dropOut.workArea,
+        );
+        undockWindowById(windowId, box, dropOut.name);
+      }
+    }
+  }
+
   function finish(id?: number) {
     setView("desktop");
     setTrigger(null);
+    setWindowMenu(null);
     if (id === undefined || !state.owner[id]) return;
+    const rootId = state.root[id] ?? id;
+    if (state.docked?.[rootId]) {
+      dispatch({ type: "dockActivate", id: rootId });
+      if (state.docked[rootId]!.layer === "ontop" && ontopHidden) setOntopHidden(false);
+      focus(id);
+      return;
+    }
+    setShowDesktop(false);
     dispatch({type:"switch", delta:state.order.indexOf(state.owner[id])-index});
     focus(id);
   }
@@ -508,6 +694,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       workspaceIndex?:number; output?:string;
       box?:{x:number;y:number;width?:number;height?:number};
       maximized?:boolean; fullscreen?:boolean; pinned?:0|1; tiled?:boolean;
+      dock?:{zoneId:string;layer:DockLayer};
     })=>{
       dispatch({type:"restore",id,outputs:outputs.map(o=>o.name),defaultLayoutMode,...spec});
     },
@@ -516,7 +703,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       const x=Math.min(...outputs.map(o=>o.x)), y=Math.min(...outputs.map(o=>o.y));
       const width=Math.max(...outputs.map(o=>o.x+o.width))-x;
       const height=Math.max(...outputs.map(o=>o.y+o.height))-y;
-      const clients=state.order.flatMap((workspace,workspaceIndex)=>outputs.flatMap(output=>{
+      const wsClients=state.order.flatMap((workspace,workspaceIndex)=>outputs.flatMap(output=>{
         const area=output.workArea;
         const wsMode=workspaceLayoutMode(state,workspace,output.name,defaultLayoutMode);
         const slidingInfo=wsMode==="sliding" ? resolvedStrip(workspace,output.name,area) : null;
@@ -539,7 +726,29 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
           }];
         });
       }));
-      return {clients,aspect:width/height};
+      const dockedClients=outputs.flatMap(output=>{
+        return windows.flatMap(w=>{
+          const dock=state.docked?.[w.id];
+          if(!dock || dock.output!==output.name) return [];
+          const zone=dockZones.find(z=>z.id===dock.zoneId) ?? defaultZoneForLayer(dockZones,output.name,dock.layer);
+          const resolved=resolveZoneBox(zone,output.workArea);
+          const box=resolved.content;
+          const savedBox=state.floatingBackup?.[w.id]?.box;
+          const ws=state.owner[w.id] ?? state.active;
+          const wsIdx=Math.max(0,state.order.indexOf(ws));
+          return [{
+            ...w,workspace:ws,workspaceIndex:wsIdx,monitor:output.name,
+            home:state.home?.[w.id] || output.name,
+            box,restoreBox:savedBox ? {...savedBox} : undefined,
+            tiled:false,pinned:undefined,
+            maximized:false,fullscreen:false,
+            dock:{zoneId:dock.zoneId,layer:dock.layer},
+            frame:{x:(output.x+box.x-x)/width,y:(output.y+box.y-y)/height,
+              width:box.width/width,height:box.height/height},
+          }];
+        });
+      });
+      return {clients:[...wsClients,...dockedClients],aspect:width/height};
     },
   };
   const openDefaultTerminal = () => {
@@ -578,6 +787,12 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
         flashLayoutHud("Unstacked to new column");
       }
     },
+    toggleShowDesktop: () => { finish(); toggleShowDesktopMode(); },
+    toggleOnTopDocks: () => { finish(); toggleOnTopDocksMode(); },
+    dockWindowOnTop: () => { finish(); if (current !== null) dockWindowTo(current, "ontop"); },
+    dockWindowToDesktop: () => { finish(); if (current !== null) dockWindowTo(current, "desktop"); },
+    undockWindow: () => { finish(); if (current !== null) undockWindowById(current); },
+    captureFocusedWindow: () => { finish(); if (current !== null) setTimeout(() => void captureWindow(current), 140); },
     openTerminal: () => { finish(); openDefaultTerminal(); },
   };
   const pluginBlocked = sharingPrompt || !!trigger || view!=="desktop";
@@ -587,12 +802,101 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       open={key=>openOn(overviewOutput.name,key)}>
       {outputs.map(output => <Reserve key={output.name} output={output.name}
         {...(placement.edge==="free" ? {} : {[placement.edge ?? "right"]:dockReserve})} />)}
-      {outputs.map(output => (
+      {outputs.map(output => {
+        const outFront = state.stack.findLast(
+          id => state.owner[id] === state.active && state.monitor[id] === output.name && !state.docked?.[state.root[id] ?? id],
+        );
+        const outFullscreen = !showDesktop && outFront !== undefined && !!state.modes[state.root[outFront]]?.fullscreen;
+        const hideOntop = ontopHidden || outFullscreen;
+        const renderDockLayer = (layer: DockLayer, hidden: boolean) => {
+          const groups = dockedGroups(state.docked, state.stack, output.name, layer);
+          if (!groups.size) return null;
+          return (
+            <Group
+              key={`dock-layer:${layer}`}
+              width={output.width}
+              height={output.height}
+              opacity={hidden ? 0 : 1}
+              interactive={!hidden}
+              transform={[translate(0, hidden ? (layer === "ontop" ? -20 : 12) : 0)]}
+              transition={slide}
+            >
+              {[...groups.entries()].map(([zoneId, { ids, activeId }]) => {
+                const zone =
+                  dockZones.find(z => z.id === zoneId) ??
+                  defaultZoneForLayer(dockZones, output.name, layer);
+                const resolved = resolveZoneBox(zone, output.workArea);
+                return (
+                  <Group key={`dock-zone:${layer}:${zoneId}`} width={output.width} height={output.height}>
+                    <DockZoneHeader
+                      zone={zone}
+                      header={resolved.header}
+                      windowIds={ids}
+                      activeId={activeId}
+                      windows={windows}
+                      focused={current === activeId}
+                      onSelectTab={id => {
+                        dispatch({ type: "dockActivate", id });
+                        focus(id);
+                      }}
+                      onUndock={id => undockWindowById(id)}
+                      onFlipLayer={id => dockWindowTo(id, layer === "ontop" ? "desktop" : "ontop", undefined, output.name)}
+                      onHeaderDragStart={(id, e) => {
+                        const gx = output.x + e.x + (e.grabX ?? resolved.header.width / 2);
+                        const gy = output.y + e.y + (e.grabY ?? resolved.header.height / 2);
+                        startDockDrag(id, output.name, gx, gy, true);
+                      }}
+                      onHeaderDrag={(_id, e) => {
+                        const gx = output.x + e.x + (e.grabX ?? resolved.header.width / 2);
+                        const gy = output.y + e.y + (e.grabY ?? resolved.header.height / 2);
+                        updateDockDrag(gx, gy);
+                      }}
+                      onHeaderDragEnd={(id, e) => {
+                        const gx = output.x + e.x + (e.grabX ?? resolved.header.width / 2);
+                        const gy = output.y + e.y + (e.grabY ?? resolved.header.height / 2);
+                        endDockDrag(id, gx, gy);
+                      }}
+                    />
+                    <Window
+                      key={activeId}
+                      window={activeId}
+                      {...resolved.content}
+                      tiled={false}
+                      movable={false}
+                      resizable={false}
+                      resizeBorder={0}
+                      interactive={!hidden}
+                      radius={theme.radius}
+                      shadow={elevation.window}
+                      border={{ width: 1, color: current === activeId ? theme.accent : color.border }}
+                      transition={slide}
+                      onPointerEnter={() => setPointerOutput(output.name)}
+                      onActivateRequest={() => {
+                        dispatch({ type: "dockActivate", id: activeId });
+                        focus(activeId);
+                      }}
+                    />
+                  </Group>
+                );
+              })}
+            </Group>
+          );
+        };
+        return (
         <Screen key={output.name} output={output.name}>
+          {/* Layer 0: Wallpaper / Output Ground */}
           <Rect width={output.width} height={output.height}
             fill={{ from: "#243049", to: "#48335d", angle: 125 }}
             onPointerEnter={() => setPointerOutput(output.name)} />
           {hasWallpaper && <Image src={wallpaper} fit="cover" width={output.width} height={output.height} interactive={false} />}
+          {/* Layer 1: Desktop Dock Layer (widgets surface over wallpaper, revealed by Super+D) */}
+          {renderDockLayer("desktop", false)}
+          {/* Layer 2: Workspace Layer (hideable via Show Desktop Super+D) */}
+          <Group width={output.width} height={output.height}
+            opacity={showDesktop ? 0 : 1}
+            interactive={!showDesktop}
+            transform={[translate(0, showDesktop ? 36 : 0)]}
+            transition={slide}>
           {state.order.map((workspace, position) => {
             const wsMode = workspaceLayoutMode(state, workspace, output.name, defaultLayoutMode);
             const area = output.workArea;
@@ -631,6 +935,8 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
                   const ratio = divider(area, left ? e.x + e.width : e.x - tiling.innerGap, client(true), client(false));
                   dispatch({type:"split", output:output.name, ratio});
                 } else if (end || tiled) {
+                  // Ignore zero-delta clicks (e.g. Super+Right-Click opening Window Action Menu) so tiled windows never detach.
+                  if (tiled && Math.abs(e.width - box.width) <= 2 && Math.abs(e.height - box.height) <= 2) return;
                   const {x,y,width,height} = e;
                   dispatch({type:"place", id, box:{x, y, width, height}});
                 }
@@ -641,11 +947,12 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
                   onPointerEnter={() => setPointerOutput(output.name)}
                   maximized={!!mode?.maximized && !mode.fullscreen} fullscreen={!!mode?.fullscreen}
                   resizable={fixed ? false : tiled ? "request" : true} resizeBorder={fixed ? 0 : 6}
-                  interactive={active} radius={fixed ? 0 : theme.radius} shadow={fixed ? undefined : elevation.window}
+                  interactive={active && !showDesktop} radius={fixed ? 0 : theme.radius} shadow={fixed ? undefined : elevation.window}
                   border={{ width: fixed ? 0 : 1, color: current === id ? theme.accent : color.border }}
                   onMaximizeRequest={({value}) => dispatch({type:"mode", id, mode:"maximized", value:!!value})}
                   onFullscreenRequest={({value}) => dispatch({type:"mode", id, mode:"fullscreen", value:!!value})}
                   onActivateRequest={() => {
+                    setShowDesktop(false);
                     if (!active) dispatch({ type: "switch", delta: position - index });
                     focus(id);
                   }}
@@ -708,6 +1015,9 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
               </Group>
             );
           })}
+          </Group>
+          {/* Layer 3: On-Top Dock Layer (live companion/scratchpad windows above all workspaces, toggled via Super+`) */}
+          {renderDockLayer("ontop", hideOntop)}
           {view === "desktop" && drag && drag.source !== output.name && <Mirror window={drag.id} {...drag.box}
             x={drag.box.x-output.x} y={drag.box.y-output.y} radius={theme.radius} />}
           {identify > 0 && <Rect width={output.width} height={output.height} fill={color.base} opacity={0.9} interactive={false}>
@@ -722,7 +1032,8 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
           {preview?.output === output.name && <Rect {...preview.box} interactive={false} radius={10}
             fill={theme.accent+"44"} border={{width:2,color:theme.accent}} />}
         </Screen>
-      ))}
+        );
+      })}
       {activeUtility && utilityOutput && (
         <Screen key={`utility:${activeUtility.kind}`} output={utilityOutput.name}>
           {activeUtility.kind === "displays" && <Displays outputs={all} primary={utilityOutput} primaryName={primaryName}
@@ -757,6 +1068,76 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
         fullscreen={!!servicesFullscreen} popup={popup} windows={windows} activate={finish}
         open={(name)=>openOn(servicesOutput.name,name)} />
       <Osd output={overviewOutput} active={!busy} />
+      {dockDrag && (
+        <DockDropOverlay
+          outputs={outputs}
+          zones={dockZones}
+          docked={state.docked}
+          drag={dockDrag}
+        />
+      )}
+      {windowMenu && view === "desktop" && !trigger && !sharingPrompt && (() => {
+        const menuOut = outputs.find(o => o.name === windowMenu.output) ?? pointerTarget;
+        const menuWin = windows.find(w => w.id === windowMenu.id);
+        if (!menuOut || !menuWin) return null;
+        const rootId = state.root[menuWin.id] ?? menuWin.id;
+        const mode = state.modes[rootId];
+        const dockedEntry = state.docked?.[rootId];
+        const wsId = state.owner[rootId] ?? state.active;
+        const wsMode = workspaceLayoutMode(state, wsId, menuOut.name, defaultLayoutMode);
+        const isTiled = !dockedEntry && !state.boxes[rootId] && !mode?.maximized && !mode?.fullscreen && wsMode !== "floating";
+        return (
+          <WindowMenu
+            output={menuOut}
+            outputs={outputs}
+            x={windowMenu.x}
+            y={windowMenu.y}
+            win={menuWin}
+            maximized={!!mode?.maximized}
+            fullscreen={!!mode?.fullscreen}
+            tiled={isTiled}
+            dockedLayer={dockedEntry?.layer ?? null}
+            workspaces={state.order}
+            activeWorkspace={state.active}
+            windowWorkspace={wsId}
+            onClose={() => setWindowMenu(null)}
+            onScreenshot={() => setTimeout(() => void captureWindow(menuWin.id), 120)}
+            onToggleMaximize={() => dispatch({ type: "mode", id: rootId, mode: "maximized", value: !mode?.maximized })}
+            onToggleFullscreen={() => dispatch({ type: "mode", id: rootId, mode: "fullscreen", value: !mode?.fullscreen })}
+            onToggleTile={() => {
+              if (wsMode === "sliding") {
+                if (state.boxes[rootId] || mode?.maximized) dispatch({ type: "tile", id: rootId });
+                else {
+                  const { laid } = resolvedStrip(wsId, menuOut.name, menuOut.workArea);
+                  const b = laid.screenBoxes[rootId];
+                  if (b) dispatch({ type: "place", id: rootId, box: b });
+                }
+              } else {
+                dispatch({ type: "tile", id: rootId });
+              }
+            }}
+            onDockLayer={layer => dockWindowTo(rootId, layer, undefined, menuOut.name)}
+            onUndock={() => undockWindowById(rootId)}
+            onMoveWorkspace={targetWs => {
+              if (dockedEntry) undockWindowById(rootId);
+              dispatch({ type: "move", id: rootId, workspace: targetWs });
+              if (targetWs !== state.active) {
+                dispatch({ type: "switch", delta: state.order.indexOf(targetWs) - index });
+              }
+              focus(rootId);
+            }}
+            onMoveMonitor={targetOut => {
+              if (dockedEntry) dockWindowTo(rootId, dockedEntry.layer, dockedEntry.zoneId, targetOut);
+              else dispatch({ type: "monitor", id: rootId, output: targetOut });
+              focus(rootId);
+            }}
+            onCloseWindow={() => close(menuWin.id)}
+            onHandleDragStart={(gx, gy) => startDockDrag(rootId, menuOut.name, gx, gy, false)}
+            onHandleDrag={(gx, gy) => updateDockDrag(gx, gy)}
+            onHandleDragEnd={(gx, gy) => endDockDrag(rootId, gx, gy)}
+          />
+        );
+      })()}
       {layoutToast && (() => {
         const toastOut = outputs.find(o => o.name === (layoutToast.output ?? activeOutput.name)) ?? activeOutput;
         if (!toastOut) return null;
@@ -851,9 +1232,44 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
           }
         }} />
         <Shortcut keys="Super+Shift+l" onPress={cycleWorkspaceLayout} />
+        <Shortcut keys="Super+d" onPress={toggleShowDesktopMode} />
+        <Shortcut keys="Super+grave" onPress={toggleOnTopDocksMode} />
+        <Shortcut keys="Super+p" onPress={() => toggleDockForWindow(current, "ontop")} />
+        <Shortcut keys="Super+Shift+p" onPress={() => toggleDockForWindow(current, "desktop")} />
         <Shortcut keys="Super+f" onPress={() => toggle("fullscreen")} />
         <PointerBinding button="left" modifiers="super" action="move" />
-        <PointerBinding button="right" modifiers="super" action="resize" />
+        <PointerBinding
+          button="right"
+          modifiers="super"
+          action="resize"
+          onDown={e => {
+            if (e.window) {
+              superRightDown.current = {
+                window: e.window,
+                output: e.output || pointerOutput || activeOutput.name,
+                x: e.screenX,
+                y: e.screenY,
+              };
+            } else {
+              superRightDown.current = null;
+            }
+          }}
+          onUp={e => {
+            const down = superRightDown.current;
+            superRightDown.current = null;
+            if (!down) return;
+            const moved = Math.hypot(e.screenX - down.x, e.screenY - down.y);
+            if (moved <= 6 && state.owner[down.window]) {
+              open(null);
+              setWindowMenu({
+                id: down.window,
+                output: e.output || down.output,
+                x: e.screenX,
+                y: e.screenY,
+              });
+            }
+          }}
+        />
         <Shortcut keys="Super+Return" onPress={openDefaultTerminal} />
         <Shortcut keys="Super+Shift+Left" onPress={() => sendToMonitor(-1)} />
         <Shortcut keys="Super+Shift+Right" onPress={() => sendToMonitor(1)} />

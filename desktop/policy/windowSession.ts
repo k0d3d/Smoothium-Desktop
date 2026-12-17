@@ -2,6 +2,11 @@ import type { Rectangle } from "smoothium";
 import type { ApplicationInfo } from "../system/applications.js";
 import type { RestoreSpec, WindowSnapshot } from "../shell/Plugins.js";
 
+export interface SavedDock {
+  zoneId: string;
+  layer: "desktop" | "ontop";
+}
+
 export interface SavedGeometry {
   key: string;
   appId: string;
@@ -14,6 +19,7 @@ export interface SavedGeometry {
   pinned?: 0 | 1;
   maximized: boolean;
   fullscreen: boolean;
+  dock?: SavedDock;
   updatedAt: number;
 }
 
@@ -30,6 +36,7 @@ export interface SavedSessionWindow {
   pinned?: 0 | 1;
   maximized: boolean;
   fullscreen: boolean;
+  dock?: SavedDock;
   stackIndex: number;
 }
 
@@ -170,9 +177,9 @@ export function captureWindow(
   if (!isTrackableWindow(w)) return null;
   const resolved = resolveApp(w.appId, apps);
   if (!resolved.key) return null;
-  // When tiled, maximized, or fullscreen, preserve the floating restore box if known
-  // so switching to Columns or Sliding Tiles never overwrites remembered floating geometry.
-  const floatingSource = (w.tiled || w.maximized || w.fullscreen)
+  // When docked, tiled, maximized, or fullscreen, preserve the floating restore box if known
+  // so switching to Columns, Sliding Tiles, or Dock Zones never overwrites remembered floating geometry.
+  const floatingSource = (w.dock || w.tiled || w.maximized || w.fullscreen)
     ? (w.restoreBox ?? previous?.box ?? w.box)
     : (w.restoreBox ?? w.box);
   const box = cleanBox(floatingSource, w.box);
@@ -190,6 +197,7 @@ export function captureWindow(
     ...(w.pinned === 0 || w.pinned === 1 ? { pinned: w.pinned } : {}),
     maximized: !!w.maximized,
     fullscreen: !!w.fullscreen,
+    ...(w.dock ? { dock: { zoneId: w.dock.zoneId, layer: w.dock.layer } } : {}),
     stackIndex,
   };
 }
@@ -227,6 +235,7 @@ export function updateSession(
         ...(item.pinned !== undefined ? { pinned: item.pinned } : {}),
         maximized: item.maximized,
         fullscreen: item.fullscreen,
+        ...(item.dock ? { dock: item.dock } : {}),
         updatedAt: now,
       };
     }
@@ -313,7 +322,7 @@ export function planRelaunch(
 }
 
 export function toRestoreSpec(
-  saved: Pick<SavedGeometry, "output" | "workspaceIndex" | "box" | "tiled" | "pinned" | "maximized" | "fullscreen">,
+  saved: Pick<SavedGeometry, "output" | "workspaceIndex" | "box" | "tiled" | "pinned" | "maximized" | "fullscreen" | "dock">,
   opts: { includeMonitor: boolean; includeWorkspace: boolean },
 ): RestoreSpec {
   return {
@@ -324,6 +333,7 @@ export function toRestoreSpec(
     ...(saved.pinned !== undefined ? { pinned: saved.pinned } : {}),
     maximized: saved.maximized,
     fullscreen: saved.fullscreen,
+    ...(saved.dock ? { dock: saved.dock } : {}),
   };
 }
 
@@ -419,6 +429,15 @@ function validBox(raw: unknown): Rectangle | null {
   return { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) };
 }
 
+function validDock(raw: unknown): SavedDock | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const d = raw as Record<string, unknown>;
+  const zoneId = typeof d.zoneId === "string" ? d.zoneId.trim() : "";
+  const layer = d.layer === "desktop" || d.layer === "ontop" ? d.layer : null;
+  if (!zoneId || !layer) return undefined;
+  return { zoneId, layer };
+}
+
 /** Parse and sanitize persisted store JSON safely. */
 export function parseStore(text: string): WindowSessionStore {
   try {
@@ -446,6 +465,7 @@ export function parseStore(text: string): WindowSessionStore {
           ...(g.pinned === 0 || g.pinned === 1 ? { pinned: g.pinned } : {}),
           maximized: !!g.maximized,
           fullscreen: !!g.fullscreen,
+          ...(validDock(g.dock) ? { dock: validDock(g.dock) } : {}),
           updatedAt: typeof g.updatedAt === "number" && Number.isFinite(g.updatedAt) ? g.updatedAt : 0,
         };
       }
@@ -473,6 +493,7 @@ export function parseStore(text: string): WindowSessionStore {
           ...(s.pinned === 0 || s.pinned === 1 ? { pinned: s.pinned } : {}),
           maximized: !!s.maximized,
           fullscreen: !!s.fullscreen,
+          ...(validDock(s.dock) ? { dock: validDock(s.dock) } : {}),
           stackIndex: typeof s.stackIndex === "number" && Number.isFinite(s.stackIndex) ? s.stackIndex : 0,
         });
       }
@@ -493,10 +514,13 @@ export function parseStore(text: string): WindowSessionStore {
 }
 
 /** Compact mono metadata label for a saved window row. */
-export function describePlacement(item: Pick<SavedSessionWindow, "workspaceIndex" | "output" | "box" | "tiled" | "pinned" | "maximized" | "fullscreen">): string {
-  const parts = [`WS ${item.workspaceIndex + 1}`];
+export function describePlacement(item: Pick<SavedSessionWindow, "workspaceIndex" | "output" | "box" | "tiled" | "pinned" | "maximized" | "fullscreen" | "dock">): string {
+  const parts = item.dock
+    ? [item.dock.layer === "desktop" ? "Desktop Dock" : "On-Top Dock"]
+    : [`WS ${item.workspaceIndex + 1}`];
   if (item.output) parts.push(item.output);
-  if (item.fullscreen) parts.push("Full");
+  if (item.dock) parts.push(item.dock.zoneId);
+  else if (item.fullscreen) parts.push("Full");
   else if (item.maximized) parts.push("Max");
   else if (item.pinned === 0) parts.push("Left");
   else if (item.pinned === 1) parts.push("Right");

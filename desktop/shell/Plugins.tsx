@@ -32,6 +32,7 @@ export interface WindowSnapshot extends WindowInfo {
   pinned?:0|1;
   maximized:boolean;
   fullscreen:boolean;
+  dock?:{zoneId:string;layer:"desktop"|"ontop"};
 }
 export interface RestoreSpec {
   workspaceIndex?:number;
@@ -41,6 +42,7 @@ export interface RestoreSpec {
   fullscreen?:boolean;
   pinned?:0|1;
   tiled?:boolean;
+  dock?:{zoneId:string;layer:"desktop"|"ontop"};
 }
 type Workspaces = {
   active:number; order:readonly number[]; stack:readonly number[];
@@ -93,6 +95,12 @@ export interface LauncherActions {
   cycleColumnWidth:()=>void;
   stackWindow:()=>void;
   unstackWindow:()=>void;
+  toggleShowDesktop:()=>void;
+  toggleOnTopDocks:()=>void;
+  dockWindowOnTop:()=>void;
+  dockWindowToDesktop:()=>void;
+  undockWindow:()=>void;
+  captureFocusedWindow:()=>void;
   openTerminal:()=>void;
 }
 /** A plugin-provided App Launcher composable (Raycast/Spotlight/Vicinae style).

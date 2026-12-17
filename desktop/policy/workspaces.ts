@@ -2,6 +2,13 @@ import type { Rectangle } from "smoothium";
 
 type Box = { x: number; y: number; width?: number; height?: number };
 export type WorkspaceLayoutMode = "floating" | "columns" | "sliding";
+export type DockLayer = "desktop" | "ontop";
+export interface DockedEntry {
+  zoneId: string;
+  layer: DockLayer;
+  output: string;
+  activeAt: number;
+}
 export interface FloatingBackup {
   box?: Box;
   maximized?: boolean;
@@ -15,6 +22,7 @@ export interface State {
   stack: number[]; // back to front, filtered by workspace when displayed
   boxes: Record<number, Box>;
   floatingBackup?: Record<number, FloatingBackup>;
+  docked?: Record<number, DockedEntry>;
   monitor: Record<number, string>; // where the window is drawn now
   home: Record<number, string>; // monitor to return to when it reconnects
   root: Record<number, number>;
@@ -27,7 +35,7 @@ export interface State {
 
 export const initial: State = {
   instance: null, active: 1, nextId: 2, order: [1], owner: {}, stack: [], boxes: {},
-  floatingBackup: {}, monitor: {}, home: {}, root: {}, layouts: {},
+  floatingBackup: {}, docked: {}, monitor: {}, home: {}, root: {}, layouts: {},
   splits: {}, workspaceModes: {}, modes: {}, pinned: {},
 };
 
@@ -66,6 +74,24 @@ type Action =
       fallbackBoxes?: Record<number, Box>;
     }
   | {
+      type: "dock";
+      id: number;
+      zoneId: string;
+      layer: DockLayer;
+      output: string;
+      activeAt?: number;
+      floatingBox?: Box;
+    }
+  | {
+      type: "undock";
+      id: number;
+      workspace?: number;
+      output?: string;
+      box?: Box;
+      defaultLayoutMode?: WorkspaceLayoutMode;
+    }
+  | { type: "dockActivate"; id: number; activeAt?: number }
+  | {
       type: "restore";
       id: number;
       workspaceIndex?: number;
@@ -76,11 +102,18 @@ type Action =
       fullscreen?: boolean;
       pinned?: 0 | 1;
       tiled?: boolean;
-      defaultLayoutMode?: "floating" | "columns" | "sliding";
+      dock?: { zoneId: string; layer: DockLayer };
+      defaultLayoutMode?: WorkspaceLayoutMode;
     };
 
 function normalize(state: State): State {
-  const occupied = new Set(Object.values(state.owner));
+  const occupied = new Set<number>();
+  for (const id of state.stack) {
+    const rootId = state.root[id] ?? id;
+    if (state.docked?.[rootId]) continue;
+    const ws = state.owner[id];
+    if (ws !== undefined) occupied.add(ws);
+  }
   const last = state.order.at(-1)!;
   const order = state.order.filter(id => occupied.has(id) || id === state.active || id === last);
   let nextId = state.nextId;
@@ -115,6 +148,7 @@ export function reduce(state: State, action: Action): State {
       const owner: State["owner"] = {};
       const boxes: State["boxes"] = {};
       const floatingBackup: Record<number, FloatingBackup> = {};
+      const docked: Record<number, DockedEntry> = {};
       const monitor: State["monitor"] = {};
       const home: State["home"] = {};
       const root: State["root"] = {};
@@ -142,10 +176,17 @@ export function reduce(state: State, action: Action): State {
         home[id] = previous ?? monitor[id];
         if (base.boxes[id]) boxes[id] = base.boxes[id];
         if (base.floatingBackup?.[id]) floatingBackup[id] = base.floatingBackup[id];
+        if (base.docked?.[id]) {
+          const entry = base.docked[id];
+          docked[id] = {
+            ...entry,
+            output: outputs.includes(entry.output) ? entry.output : monitor[id] || entry.output,
+          };
+        }
         if (base.modes?.[id]) modes[id] = base.modes[id];
         if (base.pinned?.[id] !== undefined) pinned[id] = base.pinned[id];
       }
-      return normalize({ ...base, instance: action.instance, stack, owner, boxes, floatingBackup, monitor, home, root, modes, pinned });
+      return normalize({ ...base, instance: action.instance, stack, owner, boxes, floatingBackup, docked, monitor, home, root, modes, pinned });
     }
     case "switch": {
       const active = state.order[state.order.indexOf(state.active) + action.delta];
@@ -268,6 +309,7 @@ export function reduce(state: State, action: Action): State {
       const matchesTarget = (id: number) =>
         state.owner[id] === ws &&
         state.root[id] === id &&
+        !state.docked?.[id] &&
         (!targetOutput || state.monitor[id] === targetOutput);
       if (action.mode === "floating") {
         // Restore each window's saved pre-tiling floating geometry and maximized state,
@@ -322,6 +364,81 @@ export function reduce(state: State, action: Action): State {
       }
       return { ...state, workspaceModes, boxes, floatingBackup, modes, pinned };
     }
+    case "dock": {
+      const { id, zoneId, layer, output } = action;
+      if (!state.owner[id] || state.root[id] !== id) return state;
+      const docked = { ...(state.docked ?? {}) };
+      const boxes = { ...state.boxes };
+      const modes = { ...state.modes };
+      const pinned = { ...state.pinned };
+      const floatingBackup = { ...(state.floatingBackup ?? {}) };
+      if (!floatingBackup[id]) {
+        const savedBox = state.boxes[id] ?? action.floatingBox;
+        const wasMaximized = !!modes[id]?.maximized;
+        if (savedBox || wasMaximized) {
+          floatingBackup[id] = {
+            ...(savedBox ? { box: roundBox(savedBox) } : {}),
+            ...(wasMaximized ? { maximized: true } : {}),
+          };
+        }
+      }
+      delete boxes[id];
+      delete pinned[id];
+      delete modes[id];
+      docked[id] = {
+        zoneId,
+        layer,
+        output,
+        activeAt: action.activeAt ?? Date.now(),
+      };
+      const monitor = familyMove(state, id, state.monitor, output);
+      const home = familyMove(state, id, state.home ?? {}, output);
+      const stack = state.stack.at(-1) === id ? state.stack : [...state.stack.filter(x => x !== id), id];
+      return normalize({ ...state, stack, docked, boxes, floatingBackup, modes, pinned, monitor, home });
+    }
+    case "undock": {
+      const { id } = action;
+      if (!state.owner[id] || !state.docked?.[id]) return state;
+      const docked = { ...state.docked };
+      const prev = docked[id]!;
+      delete docked[id];
+      const targetWs = action.workspace !== undefined && state.order.includes(action.workspace)
+        ? action.workspace
+        : state.active;
+      const targetOut = action.output ?? prev.output;
+      const owner = familyMove(state, id, state.owner, targetWs);
+      const monitor = familyMove(state, id, state.monitor, targetOut);
+      const home = familyMove(state, id, state.home ?? {}, targetOut);
+      const boxes = { ...state.boxes };
+      const modes = { ...state.modes };
+      const floatingBackup = { ...(state.floatingBackup ?? {}) };
+      if (action.box) {
+        boxes[id] = roundBox(action.box);
+        delete floatingBackup[id];
+      } else {
+        const wsMode = action.defaultLayoutMode
+          ? workspaceLayoutMode(state, targetWs, targetOut, action.defaultLayoutMode)
+          : undefined;
+        const backup = floatingBackup[id];
+        if (wsMode === "floating" && backup) {
+          if (backup.box) boxes[id] = roundBox(backup.box);
+          if (backup.maximized) modes[id] = { ...modes[id], maximized: true };
+          delete floatingBackup[id];
+        }
+      }
+      const stack = state.stack.at(-1) === id ? state.stack : [...state.stack.filter(x => x !== id), id];
+      return normalize({ ...state, stack, docked, owner, monitor, home, boxes, modes, floatingBackup });
+    }
+    case "dockActivate": {
+      const { id } = action;
+      if (!state.docked?.[id]) return state;
+      const docked = {
+        ...state.docked,
+        [id]: { ...state.docked[id]!, activeAt: action.activeAt ?? Date.now() },
+      };
+      const stack = state.stack.at(-1) === id ? state.stack : [...state.stack.filter(x => x !== id), id];
+      return { ...state, docked, stack };
+    }
     case "restore": {
       const { id } = action;
       if (!state.owner[id] || state.root[id] !== id) return state;
@@ -345,11 +462,28 @@ export function reduce(state: State, action: Action): State {
       const modes = { ...state.modes };
       const pinned = { ...state.pinned };
       const floatingBackup = { ...(state.floatingBackup ?? {}) };
+      const docked = { ...(state.docked ?? {}) };
       delete boxes[id];
       delete modes[id];
       delete pinned[id];
       delete floatingBackup[id];
+      delete docked[id];
       const hasBox = action.box && Number.isFinite(action.box.x) && Number.isFinite(action.box.y);
+      if (action.dock && action.dock.zoneId && (action.dock.layer === "desktop" || action.dock.layer === "ontop")) {
+        docked[id] = {
+          zoneId: action.dock.zoneId,
+          layer: action.dock.layer,
+          output: monitor[id] || action.output || "",
+          activeAt: Date.now(),
+        };
+        if (hasBox || action.maximized) {
+          floatingBackup[id] = {
+            ...(hasBox ? { box: roundBox(action.box!) } : {}),
+            ...(action.maximized ? { maximized: true } : {}),
+          };
+        }
+        return normalize({ ...state, order, nextId, owner, monitor, home, boxes, floatingBackup, docked, modes, pinned });
+      }
       const targetWs = owner[id];
       const targetOut = monitor[id];
       const existingWsMode = state.workspaceModes?.[targetWs];
@@ -376,7 +510,7 @@ export function reduce(state: State, action: Action): State {
             ...(action.maximized ? { maximized: true } : {}),
           };
         }
-        return normalize({ ...state, order, nextId, owner, monitor, home, boxes, floatingBackup, modes, pinned });
+        return normalize({ ...state, order, nextId, owner, monitor, home, boxes, floatingBackup, docked, modes, pinned });
       }
       if (wsMode !== "floating" && (action.pinned === 0 || action.pinned === 1)) {
         const out = monitor[id];
@@ -395,7 +529,7 @@ export function reduce(state: State, action: Action): State {
           ...(action.fullscreen ? { fullscreen: true } : {}),
         };
       }
-      return normalize({ ...state, order, nextId, owner, monitor, home, boxes, floatingBackup, modes, pinned });
+      return normalize({ ...state, order, nextId, owner, monitor, home, boxes, floatingBackup, docked, modes, pinned });
     }
   }
 }
@@ -546,7 +680,11 @@ export function arrange(state: State, clients: readonly Client[], area: Rectangl
   const available = new Set(slots);
   const result: Record<number, Placement> = {};
   let offset = 0;
-  const local = clients.filter(c => state.monitor[c.id] === output && state.owner[c.id] === workspace);
+  const local = clients.filter(c =>
+    state.monitor[c.id] === output &&
+    state.owner[c.id] === workspace &&
+    !state.docked?.[state.root[c.id] ?? c.id],
+  );
   const priority = (id: number) => state.root[id] !== id ? 2 : !allowTiles || state.pinned[id] === undefined ? 1 : 0;
   for (const client of local.sort((a,b) => priority(a.id) - priority(b.id))) {
     const { id } = client;

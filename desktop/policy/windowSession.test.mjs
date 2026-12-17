@@ -241,4 +241,18 @@ test("updateSession preserves floating restoreBox when a workspace switches to t
   const tiledNoBackup = { ...floatingClient, box: tileBox, restoreBox: undefined, tiled: true };
   const s3 = updateSession(s1, [tiledNoBackup], [1], apps, { now: 3000 });
   assert.deepEqual(s3.geometries["zellij-terminal"].box, floatingBox);
+
+  // Docked windows persist their dock zone + layer while preserving floating restoreBox across round-trip.
+  const dockedClient = {
+    ...floatingClient,
+    box: { x: 1200, y: 40, width: 520, height: 420 },
+    restoreBox: floatingBox,
+    dock: { zoneId: "ontop-top-right", layer: "ontop" },
+  };
+  const s4 = updateSession(s1, [dockedClient], [1], apps, { now: 4000 });
+  assert.deepEqual(s4.geometries["zellij-terminal"].dock, { zoneId: "ontop-top-right", layer: "ontop" });
+  assert.deepEqual(s4.geometries["zellij-terminal"].box, floatingBox);
+  const parsed = parseStore(JSON.stringify(s4));
+  assert.deepEqual(parsed.geometries["zellij-terminal"].dock, { zoneId: "ontop-top-right", layer: "ontop" });
+  assert.match(describePlacement(parsed.snapshot[0]), /On-Top Dock/);
 });
