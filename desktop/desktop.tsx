@@ -56,7 +56,13 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   const edgeHold = useRef<{side: -1 | 1; id: number} | null>(null);
   const edgeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const edgeSwitched = useRef(false);
-  const [edgeHint, setEdgeHint] = useState<{output: string; side: -1 | 1} | null>(null);
+  const [edgeHint, setEdgeHint] = useState<{
+    output: string;
+    side: -1 | 1;
+    targetIndex: number;
+    isNew: boolean;
+    startedAt: number;
+  } | null>(null);
   const windows = useWindows();
   const shares = useShares();
   const tray = useIndicators();
@@ -96,7 +102,11 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   const superTap = useRef(false);
   useInput(() => { superTap.current = false; });
   const [trigger, setTrigger] = useState<Trigger | null>(null);
-  const [preview, setPreview] = useState<{output: string; box: Rectangle} | null>(null);
+  const [preview, setPreview] = useState<{
+    output: string;
+    box: Rectangle;
+    label: string;
+  } | null>(null);
   const [drag, setDrag] = useState<{id:number; source:string; box:Rectangle} | null>(null);
   const [resizingId, setResizingId] = useState<number | null>(null);
   const [showDesktop, setShowDesktop] = useState(false);
@@ -718,25 +728,33 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     setEdgeHint(null);
   }
 
+  const EDGE_HOLD_MS = 800;
+
   /** Holding a dragged window in a screen-edge band moves it to that workspace. */
   function armEdgeHold(side: -1 | 0 | 1, id: number, output: string) {
     if (!side) {
       if (edgeHold.current) clearEdgeHold();
       return;
     }
-    if (edgeSwitched.current || !state.order[index + side]) return;
+    const targetIdx = index + side;
+    const targetWs = state.order[targetIdx];
+    if (edgeSwitched.current || !targetWs) return;
     if (edgeHold.current?.side === side && edgeHold.current.id === id) return;
     if (edgeTimer.current) clearTimeout(edgeTimer.current);
-    edgeHold.current = {side, id};
-    setEdgeHint({output, side});
+    const isNew =
+      targetIdx === state.order.length - 1 &&
+      !Object.values(state.owner).includes(targetWs);
+    edgeHold.current = { side, id };
+    setEdgeHint({ output, side, targetIndex: targetIdx, isNew, startedAt: Date.now() });
     edgeTimer.current = setTimeout(() => {
       edgeTimer.current = null;
       edgeHold.current = null;
       edgeSwitched.current = true;
       setEdgeHint(null);
-      dispatch({type:"switch", delta:side, move:id});
+      dispatch({ type: "switch", delta: side, move: id });
       focus(id);
-    }, 450);
+      flashLayoutHud(`Moved to Workspace ${targetIdx + 1}`, output);
+    }, EDGE_HOLD_MS);
   }
 
   if (!primary || instance !== state.instance || !state.modes) return null;
@@ -1054,8 +1072,20 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
                     const snapRatio = wsMode === "columns" ? state.splits[workspace]?.[output.name] : 0.5;
                     const target = side === null ? null : side === "top" ? area :
                       tiles(area, wsMode === "columns" ? layoutIndex(state, output.name, workspace) : 0, snapRatio)[side];
-                    setPreview(target ? {output:output.name, box:target} : null);
-                    armEdgeHold(edgeBand(area, e.x + (e.grabX ?? 0)), id, output.name);
+                    const snapLabel =
+                      side === "top"
+                        ? "Release to Maximize"
+                        : side === 0
+                          ? wsMode === "columns"
+                            ? "Release to Tile Left"
+                            : "Release to Snap Left"
+                          : side === 1
+                            ? wsMode === "columns"
+                              ? "Release to Tile Right"
+                              : "Release to Snap Right"
+                            : "";
+                    setPreview(target ? { output: output.name, box: target, label: snapLabel } : null);
+                    armEdgeHold(edgeBand(area, e.x + (e.grabX ?? 0), tiling.edge), id, output.name);
                   }}
                   onDragEnd={e => {
                     clearEdgeHold();
@@ -1112,11 +1142,154 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
             <Text y={output.height / 2 + 6} width={output.width} align="center" size={20}
               color={color.text} interactive={false}>{output.description || output.model}</Text>
           </Rect>}
-          {edgeHint?.output === output.name && <Rect
-            x={edgeHint.side < 0 ? 0 : output.width - 4} y={0} width={4} height={output.height}
-            fill={theme.accent} interactive={false} />}
-          {preview?.output === output.name && <Rect {...preview.box} interactive={false} radius={10}
-            fill={theme.accent+"44"} border={{width:2,color:theme.accent}} />}
+          {preview?.output === output.name && (() => {
+            const pBox = preview.box;
+            const edgeCharging = edgeHint?.output === output.name;
+            const pillW = Math.min(Math.max(188, preview.label.length * 8 + 36), Math.max(140, pBox.width - 24));
+            const pillH = edgeCharging ? 48 : 34;
+            const pillX = Math.round(pBox.x + (pBox.width - pillW) / 2);
+            const pillY = Math.round(pBox.y + (pBox.height - pillH) / 2);
+            return (
+              <Group width={output.width} height={output.height} interactive={false}>
+                <Rect
+                  {...pBox}
+                  interactive={false}
+                  radius={radius.container}
+                  fill={`${theme.accent}33`}
+                  border={{ width: 2, color: theme.accent }}
+                />
+                <Rect
+                  x={pillX}
+                  y={pillY}
+                  width={pillW}
+                  height={pillH}
+                  radius={radius.control}
+                  fill={color.matte}
+                  border={{ width: 1, color: theme.accent }}
+                  shadow={elevation.popup}
+                  interactive={false}
+                >
+                  <Text
+                    y={edgeCharging ? 8 : 9}
+                    width={pillW}
+                    align="center"
+                    {...type.label}
+                    color={color.text}
+                    maxLines={1}
+                    interactive={false}
+                  >
+                    {preview.label}
+                  </Text>
+                  {edgeCharging && edgeHint && (
+                    <Text
+                      y={26}
+                      width={pillW}
+                      align="center"
+                      {...type.micro}
+                      font={type.mono}
+                      color={theme.accent}
+                      maxLines={1}
+                      interactive={false}
+                    >
+                      {`Or hold for ${edgeHint.isNew ? "New WS" : `WS ${edgeHint.targetIndex + 1}`}…`}
+                    </Text>
+                  )}
+                </Rect>
+              </Group>
+            );
+          })()}
+          {edgeHint?.output === output.name && (() => {
+            const leftEdge = edgeHint.side < 0;
+            const pillW = 178;
+            const pillH = 46;
+            const pillX = leftEdge ? 18 : Math.max(18, output.width - pillW - 18);
+            const pillY = Math.round(output.height / 2 - pillH / 2);
+            const barW = pillW - 24;
+            const targetText = edgeHint.isNew
+              ? (leftEdge ? "← New Workspace" : "New Workspace →")
+              : (leftEdge ? `← Workspace ${edgeHint.targetIndex + 1}` : `Workspace ${edgeHint.targetIndex + 1} →`);
+            const chargeMotion = theme.reduceMotion ? instant : tween(EDGE_HOLD_MS / 1000, [0.16, 1, 0.3, 1]);
+            return (
+              <Group key={`edge-hold:${edgeHint.startedAt}`} width={output.width} height={output.height} interactive={false}>
+                {/* Vertical edge charge rail */}
+                <Rect
+                  x={leftEdge ? 0 : output.width - 5}
+                  y={0}
+                  width={5}
+                  height={output.height}
+                  fill={`${theme.accent}33`}
+                  interactive={false}
+                />
+                <Rect
+                  x={leftEdge ? 0 : output.width - 5}
+                  y={0}
+                  width={5}
+                  height={output.height}
+                  fill={theme.accent}
+                  initial={theme.reduceMotion ? undefined : { height: 0 }}
+                  transition={chargeMotion}
+                  interactive={false}
+                />
+                {/* Edge confirmation pill with live countdown progress bar */}
+                <Rect
+                  x={pillX}
+                  y={pillY}
+                  width={pillW}
+                  height={pillH}
+                  radius={radius.control}
+                  fill={color.matte}
+                  border={{ width: 1.5, color: theme.accent }}
+                  shadow={elevation.popup}
+                  interactive={false}
+                >
+                  <Text
+                    y={7}
+                    width={pillW}
+                    align="center"
+                    {...type.caption}
+                    weight={600}
+                    color={color.text}
+                    maxLines={1}
+                    interactive={false}
+                  >
+                    {targetText}
+                  </Text>
+                  <Text
+                    y={22}
+                    width={pillW}
+                    align="center"
+                    {...type.micro}
+                    font={type.mono}
+                    color={color.textMuted}
+                    maxLines={1}
+                    interactive={false}
+                  >
+                    Hold to switch
+                  </Text>
+                  <Rect
+                    x={12}
+                    y={37}
+                    width={barW}
+                    height={3}
+                    radius={radius.pill}
+                    fill={color.border}
+                    interactive={false}
+                  />
+                  <Rect
+                    x={12}
+                    y={37}
+                    width={barW}
+                    height={3}
+                    radius={radius.pill}
+                    fill={theme.accent}
+                    initial={theme.reduceMotion ? undefined : { width: 0 }}
+                    transition={chargeMotion}
+                    interactive={false}
+                  />
+                </Rect>
+              </Group>
+            );
+          })()}
         </Screen>
         );
       })}
