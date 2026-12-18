@@ -12,6 +12,8 @@ import {
   nextLayoutMode,
   panStripCamera,
   resizeColumnPixelWidth,
+  scrollStripToWindow,
+  stripsEqual,
   syncStrip,
 } from "./slidingTiles.ts";
 
@@ -95,4 +97,75 @@ test("consumeIntoColumn and expelFromColumn stack and unstack windows vertically
   // Expel pops window 2 back out into its own column right after column 0
   strip = expelFromColumn(strip, 2);
   assert.deepEqual(strip.columns.map((c) => c.windows), [[1], [2], [3]]);
+});
+
+test("scrollStripToWindow scrolls right/left to off-screen windows and persists camera when focus leaves", () => {
+  // 4 half-width columns: [1] and [2] are visible at camera=0; [3] and [4] are off-screen right.
+  const base = syncStrip(emptyStrip, [1, 2, 3, 4], null, 0.5);
+  assert.equal(base.camera, 0);
+
+  // Scrolling right to off-screen window 4 updates persisted camera to reveal column 3.
+  const scrolledRight = scrollStripToWindow(base, 4, area, 16, 16, false);
+  assert.ok(scrolledRight.camera > 0);
+  const laidAtRight = layoutStrip(scrolledRight, area, 16, 16, null, false);
+  assert.equal(laidAtRight.camera, scrolledRight.camera, "camera persists when focus becomes null (e.g. another monitor)");
+  assert.equal(laidAtRight.screenBoxes[4].x + laidAtRight.screenBoxes[4].width, 16 + laidAtRight.span);
+  assert.ok(laidAtRight.screenBoxes[4].x >= 16);
+
+  // Scrolling left to off-screen window 1 updates persisted camera back to 0.
+  const scrolledLeft = scrollStripToWindow(scrolledRight, 1, area, 16, 16, false);
+  assert.equal(scrolledLeft.camera, 0);
+  const laidAtLeft = layoutStrip(scrolledLeft, area, 16, 16, null, false);
+  assert.equal(laidAtLeft.camera, 0, "camera stays at 0 when focus later moves elsewhere");
+  assert.equal(laidAtLeft.screenBoxes[1].x, 16);
+
+  // Already-visible window does not jump when centerActive is false.
+  const alreadyVisible = scrollStripToWindow(scrolledLeft, 2, area, 16, 16, false);
+  assert.equal(alreadyVisible, scrolledLeft, "already-visible window returns identical strip without jumping");
+
+  // Already-visible window centers smoothly when centerActive is true.
+  const centered = scrollStripToWindow(scrolledLeft, 2, area, 16, 16, true);
+  assert.notEqual(centered.camera, scrolledLeft.camera);
+  const laidCentered = layoutStrip(centered, area, 16, 16, null, true);
+  assert.equal(laidCentered.camera, centered.camera);
+  assert.equal(
+    laidCentered.screenBoxes[2].x + laidCentered.screenBoxes[2].width / 2,
+    area.width / 2,
+  );
+});
+
+test("scrollStripToWindow reveals stacked column members and recovers from manual pan", () => {
+  // Columns: [1], [2], [3, 4] (4 is stacked below 3 in off-screen column 2)
+  let strip = syncStrip(emptyStrip, [1, 2, 3, 4], null, 0.5);
+  strip = consumeIntoColumn(strip, 4, -1);
+  assert.deepEqual(strip.columns.map((c) => c.windows), [[1], [2], [3, 4]]);
+  assert.equal(strip.camera, 0);
+
+  // Selecting stacked member 4 scrolls its column cleanly into view
+  const revealed = scrollStripToWindow(strip, 4, area, 16, 16, false);
+  const laid = layoutStrip(revealed, area, 16, 16, null, false);
+  assert.equal(laid.camera, laid.maxCamera);
+  assert.ok(laid.screenBoxes[4].x >= 16);
+  assert.equal(laid.screenBoxes[4].x + laid.screenBoxes[4].width, 16 + laid.span);
+  assert.equal(laid.screenBoxes[3].x, laid.screenBoxes[4].x);
+
+  // Manual pan away from window 1, then explicitly re-selecting window 1 scrolls it back into full view
+  const panned = panStripCamera(strip, area, 16, 16, 300);
+  assert.equal(panned.camera, 300);
+  const backTo1 = scrollStripToWindow(panned, 1, area, 16, 16, false);
+  assert.equal(backTo1.camera, 0);
+
+  // Missing window ID or null leaves strip untouched
+  assert.equal(scrollStripToWindow(panned, null, area, 16, 16, false), panned);
+  assert.equal(scrollStripToWindow(panned, 999, area, 16, 16, false), panned);
+});
+
+test("stripsEqual compares columns, weights, and camera structurally", () => {
+  const a = syncStrip(emptyStrip, [1, 2], null, 0.5);
+  const b = syncStrip(emptyStrip, [1, 2], null, 0.5);
+  assert.equal(stripsEqual(a, b), true);
+  assert.equal(stripsEqual(a, { ...b, camera: 120 }), false);
+  assert.equal(stripsEqual(a, consumeIntoColumn(b, 2, -1)), false);
+  assert.equal(stripsEqual(undefined, a), false);
+  assert.equal(stripsEqual(undefined, undefined), true);
 });

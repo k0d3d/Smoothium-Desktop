@@ -29,7 +29,7 @@ import { arrange, divider, edge, edgeBand, effectiveWorkspaceLayoutMode, fit, fr
 import {
   consumeIntoColumn, cycleColumnWidth, expelFromColumn, focusAdjacentColumn, focusInColumn,
   layoutModeLabel, layoutStrip, moveColumn, nextLayoutMode, panStripCamera, resizeColumnPixelWidth,
-  syncStrip, widthPresetValue, type LayoutMode, type SlidingStrip,
+  scrollStripToWindow, stripsEqual, syncStrip, widthPresetValue, type LayoutMode, type SlidingStrip,
 } from "./policy/slidingTiles.js";
 import {
   defaultZoneForLayer, dockRevealProgress, dockedGroups, dockLayerLabel, hitTestDockZone, normalizeDockZones,
@@ -79,6 +79,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   const [layoutToast, setLayoutToast] = useState<{ text: string; output?: string; until: number } | null>(null);
   const layoutToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const panOverride = useRef<{ key: string; focusedId: number | null } | null>(null);
+  const pendingFocus = useRef<{ id: number; prevFocused: number | null; until: number } | null>(null);
   const [popup, open] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState<{ output: string; section?: string } | null>(null);
   const [utility, setUtility] = usePersistentState<{kind: "settings" | "displays"; output: string; instance: string} | null>("desktop.utility", null);
@@ -345,17 +346,10 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     (state.owner[focused] === state.active || !!state.docked?.[state.root[focused] ?? focused])
       ? focused
       : null;
+  const currentRoot = current !== null ? (state.root[current] ?? current) : null;
   const index = state.order.indexOf(state.active);
   const monitor = current === null ? undefined : state.monitor?.[current];
   const activeOutput = outputs.find(o => o.name === monitor) ?? primary;
-
-  function switchBy(delta: number, moving = false) {
-    const target = state.order[index + delta];
-    if (!delta || !target || (moving && current === null)) return;
-    clearShowDesktop(pointerTarget?.name ?? activeOutput?.name);
-    dispatch({ type: "switch", delta, move: moving ? current! : undefined });
-    focus(moving ? current : state.stack.findLast(id => state.owner[id] === target && !state.docked?.[state.root[id] ?? id]) ?? null);
-  }
 
   const defaultLayoutMode: LayoutMode = tilingSettings.mode ?? (baseline ? "floating" : tiling.auto ? "columns" : "floating");
   const defaultColumnWidth = widthPresetValue(tilingSettings.defaultWidth);
@@ -367,6 +361,19 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     ? effectiveWorkspaceLayoutMode(state, state.active, pointerTarget.name, defaultLayoutMode).mode
     : activeLayoutMode;
   const stripKey = (workspace: number, outputName: string) => `${workspace}:${outputName}`;
+
+  function effectiveFocusedId(): number | null {
+    const pending = pendingFocus.current;
+    if (
+      pending &&
+      focused === pending.prevFocused &&
+      Date.now() < pending.until &&
+      state.owner[pending.id] !== undefined
+    ) {
+      return pending.id;
+    }
+    return focused;
+  }
 
   function slidingMembers(workspace: number, outputName: string): number[] {
     return windows
@@ -383,14 +390,97 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       .map(w => w.id);
   }
 
+  function revealSlidingWindow(
+    id: number | null | undefined,
+    overrides?: { workspace?: number; output?: string; clearPan?: boolean },
+  ) {
+    if (id === null || id === undefined) return;
+    const rootId = state.root[id] ?? id;
+    if (state.docked?.[rootId]) return;
+    const ws = overrides?.workspace ?? state.owner[rootId];
+    const outName = overrides?.output ?? state.monitor?.[rootId];
+    if (!ws || !outName) return;
+    const out = outputs.find(o => o.name === outName);
+    if (!out) return;
+    const { mode: wsMode, sourceOutput } = effectiveWorkspaceLayoutMode(state, ws, out.name, defaultLayoutMode);
+    if (wsMode !== "sliding") return;
+    const members = slidingMembers(ws, out.name);
+    if (!members.includes(rootId)) return;
+    const key = stripKey(ws, out.name);
+    const outerGap = tilingSettings.outerGap ?? tiling.outerGap;
+    const innerGap = tilingSettings.innerGap ?? tiling.innerGap;
+    const centerActive = !!tilingSettings.centerActive;
+    if (overrides?.clearPan !== false && panOverride.current?.key === key) {
+      panOverride.current = null;
+    }
+    setSlidingStrips(old => {
+      const baseStrip = old[key] ?? (sourceOutput !== out.name ? old[stripKey(ws, sourceOutput)] : undefined);
+      const synced = syncStrip(baseStrip, members, rootId, defaultColumnWidth);
+      const scrolled = scrollStripToWindow(synced, rootId, out.workArea, outerGap, innerGap, centerActive);
+      if (stripsEqual(old[key], scrolled)) return old;
+      return { ...old, [key]: scrolled };
+    });
+  }
+
+  function focusWindow(
+    id: number | null,
+    overrides?: { workspace?: number; output?: string },
+  ) {
+    if (id !== null) {
+      panOverride.current = null;
+      pendingFocus.current = id !== focused ? { id, prevFocused: focused, until: Date.now() + 500 } : null;
+      revealSlidingWindow(id, overrides);
+    } else {
+      pendingFocus.current = null;
+    }
+    focus(id);
+  }
+
+  useLayoutEffect(() => {
+    if (pendingFocus.current) {
+      if (focused === pendingFocus.current.id || focused !== pendingFocus.current.prevFocused) {
+        pendingFocus.current = null;
+      }
+    }
+    if (focused === null) {
+      if (panOverride.current && panOverride.current.focusedId !== null) {
+        panOverride.current = null;
+      }
+      return;
+    }
+    const rootId = state.root[focused] ?? focused;
+    const ws = state.owner[rootId];
+    const outName = state.monitor?.[rootId];
+    const key = ws && outName ? stripKey(ws, outName) : null;
+    if (panOverride.current && (panOverride.current.key !== key || panOverride.current.focusedId !== rootId)) {
+      panOverride.current = null;
+    }
+    if (!panOverride.current || panOverride.current.key !== key || panOverride.current.focusedId !== rootId) {
+      revealSlidingWindow(focused, { clearPan: false });
+    }
+  }, [focused, state.owner, state.monitor, state.active, state.workspaceModes, topology]);
+
+  function switchBy(delta: number, moving = false) {
+    const target = state.order[index + delta];
+    if (!delta || !target || (moving && current === null)) return;
+    clearShowDesktop(pointerTarget?.name ?? activeOutput?.name);
+    dispatch({ type: "switch", delta, move: moving ? current! : undefined });
+    const nextFocus = moving
+      ? current
+      : state.stack.findLast(id => state.owner[id] === target && !state.docked?.[state.root[id] ?? id]) ?? null;
+    focusWindow(nextFocus, moving ? undefined : { workspace: target });
+  }
+
   function resolvedStrip(workspace: number, outputName: string, area: Rectangle, sourceOutput?: string) {
     const key = stripKey(workspace, outputName);
     const resolvedSource = sourceOutput ?? effectiveWorkspaceLayoutMode(state, workspace, outputName, defaultLayoutMode).sourceOutput;
     const members = slidingMembers(workspace, outputName);
-    const focusHere = focused !== null && members.includes(focused) ? focused : null;
+    const activeFocusId = effectiveFocusedId();
+    const activeFocusRoot = activeFocusId !== null ? (state.root[activeFocusId] ?? activeFocusId) : null;
+    const focusHere = activeFocusRoot !== null && members.includes(activeFocusRoot) ? activeFocusRoot : null;
     const baseStrip = slidingStrips[key] ?? (resolvedSource !== outputName ? slidingStrips[stripKey(workspace, resolvedSource)] : undefined);
     const synced = syncStrip(baseStrip, members, focusHere, defaultColumnWidth);
-    const panningHere = panOverride.current?.key === key && panOverride.current.focusedId === current;
+    const panningHere = panOverride.current?.key === key && panOverride.current.focusedId === activeFocusRoot;
     const laid = layoutStrip(
       synced,
       area,
@@ -411,16 +501,21 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     const key = stripKey(state.active, out.name);
     const { sourceOutput } = effectiveWorkspaceLayoutMode(state, state.active, out.name, defaultLayoutMode);
     const members = slidingMembers(state.active, out.name);
-    const focusHere = current !== null && members.includes(current) ? current : null;
+    const focusHere = currentRoot !== null && members.includes(currentRoot) ? currentRoot : null;
     const outerGap = tilingSettings.outerGap ?? tiling.outerGap;
     const innerGap = tilingSettings.innerGap ?? tiling.innerGap;
-    if (keepPan) panOverride.current = { key, focusedId: current };
+    const centerActive = !!tilingSettings.centerActive;
+    if (keepPan) panOverride.current = { key, focusedId: currentRoot };
     else panOverride.current = null;
     setSlidingStrips(old => {
       const baseStrip = old[key] ?? (sourceOutput !== out.name ? old[stripKey(state.active, sourceOutput)] : undefined);
       const synced = syncStrip(baseStrip, members, focusHere, defaultColumnWidth);
       const updated = transform(synced, out.workArea, outerGap, innerGap);
-      return { ...old, [key]: updated };
+      const next = keepPan
+        ? updated
+        : scrollStripToWindow(updated, focusHere, out.workArea, outerGap, innerGap, centerActive);
+      if (stripsEqual(old[key], next)) return old;
+      return { ...old, [key]: next };
     });
   }
 
@@ -434,11 +529,15 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   function wheelSlide(event: StageWheelEvent) {
     if (pointerLayoutMode !== "sliding" || !pointerTarget) return;
     const key = stripKey(state.active, pointerTarget.name);
-    const alreadyPanning = panOverride.current?.key === key && panOverride.current.focusedId === current;
-    const baseCamera = alreadyPanning ? undefined : resolvedStrip(state.active, pointerTarget.name, pointerTarget.workArea).laid.camera;
+    const alreadyPanning = panOverride.current?.key === key && panOverride.current.focusedId === currentRoot;
+    let seedCamera: number | undefined = alreadyPanning
+      ? undefined
+      : resolvedStrip(state.active, pointerTarget.name, pointerTarget.workArea).laid.camera;
     for (const direction of wheelDirections(slidingWheelState.current, event, performance.now(), 40)) {
+      const initialCamera = seedCamera;
+      seedCamera = undefined;
       mutateActiveStrip((strip, area, outerGap, innerGap) => {
-        const seeded = baseCamera !== undefined ? { ...strip, camera: baseCamera } : strip;
+        const seeded = initialCamera !== undefined ? { ...strip, camera: initialCamera } : strip;
         return panStripCamera(seeded, area, outerGap, innerGap, direction * Math.round(area.width * 0.22));
       }, true, pointerTarget);
     }
@@ -505,10 +604,10 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   }
 
   function handleCycleColumnWidth() {
-    if (activeLayoutMode !== "sliding" || current === null) return;
+    if (activeLayoutMode !== "sliding" || currentRoot === null) return;
     let pct = 50;
     mutateActiveStrip(strip => {
-      const next = cycleColumnWidth(strip, current);
+      const next = cycleColumnWidth(strip, currentRoot);
       pct = Math.round(next.width * 100);
       return next.strip;
     });
@@ -520,10 +619,9 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       const out = activeOutput;
       if (!out) return;
       const { synced } = resolvedStrip(state.active, out.name, out.workArea);
-      const targetId = focusAdjacentColumn(synced, current, delta);
+      const targetId = focusAdjacentColumn(synced, currentRoot, delta);
       if (targetId !== null) {
-        panOverride.current = null;
-        focus(targetId);
+        focusWindow(targetId, { workspace: state.active, output: out.name });
       }
       return;
     }
@@ -540,9 +638,9 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   function handleVerticalColumnFocus(delta: -1 | 1): boolean {
     if (activeLayoutMode !== "sliding" || !activeOutput) return false;
     const { synced } = resolvedStrip(state.active, activeOutput.name, activeOutput.workArea);
-    const targetId = focusInColumn(synced, current, delta);
+    const targetId = focusInColumn(synced, currentRoot, delta);
     if (targetId === null) return false;
-    focus(targetId);
+    focusWindow(targetId, { workspace: state.active, output: activeOutput.name });
     return true;
   }
 
@@ -770,12 +868,13 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     if (state.docked?.[rootId]) {
       dispatch({ type: "dockActivate", id: rootId });
       if (state.docked[rootId]!.layer === "ontop") clearOntopHidden(state.docked[rootId]!.output);
+      pendingFocus.current = id !== focused ? { id, prevFocused: focused, until: Date.now() + 500 } : null;
       focus(id);
       return;
     }
     clearShowDesktop(state.monitor?.[rootId]);
     dispatch({type:"switch", delta:state.order.indexOf(state.owner[id])-index});
-    focus(id);
+    focusWindow(id);
   }
 
   function sendToMonitor(direction: number) {
@@ -953,15 +1052,15 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     cycleColumnWidth: () => { finish(); handleCycleColumnWidth(); },
     stackWindow: () => {
       finish();
-      if (activeLayoutMode === "sliding" && current !== null) {
-        mutateActiveStrip(s => consumeIntoColumn(s, current, -1));
+      if (activeLayoutMode === "sliding" && currentRoot !== null) {
+        mutateActiveStrip(s => consumeIntoColumn(s, currentRoot, -1));
         flashLayoutHud("Stacked into column");
       }
     },
     unstackWindow: () => {
       finish();
-      if (activeLayoutMode === "sliding" && current !== null) {
-        mutateActiveStrip(s => expelFromColumn(s, current));
+      if (activeLayoutMode === "sliding" && currentRoot !== null) {
+        mutateActiveStrip(s => expelFromColumn(s, currentRoot));
         flashLayoutHud("Unstacked to new column");
       }
     },
@@ -1143,7 +1242,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
                   onActivateRequest={() => {
                     clearShowDesktop(output.name);
                     if (!active) dispatch({ type: "switch", delta: position - index });
-                    focus(id);
+                    focusWindow(id, { workspace, output: output.name });
                   }}
                   onDragStart={() => { clearEdgeHold(); edgeSwitched.current = false; }}
                   onDrag={e => {
@@ -1472,11 +1571,13 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
               if (targetWs !== state.active) {
                 dispatch({ type: "switch", delta: state.order.indexOf(targetWs) - index });
               }
+              panOverride.current = null;
               focus(rootId);
             }}
             onMoveMonitor={targetOut => {
               if (dockedEntry) dockWindowTo(rootId, dockedEntry.layer, dockedEntry.zoneId, targetOut);
               else dispatch({ type: "monitor", id: rootId, output: targetOut });
+              panOverride.current = null;
               focus(rootId);
             }}
             onCloseWindow={() => close(menuWin.id)}
@@ -1602,21 +1703,21 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
         <Shortcut keys="Super+Left" onPress={() => handleHorizontalFocus(-1)} />
         <Shortcut keys="Super+Right" onPress={() => handleHorizontalFocus(1)} />
         <Shortcut keys="Super+Ctrl+Left" onPress={() => {
-          if (activeLayoutMode === "sliding" && current !== null) mutateActiveStrip(s => moveColumn(s, current, -1));
+          if (activeLayoutMode === "sliding" && currentRoot !== null) mutateActiveStrip(s => moveColumn(s, currentRoot, -1));
         }} />
         <Shortcut keys="Super+Ctrl+Right" onPress={() => {
-          if (activeLayoutMode === "sliding" && current !== null) mutateActiveStrip(s => moveColumn(s, current, 1));
+          if (activeLayoutMode === "sliding" && currentRoot !== null) mutateActiveStrip(s => moveColumn(s, currentRoot, 1));
         }} />
         <Shortcut keys="Super+r" onPress={handleCycleColumnWidth} />
         <Shortcut keys="Super+bracketleft" onPress={() => {
-          if (activeLayoutMode === "sliding" && current !== null) {
-            mutateActiveStrip(s => consumeIntoColumn(s, current, -1));
+          if (activeLayoutMode === "sliding" && currentRoot !== null) {
+            mutateActiveStrip(s => consumeIntoColumn(s, currentRoot, -1));
             flashLayoutHud("Stacked into column");
           }
         }} />
         <Shortcut keys="Super+bracketright" onPress={() => {
-          if (activeLayoutMode === "sliding" && current !== null) {
-            mutateActiveStrip(s => expelFromColumn(s, current));
+          if (activeLayoutMode === "sliding" && currentRoot !== null) {
+            mutateActiveStrip(s => expelFromColumn(s, currentRoot));
             flashLayoutHud("Unstacked to new column");
           }
         }} />

@@ -315,6 +315,51 @@ export function expelFromColumn(strip: SlidingStrip, focusedId: number | null): 
   return { ...strip, columns };
 }
 
+/**
+ * Scroll STRIP's persisted `camera` offset so the column containing WINDOW_ID
+ * is cleanly revealed inside AREA, preserving the updated camera offset even
+ * after focus moves elsewhere (e.g. another monitor or a docked window).
+ * Returns STRIP unchanged when WINDOW_ID is null, not in STRIP, or already at
+ * the target camera offset.
+ */
+export function scrollStripToWindow(
+  strip: SlidingStrip,
+  windowId: number | null,
+  area: Rectangle,
+  outerGap: number,
+  innerGap: number,
+  centerActive = false,
+): SlidingStrip {
+  if (windowId === null) return strip;
+  if (!findWindowColumn(strip, windowId)) return strip;
+  const laid = layoutStrip(strip, area, outerGap, innerGap, windowId, centerActive);
+  return laid.camera === strip.camera ? strip : { ...strip, camera: laid.camera };
+}
+
+/** Structural equality check between two SlidingStrip snapshots. */
+export function stripsEqual(a: SlidingStrip | undefined, b: SlidingStrip | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.camera !== b.camera || a.columns.length !== b.columns.length) return false;
+  for (let i = 0; i < a.columns.length; i++) {
+    const ca = a.columns[i]!;
+    const cb = b.columns[i]!;
+    if (ca.width !== cb.width || ca.windows.length !== cb.windows.length) return false;
+    for (let j = 0; j < ca.windows.length; j++) {
+      if (ca.windows[j] !== cb.windows[j]) return false;
+    }
+    const wa = ca.weights;
+    const wb = cb.weights;
+    if ((wa?.length ?? 0) !== (wb?.length ?? 0)) return false;
+    if (wa && wb) {
+      for (let j = 0; j < wa.length; j++) {
+        if (wa[j] !== wb[j]) return false;
+      }
+    }
+  }
+  return true;
+}
+
 /** Manually pan the camera offset along the strip by DELTA_PX (e.g. from Super+Shift+Wheel). */
 export function panStripCamera(
   strip: SlidingStrip,

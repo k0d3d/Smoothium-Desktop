@@ -174,7 +174,26 @@ export function workspacePreviewFrame(
       height: nh,
     };
   }
-  return w.frame;
+  const f = w.frame;
+  const fx1 = f.x;
+  const fx2 = f.x + f.width;
+  const fy1 = f.y;
+  const fy2 = f.y + f.height;
+  if (fx1 >= 0 && fx2 <= 1 && fy1 >= 0 && fy2 <= 1) return f;
+  const y1 = Math.max(0, Math.min(1, fy1));
+  const y2 = Math.max(0, Math.min(1, fy2));
+  const ny = y1;
+  const nh = Math.max(0.08, y2 - y1);
+  if (fx2 <= 0) return { x: 0, y: ny, width: 0.08, height: nh };
+  if (fx1 >= 1) return { x: 0.92, y: ny, width: 0.08, height: nh };
+  const x1 = Math.max(0, Math.min(1, fx1));
+  const x2 = Math.max(0, Math.min(1, fx2));
+  return {
+    x: x1,
+    y: ny,
+    width: Math.max(0.06, x2 - x1),
+    height: nh,
+  };
 }
 
 export function slice(count: number, selected: number, max: number): { start: number; end: number } {

@@ -319,6 +319,14 @@ test("workspace preview filters to the active monitor and projects monitor-local
   const peek = workspacePreviewFrame(offscreenRight, "current", 1920, 1080);
   assert.equal(peek.x, 0.92);
   assert.equal(peek.width, 0.08);
-  // All-monitor scope keeps the combined frame.
+  // All-monitor scope keeps the combined frame when inside bounds.
   assert.deepEqual(workspacePreviewFrame(w3, "all", 1920, 1080), w3.frame);
+  // Off-screen sliding tile in all-monitor scope peeks cleanly inside [0, 1] instead of escaping its tile.
+  const offscreenAllRight = {
+    ...offscreenRight,
+    frame: { x: 1.15, y: 0.02, width: 0.5, height: 0.96 },
+  };
+  const peekAll = workspacePreviewFrame(offscreenAllRight, "all", 1920, 1080);
+  assert.equal(peekAll.x, 0.92);
+  assert.equal(peekAll.width, 0.08);
 });
