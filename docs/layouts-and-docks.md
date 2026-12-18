@@ -36,10 +36,10 @@ Smoothium renders every monitor inside `<Screen output={output.name}>` in explic
 1. **Desktop Dock Layer (Layer 1):**
    - Painted immediately above the wallpaper and below normal workspace windows on its assigned monitor.
    - Persists across workspace switches.
-   - Pressing **Show Desktop (`Super+D`)** smoothly hides and slides away Layer 2 (normal workspace windows), exposing the wallpaper and every live app docked on Layer 1 for direct interaction. Focusing or launching a workspace window, switching workspaces, or pressing `Super+D` again restores Layer 2.
+   - Pressing **Show Desktop (`Super+D`)** smoothly hides and slides away Layer 2 (normal workspace windows) on the **active monitor only** (the monitor under the pointer, falling back to the focused window's monitor), exposing the wallpaper and every live app docked on Layer 1 for direct interaction while leaving other monitors untouched. Focusing or launching a workspace window on that monitor, switching workspaces on it, or pressing `Super+D` again restores Layer 2.
 2. **On-Top Dock Layer (Layer 3):**
    - Painted above all workspaces without dimming the screen or trapping focus, so users interact freely with both docked companion windows and normal workspace windows.
-   - Pressing **Toggle On-Top Docks (``Super+` ``)** smoothly hides or reveals all Layer 3 docked windows at once.
+   - Pressing **Toggle On-Top Docks (``Super+` ``)** smoothly hides or reveals all Layer 3 docked windows on the **active monitor only**, leaving On-Top docks on other monitors untouched.
    - When a workspace window on that monitor enters **fullscreen**, Layer 3 hides automatically (matching the panel).
 3. **Single-Owner `<Window>` Guarantee:**
    - Smoothium mounts exactly one `<Window window={id}>` per client ID. A window belongs to **either** a workspace (Layer 2) **or** a dock zone on Layer 1 or Layer 3—never both simultaneously.
@@ -112,8 +112,8 @@ All workspace `<Window>` nodes remain mounted directly under `<Group key={worksp
 
 | Shortcut | Behavior |
 | --- | --- |
-| `Super+D` | Show / Peek Desktop (hide/restore Layer 2 windows to expose Desktop Docks) |
-| ``Super+` `` *(Super+Grave)* | Hide / Reveal all On-Top Docks (Layer 3) |
+| `Super+D` | Show / Peek Desktop on the active monitor (hide/restore Layer 2 windows to expose Desktop Docks) |
+| ``Super+` `` *(Super+Grave)* | Hide / Reveal On-Top Docks (Layer 3) on the active monitor |
 | `Super+P` | Toggle Dock On Top on focused window (or undock if already On-Top) |
 | `Super+Shift+P` | Toggle Dock to Desktop on focused window (or undock if already on Desktop) |
 | `Super+Right-Click` | Open Window Action Menu (with Window Screenshot & Handlebar Drag-to-Dock) |

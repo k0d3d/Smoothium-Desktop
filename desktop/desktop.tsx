@@ -109,8 +109,18 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   } | null>(null);
   const [drag, setDrag] = useState<{id:number; source:string; box:Rectangle} | null>(null);
   const [resizingId, setResizingId] = useState<number | null>(null);
-  const [showDesktop, setShowDesktop] = useState(false);
-  const [ontopHidden, setOntopHidden] = useState(false);
+  const [showDesktopByOutput, setShowDesktopByOutput] = useState<Record<string, boolean>>({});
+  const [ontopHiddenByOutput, setOntopHiddenByOutput] = useState<Record<string, boolean>>({});
+  const isShowDesktop = (outputName: string) => !!showDesktopByOutput[outputName];
+  const isOntopHidden = (outputName: string) => !!ontopHiddenByOutput[outputName];
+  function clearShowDesktop(outputName?: string) {
+    if (!outputName) return;
+    setShowDesktopByOutput(prev => (prev[outputName] ? { ...prev, [outputName]: false } : prev));
+  }
+  function clearOntopHidden(outputName?: string) {
+    if (!outputName) return;
+    setOntopHiddenByOutput(prev => (prev[outputName] ? { ...prev, [outputName]: false } : prev));
+  }
   const [windowMenu, setWindowMenu] = useState<{ id: number; output: string; x: number; y: number } | null>(null);
   const [dockDrag, setDockDrag] = useState<DockDragState | null>(null);
   const [dockHeaderSnap, setDockHeaderSnap] = useState<Record<string, number>>({});
@@ -193,7 +203,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       if (state.docked?.[rootId]) {
         dispatch({ type: "dockActivate", id: rootId });
       } else if (state.owner[focused] === state.active) {
-        if (showDesktop) setShowDesktop(false);
+        clearShowDesktop(state.monitor?.[focused]);
         dispatch({ type: "raise", id: focused });
       }
     }
@@ -340,7 +350,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   function switchBy(delta: number, moving = false) {
     const target = state.order[index + delta];
     if (!delta || !target || (moving && current === null)) return;
-    setShowDesktop(false);
+    clearShowDesktop(pointerTarget?.name ?? activeOutput?.name);
     dispatch({ type: "switch", delta, move: moving ? current! : undefined });
     focus(moving ? current : state.stack.findLast(id => state.owner[id] === target && !state.docked?.[state.root[id] ?? id]) ?? null);
   }
@@ -577,7 +587,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       output: targetOut.name,
       floatingBox,
     });
-    if (zone.layer === "ontop" && ontopHidden) setOntopHidden(false);
+    if (zone.layer === "ontop") clearOntopHidden(targetOut.name);
     focus(rootId);
     flashLayoutHud(`Docked · ${zone.label} (${dockLayerLabel(zone.layer)})`, targetOut.name);
   }
@@ -586,7 +596,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     const rootId = state.root[id] ?? id;
     if (!state.docked?.[rootId]) return;
     const targetOut = outputName ?? state.docked[rootId]!.output;
-    setShowDesktop(false);
+    clearShowDesktop(targetOut);
     dispatch({
       type: "undock",
       id: rootId,
@@ -613,19 +623,27 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
 
   function toggleShowDesktopMode() {
     setWindowMenu(null);
-    setShowDesktop(prev => {
-      const next = !prev;
-      flashLayoutHud(next ? "Show Desktop" : "Workspaces Restored", pointerTarget?.name);
-      return next;
+    const target = pointerTarget ?? activeOutput;
+    if (!target) return;
+    const outName = target.name;
+    setShowDesktopByOutput(prev => {
+      const next = !prev[outName];
+      const suffix = outputs.length > 1 ? ` · ${outName}` : "";
+      flashLayoutHud(`${next ? "Show Desktop" : "Workspaces Restored"}${suffix}`, outName);
+      return { ...prev, [outName]: next };
     });
   }
 
   function toggleOnTopDocksMode() {
     setWindowMenu(null);
-    setOntopHidden(prev => {
-      const next = !prev;
-      flashLayoutHud(next ? "On-Top Docks Hidden" : "On-Top Docks Shown", pointerTarget?.name);
-      return next;
+    const target = pointerTarget ?? activeOutput;
+    if (!target) return;
+    const outName = target.name;
+    setOntopHiddenByOutput(prev => {
+      const next = !prev[outName];
+      const suffix = outputs.length > 1 ? ` · ${outName}` : "";
+      flashLayoutHud(`${next ? "On-Top Docks Hidden" : "On-Top Docks Shown"}${suffix}`, outName);
+      return { ...prev, [outName]: next };
     });
   }
 
@@ -749,11 +767,11 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     const rootId = state.root[id] ?? id;
     if (state.docked?.[rootId]) {
       dispatch({ type: "dockActivate", id: rootId });
-      if (state.docked[rootId]!.layer === "ontop" && ontopHidden) setOntopHidden(false);
+      if (state.docked[rootId]!.layer === "ontop") clearOntopHidden(state.docked[rootId]!.output);
       focus(id);
       return;
     }
-    setShowDesktop(false);
+    clearShowDesktop(state.monitor?.[rootId]);
     dispatch({type:"switch", delta:state.order.indexOf(state.owner[id])-index});
     focus(id);
   }
@@ -951,8 +969,10 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
         const outFront = state.stack.findLast(
           id => state.owner[id] === state.active && state.monitor[id] === output.name && !state.docked?.[state.root[id] ?? id],
         );
-        const outFullscreen = !showDesktop && outFront !== undefined && !!state.modes[state.root[outFront]]?.fullscreen;
-        const hideOntop = ontopHidden || outFullscreen;
+        const outShowDesktop = isShowDesktop(output.name);
+        const outOntopHidden = isOntopHidden(output.name);
+        const outFullscreen = !outShowDesktop && outFront !== undefined && !!state.modes[state.root[outFront]]?.fullscreen;
+        const hideOntop = outOntopHidden || outFullscreen;
         const renderDockLayer = (layer: DockLayer, hidden: boolean) => {
           const groups = dockedGroups(state.docked, state.stack, output.name, layer);
           if (!groups.size) return null;
@@ -1043,11 +1063,11 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
           {hasWallpaper && <Image src={wallpaper} fit="cover" width={output.width} height={output.height} interactive={false} />}
           {/* Layer 1: Desktop Dock Layer (widgets surface over wallpaper, revealed by Super+D) */}
           {renderDockLayer("desktop", false)}
-          {/* Layer 2: Workspace Layer (hideable via Show Desktop Super+D) */}
+          {/* Layer 2: Workspace Layer (hideable per monitor via Show Desktop Super+D) */}
           <Group width={output.width} height={output.height}
-            opacity={showDesktop ? 0 : 1}
-            interactive={!showDesktop}
-            transform={[translate(0, showDesktop ? 36 : 0)]}
+            opacity={outShowDesktop ? 0 : 1}
+            interactive={!outShowDesktop}
+            transform={[translate(0, outShowDesktop ? 36 : 0)]}
             transition={slide}>
           {state.order.map((workspace, position) => {
             const { mode: wsMode, sourceOutput } = effectiveWorkspaceLayoutMode(state, workspace, output.name, defaultLayoutMode);
@@ -1099,12 +1119,12 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
                   onPointerEnter={() => setPointerOutput(output.name)}
                   maximized={!!mode?.maximized && !mode.fullscreen} fullscreen={!!mode?.fullscreen}
                   resizable={fixed ? false : tiled ? "request" : true} resizeBorder={fixed ? 0 : 6}
-                  interactive={active && !showDesktop} radius={fixed ? 0 : theme.radius} shadow={fixed ? undefined : elevation.window}
+                  interactive={active && !outShowDesktop} radius={fixed ? 0 : theme.radius} shadow={fixed ? undefined : elevation.window}
                   border={{ width: fixed ? 0 : 1, color: current === id ? theme.accent : color.border }}
                   onMaximizeRequest={({value}) => dispatch({type:"mode", id, mode:"maximized", value:!!value})}
                   onFullscreenRequest={({value}) => dispatch({type:"mode", id, mode:"fullscreen", value:!!value})}
                   onActivateRequest={() => {
-                    setShowDesktop(false);
+                    clearShowDesktop(output.name);
                     if (!active) dispatch({ type: "switch", delta: position - index });
                     focus(id);
                   }}
