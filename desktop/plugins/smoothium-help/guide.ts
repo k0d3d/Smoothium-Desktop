@@ -221,7 +221,7 @@ export const CHAPTERS: readonly Chapter[] = [
       },
       {
         title: "Sliding Tiles Mode",
-        detail: "A scrollable horizontal ribbon of columns. Cycle widths with Super+R, stack windows with Super+[ / ], and pan smoothly with Super+Shift+Wheel.",
+        detail: "A scrollable horizontal ribbon of columns. Cycle widths with Super+R, stack windows with Super+[ / ], pan with Super+Shift+Wheel, and auto-scroll to off-screen windows when selected from Overview.",
         badge: "Sliding",
         keys: ["Super", "R"],
       },
@@ -588,7 +588,7 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
     id: "sc-quick-settings",
     category: "Capture & System",
     label: "Quick Settings",
-    detail: "Open multi-NIC Wi-Fi, Bluetooth, Sound mixer, and Power controls",
+    detail: "Open remembered per-device Sound mixer, multi-NIC Wi-Fi, Bluetooth, and Power controls",
     keys: ["Super", "S"],
     chapter: "plugins",
     challengeId: "dojo-quick-settings",

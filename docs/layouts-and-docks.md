@@ -68,6 +68,7 @@ All workspace `<Window>` nodes remain mounted directly under `<Group key={worksp
 - **Compositor-driven camera glide:** Panning shifts every strip column's screen-local `x` together via compositor transitions without forcing client redraws.
   - Default pan policy: **minimal scroll** (shifts camera just enough to keep the focused column fully visible inside `workArea`).
   - Optional `tiling.centerActive`: centers the focused column horizontally.
+  - **Overview & Switcher auto-reveal:** Selecting any off-screen window (or its transient dialog) from Altscape Overview, built-in Overview, Switchboard, Panel, or Keystroke clears any manual pan override, persists the target `camera` via `scrollStripToWindow`, and smoothly glides the strip to reveal that column on frame 0 — keeping the scrolled camera even when focus later moves to another monitor or a docked window.
 - **Zero-conflict scrolling:**
   - `Super + Wheel` switches workspaces everywhere.
   - `Super + Shift + Wheel` pans the Sliding Tiles strip on the monitor under the pointer.

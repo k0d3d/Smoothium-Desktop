@@ -27,7 +27,7 @@ preferences.
 | `shell/Settings.tsx` | Native Desktop Settings sheet: profile sections and plugin management |
 | `policy/settingsForm.ts` | Pure form schema types, panel fitting and field parsing |
 | `system/profile.ts` | CLI bridge to the profile validator and plugin registry |
-| `policy/` | Pure reducers and their tests: workspaces, sliding tiles, dock zones, overview/search, displays, dock order, idle, sharing, switching |
+| `policy/` | Pure reducers and their tests: workspaces, sliding tiles, dock zones, overview/search, displays, dock order, audio/network prefs, idle, sharing, switching |
 | `shell/` | Surfaces: Panel, Dock, Overview, WindowMenu, DockOverlay, Switchboard, Session, Services, Displays, SharePicker, Authorization, Vitals |
 | `system/` | Vendored platform modules (applications, notifications, polkit, network, sound, power, media) and Python helpers |
 | `ui/` | Design tokens, primitives, motion and the token contract test |
@@ -46,6 +46,14 @@ resilience** (2 s disconnect grace hold + automatic return via `homeOutput`),
 and a `Super+Right-Click` **Window Action Menu** with single-window screenshots
 and a drag handlebar. See [docs/layouts-and-docks.md](../docs/layouts-and-docks.md)
 for the full specification and shortcut table.
+
+### Per-Device Sound, Brightness & Network Memory
+
+Smoothium remembers hardware preferences per physical device in `$XDG_DATA_HOME/smoothium/` (default `~/.local/share/smoothium/`):
+
+- **Audio devices (`audio-devices.json`):** Remembers volume and mute per output sink and input microphone keyed by stable PipeWire `node.name` (surviving reboots, Bluetooth reconnects, and USB/HDMI hotplugs), plus the default output and input device. Reconnecting a headset or switching devices in the **Sound Mixer** immediately restores that device's saved level, and inactive Mixer rows show their remembered percentage or `Muted` badge.
+- **Display backlight (`brightness.json`):** Remembers per-backlight brightness percentage and restores it on session start when `/sys/class/backlight` is present.
+- **Wi-Fi adapters (`network-adapters.json`):** Remembers which USB/PCI Wi-Fi NICs are enabled or disabled and the preferred scanning adapter across sessions.
 
 ### System tray and KDE Connect
 
@@ -132,7 +140,7 @@ under `node --test` and can be reasoned about without a compositor.
 | `Super+F1` / `Super+/` | Open **Smoothium Help** interactive guide & Keystroke Dojo |
 | `Super+Alt+Tab` | Open **Altscape** modal window switcher |
 | `Alt+Tab` / `Super+Tab` / `Super+W` | Open **Switchboard** window switcher |
-| `Super+S` | Open Quick controls (multi-NIC Wi-Fi, Bluetooth, Power, Settings) |
+| `Super+S` | Open Quick controls (remembered per-device Sound Mixer, multi-NIC Wi-Fi, Bluetooth, Power, Settings) |
 | `Super+V` / `Super+M` | Open Notifications & Calendar |
 | `Super+F10` | Keyboard-focus the floating panel |
 | `Super+Return` / `Super+L` | Open default terminal / Lock screen |
