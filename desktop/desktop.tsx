@@ -24,7 +24,7 @@ import { SharePicker } from "./shell/SharePicker.js";
 import { Displays } from "./shell/Displays.js";
 import { Settings } from "./shell/Settings.js";
 import { configsFor, differs, fromMonitorsXml, type SavedDisplay, type SavedDisplays } from "./policy/displayLayout.js";
-import { arrange, divider, edge, edgeBand, fit, frame, initial, isAuxiliaryClient, layoutIndex, reduce, swipeDelta, tiles, tiling, workspaceLayoutMode } from "./policy/workspaces.js";
+import { arrange, divider, edge, edgeBand, effectiveWorkspaceLayoutMode, fit, frame, initial, isAuxiliaryClient, layoutIndex, reduce, swipeDelta, tiles, tiling } from "./policy/workspaces.js";
 import {
   consumeIntoColumn, cycleColumnWidth, expelFromColumn, focusAdjacentColumn, focusInColumn,
   layoutModeLabel, layoutStrip, moveColumn, nextLayoutMode, panStripCamera, resizeColumnPixelWidth,
@@ -138,12 +138,54 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     if (sharingPrompt) { open(null); setWindowMenu(null); setDockDrag(null); dockDragOrigin.current = null; setView("desktop"); setTrigger(null); }
   }, [sharingPrompt]);
 
+  const prevEnabledOutputs = useRef<string[]>([]);
+  const graceOutputsRef = useRef<Set<string>>(new Set());
+  const graceTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const [graceRevision, setGraceRevision] = useState(0);
+  const OUTPUT_DISCONNECT_GRACE_MS = 2000;
+
   useLayoutEffect(() => {
+    const enabledNames = outputs.map(o => o.name);
+    const enabledSet = new Set(enabledNames);
+    const allSet = new Set(all.map(o => o.name));
+
+    // Clear grace for any output that reconnected or is still present (manually disabled in Displays).
+    for (const name of [...graceOutputsRef.current]) {
+      if (enabledSet.has(name) || allSet.has(name)) {
+        graceOutputsRef.current.delete(name);
+        const timer = graceTimersRef.current.get(name);
+        if (timer) {
+          clearTimeout(timer);
+          graceTimersRef.current.delete(name);
+        }
+      }
+    }
+
+    // Hold physically disconnected outputs briefly so monitor power-off/standby/HDMI bounces
+    // do not dump tiled windows or dock areas onto another monitor.
+    for (const prev of prevEnabledOutputs.current) {
+      if (!enabledSet.has(prev) && !allSet.has(prev) && !graceOutputsRef.current.has(prev)) {
+        graceOutputsRef.current.add(prev);
+        const timer = setTimeout(() => {
+          graceTimersRef.current.delete(prev);
+          if (graceOutputsRef.current.delete(prev)) {
+            setGraceRevision(n => n + 1);
+          }
+        }, OUTPUT_DISCONNECT_GRACE_MS);
+        graceTimersRef.current.set(prev, timer);
+      }
+    }
+    prevEnabledOutputs.current = enabledNames;
+
     if (instance !== null) dispatch({
-      type: "sync", instance, ids: windows.map(w => w.id), outputs: outputs.map(o => o.name),
+      type: "sync",
+      instance,
+      ids: windows.map(w => w.id),
+      outputs: enabledNames,
+      graceOutputs: [...graceOutputsRef.current],
       parents: Object.fromEntries(windows.filter(w => w.parent !== null).map(w => [w.id, w.parent!])),
     });
-  }, [instance, membership, topology]);
+  }, [instance, membership, topology, connected, graceRevision]);
 
   useLayoutEffect(() => {
     if (focused !== null) {
@@ -216,6 +258,8 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   useEffect(() => () => {
     if (edgeTimer.current) clearTimeout(edgeTimer.current);
     if (layoutToastTimer.current) clearTimeout(layoutToastTimer.current);
+    for (const timer of graceTimersRef.current.values()) clearTimeout(timer);
+    graceTimersRef.current.clear();
   }, []);
 
   function flashLayoutHud(text: string, outputName?: string) {
@@ -305,10 +349,10 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   const defaultColumnWidth = widthPresetValue(tilingSettings.defaultWidth);
   const pointerTarget = outputs.find(o => o.name === pointerOutput) ?? activeOutput;
   const activeLayoutMode = activeOutput
-    ? workspaceLayoutMode(state, state.active, activeOutput.name, defaultLayoutMode)
+    ? effectiveWorkspaceLayoutMode(state, state.active, activeOutput.name, defaultLayoutMode).mode
     : defaultLayoutMode;
   const pointerLayoutMode = pointerTarget
-    ? workspaceLayoutMode(state, state.active, pointerTarget.name, defaultLayoutMode)
+    ? effectiveWorkspaceLayoutMode(state, state.active, pointerTarget.name, defaultLayoutMode).mode
     : activeLayoutMode;
   const stripKey = (workspace: number, outputName: string) => `${workspace}:${outputName}`;
 
@@ -327,11 +371,13 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       .map(w => w.id);
   }
 
-  function resolvedStrip(workspace: number, outputName: string, area: Rectangle) {
+  function resolvedStrip(workspace: number, outputName: string, area: Rectangle, sourceOutput?: string) {
     const key = stripKey(workspace, outputName);
+    const resolvedSource = sourceOutput ?? effectiveWorkspaceLayoutMode(state, workspace, outputName, defaultLayoutMode).sourceOutput;
     const members = slidingMembers(workspace, outputName);
     const focusHere = focused !== null && members.includes(focused) ? focused : null;
-    const synced = syncStrip(slidingStrips[key], members, focusHere, defaultColumnWidth);
+    const baseStrip = slidingStrips[key] ?? (resolvedSource !== outputName ? slidingStrips[stripKey(workspace, resolvedSource)] : undefined);
+    const synced = syncStrip(baseStrip, members, focusHere, defaultColumnWidth);
     const panningHere = panOverride.current?.key === key && panOverride.current.focusedId === current;
     const laid = layoutStrip(
       synced,
@@ -351,6 +397,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   ) {
     if (!out) return;
     const key = stripKey(state.active, out.name);
+    const { sourceOutput } = effectiveWorkspaceLayoutMode(state, state.active, out.name, defaultLayoutMode);
     const members = slidingMembers(state.active, out.name);
     const focusHere = current !== null && members.includes(current) ? current : null;
     const outerGap = tilingSettings.outerGap ?? tiling.outerGap;
@@ -358,7 +405,8 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     if (keepPan) panOverride.current = { key, focusedId: current };
     else panOverride.current = null;
     setSlidingStrips(old => {
-      const synced = syncStrip(old[key], members, focusHere, defaultColumnWidth);
+      const baseStrip = old[key] ?? (sourceOutput !== out.name ? old[stripKey(state.active, sourceOutput)] : undefined);
+      const synced = syncStrip(baseStrip, members, focusHere, defaultColumnWidth);
       const updated = transform(synced, out.workArea, outerGap, innerGap);
       return { ...old, [key]: updated };
     });
@@ -388,7 +436,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     if (!target) return;
     panOverride.current = null;
     const ws = state.active;
-    const prevMode = workspaceLayoutMode(state, ws, target.name, defaultLayoutMode);
+    const prevMode = effectiveWorkspaceLayoutMode(state, ws, target.name, defaultLayoutMode).mode;
     const tileIds = windows
       .filter(w =>
         state.owner[w.id] === ws &&
@@ -802,8 +850,8 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       const height=Math.max(...outputs.map(o=>o.y+o.height))-y;
       const wsClients=state.order.flatMap((workspace,workspaceIndex)=>outputs.flatMap(output=>{
         const area=output.workArea;
-        const wsMode=workspaceLayoutMode(state,workspace,output.name,defaultLayoutMode);
-        const slidingInfo=wsMode==="sliding" ? resolvedStrip(workspace,output.name,area) : null;
+        const {mode:wsMode,sourceOutput}=effectiveWorkspaceLayoutMode(state,workspace,output.name,defaultLayoutMode);
+        const slidingInfo=wsMode==="sliding" ? resolvedStrip(workspace,output.name,area,sourceOutput) : null;
         const placements=arrange(state,windows,area,output.name,workspace,wsMode==="columns");
         return windows.flatMap(w=>{
           if(!placements[w.id]) return [];
@@ -835,7 +883,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
           const wsIdx=Math.max(0,state.order.indexOf(ws));
           return [{
             ...w,workspace:ws,workspaceIndex:wsIdx,monitor:output.name,
-            home:state.home?.[w.id] || output.name,
+            home:dock.homeOutput || state.home?.[w.id] || output.name,
             box,restoreBox:savedBox ? {...savedBox} : undefined,
             tiled:false,pinned:undefined,
             maximized:false,fullscreen:false,
@@ -1002,9 +1050,9 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
             transform={[translate(0, showDesktop ? 36 : 0)]}
             transition={slide}>
           {state.order.map((workspace, position) => {
-            const wsMode = workspaceLayoutMode(state, workspace, output.name, defaultLayoutMode);
+            const { mode: wsMode, sourceOutput } = effectiveWorkspaceLayoutMode(state, workspace, output.name, defaultLayoutMode);
             const area = output.workArea;
-            const slidingInfo = wsMode === "sliding" ? resolvedStrip(workspace, output.name, area) : null;
+            const slidingInfo = wsMode === "sliding" ? resolvedStrip(workspace, output.name, area, sourceOutput) : null;
             const placements = arrange(state, windows, area, output.name, workspace, wsMode === "columns");
             const active = workspace === state.active;
             const stripIds = slidingInfo ? new Set(Object.keys(slidingInfo.laid.screenBoxes).map(Number)) : null;
@@ -1344,7 +1392,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
         const mode = state.modes[rootId];
         const dockedEntry = state.docked?.[rootId];
         const wsId = state.owner[rootId] ?? state.active;
-        const wsMode = workspaceLayoutMode(state, wsId, menuOut.name, defaultLayoutMode);
+        const { mode: wsMode, sourceOutput: menuStripSource } = effectiveWorkspaceLayoutMode(state, wsId, menuOut.name, defaultLayoutMode);
         const isTiled = !dockedEntry && !state.boxes[rootId] && !mode?.maximized && !mode?.fullscreen && wsMode !== "floating";
         return (
           <WindowMenu
@@ -1368,7 +1416,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
               if (wsMode === "sliding") {
                 if (state.boxes[rootId] || mode?.maximized) dispatch({ type: "tile", id: rootId });
                 else {
-                  const { laid } = resolvedStrip(wsId, menuOut.name, menuOut.workArea);
+                  const { laid } = resolvedStrip(wsId, menuOut.name, menuOut.workArea, menuStripSource);
                   const b = laid.screenBoxes[rootId];
                   if (b) dispatch({ type: "place", id: rootId, box: b });
                 }

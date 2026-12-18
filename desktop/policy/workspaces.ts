@@ -7,6 +7,8 @@ export interface DockedEntry {
   zoneId: string;
   layer: DockLayer;
   output: string;
+  /** Monitor the window was explicitly docked to; restored when that output reconnects. */
+  homeOutput?: string;
   activeAt: number;
   opacity?: number;
 }
@@ -52,7 +54,7 @@ function roundBox(box: Box): Box {
 }
 
 type Action =
-  | { type: "sync"; instance: string; ids: readonly number[]; outputs?: string[]; parents?: Record<number, number> }
+  | { type: "sync"; instance: string; ids: readonly number[]; outputs?: string[]; graceOutputs?: string[]; parents?: Record<number, number> }
   | { type: "monitor"; id: number; output: string; box?: Box; workspace?: number }
   | { type: "move"; id: number; workspace: number; output?: string }
   | { type: "layout"; output: string }
@@ -157,6 +159,8 @@ export function reduce(state: State, action: Action): State {
       const modes: State["modes"] = {};
       const pinned: State["pinned"] = {};
       const outputs = action.outputs ?? [];
+      const grace = action.graceOutputs ?? [];
+      const retained = new Set([...outputs, ...grace]);
       const recent = stack.findLast(id => base.owner[id] === base.active);
       const preferred = recent === undefined ? undefined : base.monitor?.[recent];
       const fallback = preferred && outputs.includes(preferred) ? preferred : outputs[0];
@@ -173,16 +177,24 @@ export function reduce(state: State, action: Action): State {
         owner[id] = base.owner[parent] ?? base.active;
         const previous = base.home?.[parent] ?? base.monitor?.[parent];
         // Rescue to a connected output, but remember the home monitor so the window
-        // returns with its saved local box when that output comes back.
-        monitor[id] = previous && outputs.includes(previous) ? previous : fallback ?? previous ?? "";
+        // returns with its saved local box when that output comes back. During a brief
+        // disconnect grace period (e.g. DPMS/HDMI bounce), keep existing windows parked
+        // on their home monitor while brand-new windows still land on connected outputs.
+        monitor[id] = previous && retained.has(previous) ? previous : fallback ?? previous ?? "";
         home[id] = previous ?? monitor[id];
         if (base.boxes[id]) boxes[id] = base.boxes[id];
         if (base.floatingBackup?.[id]) floatingBackup[id] = base.floatingBackup[id];
         if (base.docked?.[id]) {
           const entry = base.docked[id];
+          const dockHome = entry.homeOutput ?? base.home?.[parent] ?? entry.output;
+          const resolvedOutput =
+            dockHome && retained.has(dockHome)
+              ? dockHome
+              : fallback ?? (outputs.includes(entry.output) ? entry.output : monitor[id] || dockHome);
           docked[id] = {
             ...entry,
-            output: outputs.includes(entry.output) ? entry.output : monitor[id] || entry.output,
+            homeOutput: dockHome,
+            output: resolvedOutput,
           };
         }
         if (base.modes?.[id]) modes[id] = base.modes[id];
@@ -392,6 +404,7 @@ export function reduce(state: State, action: Action): State {
         zoneId,
         layer,
         output,
+        homeOutput: output,
         activeAt: action.activeAt ?? Date.now(),
         ...(prevOpacity !== undefined ? { opacity: prevOpacity } : {}),
       };
@@ -487,10 +500,12 @@ export function reduce(state: State, action: Action): State {
         const opacity = typeof rawOpacity === "number" && Number.isFinite(rawOpacity) && rawOpacity < 1
           ? Math.round(Math.max(0.25, Math.min(1, rawOpacity)) * 100) / 100
           : undefined;
+        const dockHome = action.output || home[id] || monitor[id] || "";
         docked[id] = {
           zoneId: action.dock.zoneId,
           layer: action.dock.layer,
-          output: monitor[id] || action.output || "",
+          output: monitor[id] || dockHome,
+          homeOutput: dockHome,
           activeAt: Date.now(),
           ...(opacity !== undefined ? { opacity } : {}),
         };
@@ -575,6 +590,37 @@ export function workspaceLayoutMode(
   if (!entry) return fallback;
   if (typeof entry === "string") return entry;
   return entry[output] ?? fallback;
+}
+
+/**
+ * Effective layout mode for (WORKSPACE, OUTPUT): uses OUTPUT's own stored mode
+ * when set; otherwise, if OUTPUT is temporarily hosting rescued windows from a
+ * disconnected home monitor that had an explicit layout mode on WORKSPACE,
+ * inherits that home monitor's mode without mutating OUTPUT's own preference.
+ */
+export function effectiveWorkspaceLayoutMode(
+  state: State,
+  workspace: number,
+  output: string,
+  fallback: WorkspaceLayoutMode = "columns",
+): { mode: WorkspaceLayoutMode; sourceOutput: string } {
+  const entry = state.workspaceModes?.[workspace];
+  if (typeof entry === "string") return { mode: entry, sourceOutput: output };
+  if (entry?.[output]) return { mode: entry[output]!, sourceOutput: output };
+  if (entry) {
+    for (let i = state.stack.length - 1; i >= 0; i--) {
+      const id = state.stack[i]!;
+      const rootId = state.root[id] ?? id;
+      if (rootId !== id) continue;
+      if (state.docked?.[id]) continue;
+      if (state.owner[id] !== workspace || state.monitor[id] !== output) continue;
+      const homeOut = state.home?.[id];
+      if (homeOut && homeOut !== output && entry[homeOut]) {
+        return { mode: entry[homeOut]!, sourceOutput: homeOut };
+      }
+    }
+  }
+  return { mode: fallback, sourceOutput: output };
 }
 
 export function tiles(area: Rectangle, index: number, ratio = ratios[index] ?? ratios[0]): Rectangle[] {

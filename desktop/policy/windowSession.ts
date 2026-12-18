@@ -178,13 +178,20 @@ export function captureWindow(
   if (!isTrackableWindow(w)) return null;
   const resolved = resolveApp(w.appId, apps);
   if (!resolved.key) return null;
-  // When docked, tiled, maximized, or fullscreen, preserve the floating restore box if known
-  // so switching to Columns, Sliding Tiles, or Dock Zones never overwrites remembered floating geometry.
-  const floatingSource = (w.dock || w.tiled || w.maximized || w.fullscreen)
+  // When docked, tiled, maximized, fullscreen, or temporarily rescued onto another
+  // monitor while its home output is disconnected, preserve the remembered home/floating
+  // box and tiled state so monitor hotplugs never clobber saved geometry.
+  const rescued = Boolean(w.home && w.monitor && w.home !== w.monitor);
+  const sameHomePrev = rescued && previous && previous.output === w.home ? previous : undefined;
+  const floatingSource = (rescued || w.dock || w.tiled || w.maximized || w.fullscreen)
     ? (w.restoreBox ?? previous?.box ?? w.box)
     : (w.restoreBox ?? w.box);
   const box = cleanBox(floatingSource, w.box);
   const desktopId = resolved.desktopId ?? previous?.desktopId;
+  const tiled = sameHomePrev && !w.dock ? (w.tiled || sameHomePrev.tiled) : !!w.tiled;
+  const pinned = w.pinned === 0 || w.pinned === 1
+    ? w.pinned
+    : (sameHomePrev && tiled ? sameHomePrev.pinned : undefined);
   return {
     key: resolved.key,
     appId: w.appId.trim(),
@@ -194,8 +201,8 @@ export function captureWindow(
     output: w.home || w.monitor || "",
     workspaceIndex: Math.max(0, Math.floor(w.workspaceIndex)),
     box,
-    tiled: !!w.tiled,
-    ...(w.pinned === 0 || w.pinned === 1 ? { pinned: w.pinned } : {}),
+    tiled,
+    ...(pinned === 0 || pinned === 1 ? { pinned } : {}),
     maximized: !!w.maximized,
     fullscreen: !!w.fullscreen,
     ...(w.dock ? {

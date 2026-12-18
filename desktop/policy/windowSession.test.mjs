@@ -255,4 +255,19 @@ test("updateSession preserves floating restoreBox when a workspace switches to t
   const parsed = parseStore(JSON.stringify(s4));
   assert.deepEqual(parsed.geometries["zellij-terminal"].dock, { zoneId: "ontop-top-right", layer: "ontop" });
   assert.match(describePlacement(parsed.snapshot[0]), /On-Top Dock/);
+
+  // Temporarily rescuing a tiled window onto another monitor while its home output is offline
+  // must preserve the remembered home monitor, floating box, and tiled status.
+  const rescuedSnapshot = {
+    ...floatingClient,
+    monitor: "DP-2",
+    home: "DP-1",
+    box: { x: 40, y: 40, width: 700, height: 500 },
+    restoreBox: undefined,
+    tiled: false,
+  };
+  const s5 = updateSession(s2, [rescuedSnapshot], [1], apps, { now: 5000 });
+  assert.equal(s5.geometries["zellij-terminal"].output, "DP-1");
+  assert.deepEqual(s5.geometries["zellij-terminal"].box, floatingBox);
+  assert.equal(s5.geometries["zellij-terminal"].tiled, true);
 });

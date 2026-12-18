@@ -472,5 +472,105 @@ test("dock, dockActivate, undock, and restore maintain single-owner guarantee an
   assert.equal(s.docked?.[1]?.zoneId, "desktop-top-left");
   assert.equal(s.docked?.[1]?.layer, "desktop");
   assert.equal(s.docked?.[1]?.output, "right");
+  assert.equal(s.docked?.[1]?.homeOutput, "right");
   assert.deepEqual(s.floatingBackup?.[1], { box: box1 });
+});
+
+test("monitor disconnect/reconnect returns docked windows home, respects grace hold, and preserves Sliding layout mode", () => {
+  let s = displays(initial, [1, 2, 3], ["DP-3", "HDMI-A-1"]);
+  const box1 = { x: 120, y: 80, width: 720, height: 520 };
+  const box2 = { x: 200, y: 120, width: 640, height: 480 };
+  s = reduce(s, { type: "monitor", id: 1, output: "HDMI-A-1", box: box1 });
+  s = reduce(s, { type: "monitor", id: 2, output: "HDMI-A-1", box: box2 });
+  s = reduce(s, { type: "monitor", id: 3, output: "DP-3", box: box2 });
+  // Put HDMI-A-1 into Sliding Tiles and dock window 2 onto HDMI-A-1.
+  s = reduce(s, {
+    type: "workspaceMode",
+    workspace: 1,
+    output: "HDMI-A-1",
+    mode: "sliding",
+    prevMode: "floating",
+    tileIds: [1, 2],
+    floatingBoxes: { 1: box1, 2: box2 },
+  });
+  s = reduce(s, {
+    type: "dock",
+    id: 2,
+    zoneId: "desktop-top-left",
+    layer: "desktop",
+    output: "HDMI-A-1",
+    activeAt: 100,
+  });
+
+  // 1. During a brief disconnect grace period (e.g. HDMI/DPMS bounce), existing windows
+  // and docks stay parked on HDMI-A-1 while a brand-new window (id=4) lands on DP-3.
+  const duringGrace = reduce(s, {
+    type: "sync",
+    instance: "session",
+    ids: [1, 2, 3, 4],
+    outputs: ["DP-3"],
+    graceOutputs: ["HDMI-A-1"],
+  });
+  assert.equal(duringGrace.monitor[1], "HDMI-A-1");
+  assert.equal(duringGrace.docked?.[2]?.output, "HDMI-A-1");
+  assert.equal(duringGrace.docked?.[2]?.homeOutput, "HDMI-A-1");
+  assert.equal(duringGrace.monitor[4], "DP-3");
+
+  // 2. After grace expires (prolonged disconnect), HDMI-A-1 windows & docks rescue to DP-3,
+  // DP-3 temporarily inherits HDMI-A-1's Sliding mode without mutating DP-3's stored mode,
+  // and homeOutput/floatingBackup stay intact.
+  const rescued = reduce(duringGrace, {
+    type: "sync",
+    instance: "session",
+    ids: [1, 2, 3, 4],
+    outputs: ["DP-3"],
+    graceOutputs: [],
+  });
+  assert.equal(rescued.monitor[1], "DP-3");
+  assert.equal(rescued.home[1], "HDMI-A-1");
+  assert.equal(rescued.docked?.[2]?.output, "DP-3");
+  assert.equal(rescued.docked?.[2]?.homeOutput, "HDMI-A-1");
+  assert.deepEqual(wm.effectiveWorkspaceLayoutMode(rescued, 1, "DP-3", "floating"), {
+    mode: "sliding",
+    sourceOutput: "HDMI-A-1",
+  });
+  assert.equal(wm.workspaceLayoutMode(rescued, 1, "DP-3", "floating"), "floating");
+
+  // 3. When HDMI-A-1 turns back on, both Sliding windows and docked windows snap back to HDMI-A-1
+  // and DP-3 cleanly reverts to Floating.
+  const reconnected = reduce(rescued, {
+    type: "sync",
+    instance: "session",
+    ids: [1, 2, 3, 4],
+    outputs: ["DP-3", "HDMI-A-1"],
+  });
+  assert.equal(reconnected.monitor[1], "HDMI-A-1");
+  assert.equal(reconnected.docked?.[2]?.output, "HDMI-A-1");
+  assert.equal(reconnected.docked?.[2]?.homeOutput, "HDMI-A-1");
+  assert.deepEqual(reconnected.floatingBackup?.[1], { box: box1 });
+  assert.deepEqual(wm.effectiveWorkspaceLayoutMode(reconnected, 1, "HDMI-A-1", "floating"), {
+    mode: "sliding",
+    sourceOutput: "HDMI-A-1",
+  });
+  assert.deepEqual(wm.effectiveWorkspaceLayoutMode(reconnected, 1, "DP-3", "floating"), {
+    mode: "floating",
+    sourceOutput: "DP-3",
+  });
+
+  // 4. Legacy self-heal: a pre-fix docked entry whose output drifted to DP-3 while home is HDMI-A-1
+  // automatically snaps back to HDMI-A-1 on sync once HDMI-A-1 is connected.
+  const legacyDrifted = {
+    ...reconnected,
+    docked: {
+      2: { zoneId: "desktop-top-left", layer: "desktop", output: "DP-3", activeAt: 100 },
+    },
+  };
+  const healed = reduce(legacyDrifted, {
+    type: "sync",
+    instance: "session",
+    ids: [1, 2, 3, 4],
+    outputs: ["DP-3", "HDMI-A-1"],
+  });
+  assert.equal(healed.docked?.[2]?.output, "HDMI-A-1");
+  assert.equal(healed.docked?.[2]?.homeOutput, "HDMI-A-1");
 });
