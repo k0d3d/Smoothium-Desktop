@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { useSyncExternalStore } from "react";
-import { debounced, follow, latestOnly, run, Source } from "./source.js";
+import { coalesced, follow, latestOnly, run, Source } from "./source.js";
 import { parseMicrophones, type MicrophoneInfo } from "../policy/microphones.js";
 import { audioNodes } from "../policy/mixer.js";
 import {
@@ -188,8 +188,8 @@ async function reconcileAudioDevices(): Promise<void> {
 }
 
 const volume = new Source<VolumeInfo | null>(null, (source) => {
-  const refresh = debounced(() => void readVolume().then((value) => source.set(value)), 80);
-  const reconcile = debounced(() => void reconcileAudioDevices(), 180);
+  const refresh = coalesced(() => void readVolume().then((value) => source.set(value)), 80);
+  const reconcile = coalesced(() => void reconcileAudioDevices(), 180);
   refresh();
   reconcile();
   // pw-mon prints the graph once, then one block per change.
@@ -344,7 +344,7 @@ export async function readMicrophones(): Promise<MicrophoneInfo[]> {
 }
 
 const microphones = new Source<MicrophoneInfo[] | null>(null, (source) => {
-  const refresh = debounced(() => void readMicrophones().then(list => source.set(list)), 120);
+  const refresh = coalesced(() => void readMicrophones().then(list => source.set(list)), 120);
   refresh();
   const stop = follow("pw-mon", ["-N"], (line) => {
     if (line.startsWith("changed:") || line.startsWith("added:") || line.startsWith("removed:")) refresh();

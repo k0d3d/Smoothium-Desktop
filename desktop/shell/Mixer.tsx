@@ -8,7 +8,7 @@ import {
   setAudioDeviceVolume,
   toggleAudioDeviceMute,
 } from "../system/sound.js";
-import { debounced, follow, latestOnly, run } from "../system/source.js";
+import { coalesced, follow, latestOnly, run } from "../system/source.js";
 import { color, type } from "../ui/tokens.js";
 import { Action, Level, Row } from "./PanelParts.js";
 
@@ -41,7 +41,7 @@ export function useMixer(visible:boolean) {
   useEffect(()=>{
     if (!visible) return;
     let generation=0;
-    const refresh=debounced(async()=>{
+    const refresh=coalesced(async()=>{
       const request=++generation;
       const [graph,sink,source]=await Promise.all([run("pw-dump",[]),run("wpctl",["inspect","@DEFAULT_AUDIO_SINK@"]),
         run("wpctl",["inspect","@DEFAULT_AUDIO_SOURCE@"])]);

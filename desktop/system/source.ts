@@ -112,6 +112,27 @@ export function run(command: string, args: string[]): Promise<string | null> {
   });
 }
 
+/**
+ * Call FUNCTION after MILLISECONDS of quiet, or at least every MILLISECONDS
+ * while events keep arriving. Use this for continuous streams such as
+ * `pw-mon`, where a trailing debounce would never fire.
+ */
+export function coalesced(function_: () => void, milliseconds: number): (() => void) & { cancel: () => void } {
+  let timer: NodeJS.Timeout | null = null;
+  const trigger = () => {
+    if (timer) return;
+    timer = setTimeout(() => {
+      timer = null;
+      function_();
+    }, milliseconds);
+  };
+  trigger.cancel = () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+  };
+  return trigger;
+}
+
 /** Call FUNCTION once, a moment after the last of a burst of calls. */
 export function debounced(function_: () => void, milliseconds: number): (() => void) & { cancel: () => void } {
   let timer: NodeJS.Timeout | null = null;
