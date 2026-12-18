@@ -106,7 +106,9 @@ export function latestOnly<T>(send: (value: T) => Promise<unknown>): (value: T) 
 
 export function run(command: string, args: string[]): Promise<string | null> {
   return new Promise((resolve) => {
-    execFile(command, args, { timeout: 3000 }, (error, stdout) => resolve(error ? null : stdout));
+    execFile(command, args, { timeout: 3000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout) =>
+      resolve(error ? null : stdout),
+    );
   });
 }
 
