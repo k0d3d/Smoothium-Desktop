@@ -45,9 +45,12 @@ export function useMixer(visible:boolean) {
       const request=++generation;
       const [graph,sink,source]=await Promise.all([run("pw-dump",[]),run("wpctl",["inspect","@DEFAULT_AUDIO_SINK@"]),
         run("wpctl",["inspect","@DEFAULT_AUDIO_SOURCE@"])]);
-      if (generation!==request) return;
-      try { setNodes(audioNodes(JSON.parse(graph || "[]"),sink ?? "",source ?? "")); }
-      catch { setNodes([]); }
+      if (generation!==request || !graph) return;
+      try {
+        const found=audioNodes(JSON.parse(graph),sink ?? "",source ?? "");
+        // A transient pw-dump failure must not blank a known-good device list.
+        setNodes(previous => found.length ? found : previous);
+      } catch { /* keep the last successful enumeration */ }
     },100);
     refresh();
     const stop=follow("pw-mon",["-N"],line=>{if (/^(changed|added|removed):/.test(line)) refresh();});
