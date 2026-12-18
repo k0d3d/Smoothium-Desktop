@@ -17,9 +17,10 @@ export function audioNodes(graph:Node[],sink:string,source:string) {
       media==="Stream/Output/Audio" ? "Applications" : null;
     if (!kind) return [];
     const name=props["node.description"] || props["application.name"] || props["node.name"] || kind;
+    const nodeName=props["node.name"] || name;
     const active=(kind==="Output" ? sink : kind==="Input" ? source : "").startsWith(`id ${node.id},`);
     // PipeWire reports linear channel gains; wpctl's slider uses the cube root.
     const volume=level?.channelVolumes?.length ? Math.cbrt(Math.max(...level.channelVolumes)) : undefined;
-    return [{id:String(node.id),name,kind,active,volume,muted:!!level?.mute,icon:props["application.icon-name"]}];
+    return [{id:String(node.id),nodeName,name,kind,active,volume,muted:!!level?.mute,icon:props["application.icon-name"]}];
   });
 }
