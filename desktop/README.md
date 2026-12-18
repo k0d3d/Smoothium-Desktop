@@ -21,6 +21,7 @@ preferences.
 | `plugins/clipboard/` | Searchable text & image clipboard history service, panel sheet and `Super+Shift+V` overlay |
 | `plugins/window-session/` | Background geometry memory and optional login session relaunch service |
 | `plugins/kdeconnect/` | Native KDE Connect panel face and GSConnect-backed device sheet |
+| `plugins/smoothium-help/` | Interactive visual guide, shortcut reference & Keystroke Dojo (`Super+F1` / `Super+/`) |
 | `plugins/workspaces/` | Optional workspace indicator panel plugin (disabled by default) |
 | `settings.ts` | Profile merge, baseline gate, built-in defaults and dock reserve |
 | `shell/Settings.tsx` | Native Desktop Settings sheet: profile sections and plugin management |
@@ -37,11 +38,13 @@ preferences.
 Smoothium supports per-monitor, per-workspace **Floating**, **Columns**, and
 Omarchy-style **Sliding Tiles** layouts (`Super+Shift+L` cycles the monitor
 under the pointer while preserving floating geometry across switches), a
-four-layer **Desktop Dock** (`Super+D` Show Desktop / `Super+Shift+P`) and
-**On-Top Dock** (``Super+` `` / `Super+P`) system with stacked zone tabs,
-per-window opacity dials, and distance-driven drag-to-dock, plus a
-`Super+Right-Click` **Window Action Menu** with single-window screenshots and a
-drag handlebar. See [docs/layouts-and-docks.md](../docs/layouts-and-docks.md)
+four-layer **Desktop Dock** (per-monitor `Super+D` Show Desktop / `Super+Shift+P`) and
+**On-Top Dock** (per-monitor ``Super+` `` / `Super+P`) system with stacked zone tabs,
+per-window opacity dials, and distance-driven drag-to-dock, a **1500 ms**
+edge-hold workspace switch confirmation rail, **monitor power-off & hotplug
+resilience** (2 s disconnect grace hold + automatic return via `homeOutput`),
+and a `Super+Right-Click` **Window Action Menu** with single-window screenshots
+and a drag handlebar. See [docs/layouts-and-docks.md](../docs/layouts-and-docks.md)
 for the full specification and shortcut table.
 
 ### System tray and KDE Connect
@@ -59,8 +62,8 @@ multi-monitor panels. Scroll and secondary actions are forwarded on the bus.
 Pair and configure devices in the installed **GSConnect** preferences (also
 reachable from the panel’s **KDE Connect** sheet). The built-in KDE Connect
 plugin reuses GSConnect’s session D-Bus service to list paired devices with
-connection and battery status, pair new devices, ring or ping a phone, and
-share the text clipboard. Each paired device's controls also include
+connection and battery status, pair new devices, open **Remote Input**, share
+the text clipboard, and ring or ping a phone via compact icon buttons. Each paired device's controls also include
 **File / URL**, which opens an inline field for a local file path, `~/…` path,
 `file://` URI or `http(s)://` link and sends it with GSConnect's `shareFile` or
 `shareUri` action. The folder icon beside the field opens the desktop's default
@@ -82,13 +85,15 @@ device or root daemon is needed. GSConnect only shares control when its
 
 Plugins are components mounted into declared slots by `PluginHost` —
 `panel`, `quick-settings`, `actions`, `shortcuts`, `overlay`, `overview`,
-`launcher` and `service`.
+`launcher`, `help` and `service`.
 Built-ins are fallback components rather than shell branches, so the Super
 Overview is the last enabled `overview` component (Altscape when active,
-otherwise the built-in Overview) and the `Super+Space` / `Super+A` app launcher
+otherwise the built-in Overview), the `Super+Space` / `Super+A` app launcher
 is the last enabled `launcher` component (Keystroke when active, otherwise the
-built-in app grid). See [docs/plugin-system.md](../docs/plugin-system.md) for
-the composition rules.
+built-in app grid), and the `Super+F1` / `Super+/` guide is the last enabled
+`help` component (**Smoothium Help** when active, otherwise the built-in Help
+fallback). See [docs/plugin-system.md](../docs/plugin-system.md) for the
+composition rules.
 
 Open **Desktop Settings → Plugins** to install a folder, inspect permissions,
 enable or disable a plugin, change its settings or update it from its local
@@ -117,6 +122,41 @@ under Plugins and press Enter; `SMOOTHIUM_OCR_LANG` overrides it if set.
 
 `policy/` modules are plain TypeScript with no Smoothium imports, so they run
 under `node --test` and can be reasoned about without a compositor.
+
+## Key shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Super` (tap) | Toggle Desktop Overview (**Altscape** when enabled, else built-in) |
+| `Super+Space` / `Super+A` | Toggle **Keystroke** command palette & app launcher |
+| `Super+F1` / `Super+/` | Open **Smoothium Help** interactive guide & Keystroke Dojo |
+| `Super+Alt+Tab` | Open **Altscape** modal window switcher |
+| `Alt+Tab` / `Super+Tab` / `Super+W` | Open **Switchboard** window switcher |
+| `Super+S` | Open Quick controls (multi-NIC Wi-Fi, Bluetooth, Power, Settings) |
+| `Super+V` / `Super+M` | Open Notifications & Calendar |
+| `Super+F10` | Keyboard-focus the floating panel |
+| `Super+Return` / `Super+L` | Open default terminal / Lock screen |
+| `Super+Shift+L` | Cycle layout on the pointer monitor (`Floating` → `Columns` → `Sliding Tiles`) |
+| `Super+Left` / `Right` / `Up` / `Down` | Sliding: navigate columns/stack · Floating/Columns: snap or maximize/restore |
+| `Super+R` / `Super+[` / `Super+]` | Sliding: cycle column width / stack into column / unstack to new column |
+| `Super+Ctrl+Left` / `Super+Ctrl+Right` | Sliding: reorder focused column left/right |
+| `Super+T` / `Super+Shift+T` / `Super+F` | Toggle float/tile · cycle split ratio or column width · fullscreen |
+| `Super+D` / ``Super+` `` | Per-monitor Show Desktop (reveal Layer 1) / Toggle On-Top Docks (Layer 3) |
+| `Super+P` / `Super+Shift+P` | Toggle Dock On Top / Toggle Dock to Desktop for focused window |
+| `Super+Right-Click` | Open Window Action Menu (drag handlebar to dock, Window Screenshot, move, close) |
+| `Super+PageUp` / `PageDown` (`+Shift` / `+Ctrl`) | Switch workspace · move window to workspace · reorder workspace |
+| `Super+Wheel` / `Super+Shift+Wheel` | Switch workspace · pan Sliding Tiles strip on pointer monitor |
+| `Super+Shift+V` | Toggle **Clipboard History** overlay (text + images, auto-paste) |
+| `Super+Shift+R` / `Super+Shift+S` / `Print` | Region capture (Copy/Save/OCR) / Copy active monitor / Save & copy monitor |
+
+## Documentation
+
+- [docs/layouts-and-docks.md](../docs/layouts-and-docks.md) — Multi-mode layouts, 4-layer docks, edge-hold confirmation & monitor hotplug resilience
+- [docs/plugin-system.md](../docs/plugin-system.md) — Composable slot architecture and contribution contracts
+- [docs/plugins.md](../docs/plugins.md) — Built-in plugin catalog, CLI, declarative widgets and native module API
+- [docs/extension-parity.md](../docs/extension-parity.md) — GNOME extension coverage and Smoothium-native feature matrix
+- [docs/design-language.md](../docs/design-language.md) — Floating Glass Modules visual and interaction contract
+- [plugins/smoothium-help/README.md](plugins/smoothium-help/README.md) — Smoothium Help interactive visual guide & Keystroke Dojo
 
 ## Baseline mode
 

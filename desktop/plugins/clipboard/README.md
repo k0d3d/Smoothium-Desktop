@@ -12,7 +12,7 @@ Built-in native plugin for searchable text and image clipboard history with thum
 
 - **Text & image history:** Tracks copied text from Smoothium's compositor clipboard stream and watches Wayland clipboard selections via `wl-paste --watch` (0% CPU when idle) to capture copied PNG, JPEG, and WebP images—including screenshots copied with `Super+Shift+R` / `Super+Shift+S`.
 - **Image thumbnails & metadata:** Renders live `<Image>` previews with `type.mono` pixel dimensions, file size, and timestamps, and copies images back to the Wayland clipboard via `copyData(mime, bytes)`.
-- **Filter tabs & live search:** Switch between **All**, **Text**, and **Images** (`Tab` or click), type to filter immediately, navigate with `Up`/`Down`, press `Enter` or click to copy, `Delete` to remove an entry, or `Clear` to wipe history and cached image files.
+- **Filter tabs & live search:** Switch between **All**, **Text**, and **Images** (`Tab` or click), type to filter immediately, navigate with `Up`/`Down`, press `Enter` or click to copy and auto-paste into the last focused window via `ydotool` (`Shift+Enter` copies without pasting), `Delete` to remove an entry, or `Clear` to wipe history and cached image files.
 - **Panel face & sheet:** Quick access from the panel (or hide the panel icon in **Desktop Settings → Plugins → Clipboard History** and use `Super+Shift+V`).
 
 ## Shortcuts

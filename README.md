@@ -35,11 +35,32 @@ export default function World() {
 
 ## Desktop shell
 
-[`desktop/`](desktop/README.md) is a GNOME-like floating desktop: per-output
-overview, horizontal workspaces shared across monitors, drag and drop between
-monitors and workspaces, live window previews, a floating glass panel with an integrated dock,
-notifications, lock, session controls, capture and a preferences profile
-imported from GNOME.
+[`desktop/`](desktop/README.md) is a composable Wayland desktop shell built on
+Smoothium: per-monitor **Floating**, **Columns**, and Omarchy-style **Sliding
+Tiles** layouts (`Super+Shift+L`), four-layer **Desktop** (`Super+D`) and
+**On-Top** (``Super+` ``) stacked dock areas with per-window opacity dials and
+monitor hotplug resilience, horizontal workspaces shared across monitors with
+1500 ms edge-hold confirmation, a floating glass panel with integrated dock and
+native DBusMenu system tray, multi-NIC Quick Settings, notifications/OSD, lock,
+capture/OCR, and a composable plugin host.
+
+Built-in plugins (`desktop/plugins/`): **Altscape** (`altscape`, 12-layout
+Overview & switcher), **Keystroke** (`keystroke`, `Super+Space` command
+palette), **Smoothium Help** (`smoothium-help`, `Super+F1` / `Super+/`
+interactive visual guide & Keystroke Dojo), **Clipboard History** (`clipboard`,
+`Super+Shift+V` text & image history with auto-paste), **Window Session**
+(`window-session`, geometry & dock persistence), **Screenshot** (`screenshot`,
+`Super+Shift+R` region capture & OCR), **KDE Connect** (`kdeconnect`, GSConnect
+bridge & Remote Input), and optional **Workspace Indicator** (`workspaces`,
+disabled by default).
+
+Key shortcuts: `Super` (Overview), `Super+Space` (Keystroke), `Super+F1` /
+`Super+/` (Smoothium Help), `Super+Shift+L` (cycle layout on pointer monitor),
+`Super+D` (per-monitor Show Desktop), ``Super+` `` (per-monitor On-Top Docks),
+`Super+P` / `Super+Shift+P` (dock On-Top / Desktop), `Super+Right-Click`
+(Window Action Menu & Window Screenshot), `Super+Shift+R` (region capture/OCR),
+`Super+Shift+V` (Clipboard History). See [`desktop/README.md`](desktop/README.md#key-shortcuts)
+for the complete table.
 
 ```sh
 scripts/run-nested                # preview inside a Wayland session
@@ -111,8 +132,21 @@ fetches its art first).
 
 ## Documentation
 
-- [desktop/README.md](desktop/README.md): the desktop shell, baseline mode,
-  test suites and the vendored platform modules.
+- [desktop/README.md](desktop/README.md): the desktop shell, built-in plugins,
+  key shortcuts, baseline mode, test suites and vendored platform modules.
+- [docs/layouts-and-docks.md](docs/layouts-and-docks.md): Floating, Columns and
+  Sliding Tiles layouts, 4-layer Stacked Dock Areas, edge-hold confirmation and
+  monitor hotplug resilience.
+- [docs/plugin-system.md](docs/plugin-system.md): composable slot architecture
+  (`panel`, `overview`, `launcher`, `help`, `overlay`, `service`, `actions`,
+  `shortcuts`).
+- [docs/plugins.md](docs/plugins.md): built-in plugin catalog, CLI, declarative
+  widgets and native module API.
+- [docs/extension-parity.md](docs/extension-parity.md): GNOME extension
+  coverage and Smoothium-native desktop feature matrix.
+- [desktop/plugins/smoothium-help/README.md](desktop/plugins/smoothium-help/README.md):
+  Smoothium Help interactive visual guide and Keystroke Dojo (`Super+F1` /
+  `Super+/`).
 - [docs/design-language.md](docs/design-language.md): the shell's visual and
   interaction contract.
 - [docs/roadmap.md](docs/roadmap.md): GNOME-to-desktop migration status and

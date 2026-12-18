@@ -9,12 +9,13 @@ import {
   usePersistentState, useInput, useShares, useWindows, WheelBinding, Window, type Rectangle,
   type StageDragEvent, type StageResizeEvent, type StageWheelEvent,
 } from "smoothium";
+import { FocusScope } from "smoothium/ui";
 import { Overview } from "./shell/Overview.js";
-import { PluginHost, PluginLauncher, PluginOverview, type LauncherActions } from "./shell/Plugins.js";
+import { PluginHelp, PluginHost, PluginLauncher, PluginOverview, type LauncherActions } from "./shell/Plugins.js";
 import { dragTarget, vertical, type View } from "./policy/activities.js";
 import { wheelDirections, wheelState } from "./policy/wheel.js";
 import { baseline, placement, dockReserve, session, theme, tilingSettings } from "./settings.js";
-import { border, color, elevation, radius, type } from "./ui/tokens.js";
+import { blur, border, color, elevation, glassFill, hairline, radius, type } from "./ui/tokens.js";
 import { Panel } from "./shell/Panel.js";
 import { Osd } from "./shell/Osd.js";
 import { Services, useIndicators } from "./shell/Services.js";
@@ -79,6 +80,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   const layoutToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const panOverride = useRef<{ key: string; focusedId: number | null } | null>(null);
   const [popup, open] = useState<string | null>(null);
+  const [helpOpen, setHelpOpen] = useState<{ output: string; section?: string } | null>(null);
   const [utility, setUtility] = usePersistentState<{kind: "settings" | "displays"; output: string; instance: string} | null>("desktop.utility", null);
   const activeUtility = utility && instance !== null && utility.instance === instance ? utility : null;
   const [chromeOutput, setChromeOutput] = useState("");
@@ -145,7 +147,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     if (!dockDragRef.current && !dockDragOrigin.current) setWindowMenu(null);
   }, [view, trigger, state.active, focused, membership]);
   useLayoutEffect(() => {
-    if (sharingPrompt) { open(null); setWindowMenu(null); setDockDrag(null); dockDragOrigin.current = null; setView("desktop"); setTrigger(null); }
+    if (sharingPrompt) { open(null); setWindowMenu(null); setDockDrag(null); dockDragOrigin.current = null; setView("desktop"); setTrigger(null); setHelpOpen(null); }
   }, [sharingPrompt]);
 
   const prevEnabledOutputs = useRef<string[]>([]);
@@ -918,6 +920,19 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     const parts = (process.env.DESKTOP_TERMINAL || session.terminal || "zellij terminal").trim().split(/\s+/).filter(Boolean);
     launch(parts.length > 1 ? parts : (parts[0] || "zellij"));
   };
+  function openHelp(section?: string) {
+    const target = pointerTarget ?? activeOutput ?? primary;
+    if (!target) return;
+    open(null);
+    setWindowMenu(null);
+    setView("desktop");
+    setTrigger(null);
+    setHelpOpen({ output: target.name, section });
+  }
+  function toggleHelp() {
+    if (helpOpen) setHelpOpen(null);
+    else openHelp();
+  }
   const launcherShell: LauncherActions = {
     lock: () => { finish(); lock(); },
     openSettings: () => { finish(); openOn(overviewOutput.name, "settings"); },
@@ -957,12 +972,14 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     undockWindow: () => { finish(); if (current !== null) undockWindowById(current); },
     captureFocusedWindow: () => { finish(); if (current !== null) setTimeout(() => void captureWindow(current), 140); },
     openTerminal: () => { finish(); openDefaultTerminal(); },
+    openHelp: () => { finish(); openHelp(); },
   };
-  const pluginBlocked = sharingPrompt || !!trigger || view!=="desktop";
+  const pluginBlocked = sharingPrompt || !!trigger || view!=="desktop" || !!helpOpen;
   return (
     <PluginHost outputs={outputs} target={pluginTarget} blocked={pluginBlocked} captureBlocked={sharingPrompt}
       workspaces={pluginWorkspaces}
-      open={key=>openOn(overviewOutput.name,key)}>
+      open={key=>openOn(overviewOutput.name,key)}
+      openHelp={openHelp}>
       {outputs.map(output => <Reserve key={output.name} output={output.name}
         {...(placement.edge==="free" ? {} : {[placement.edge ?? "right"]:dockReserve})} />)}
       {outputs.map(output => {
@@ -1378,20 +1395,23 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
           {chrome && popup && <Rect width={output.width} height={output.height} onPointerDown={() => open(null)} />}
           <Panel width={output.width} height={output.height} popup={chrome ? popup : null} lock={lock}
             primary={output.name===primary.name} windows={windows} focused={current} tray={tray}
-            interactive={view==="desktop" && !trigger && !sharingPrompt}
+            interactive={view==="desktop" && !trigger && !sharingPrompt && !helpOpen}
             enter={()=>setPointerOutput(output.name)} spaces={state.order.length} index={Math.max(0,index)}
             switchBy={switchBy} overview={mode=>{open(null);setView(mode, output.name);}}
             activate={id=>{open(null);finish(id);}}
             open={(key)=>openOn(output.name,key)}
+            openHelp={openHelp}
             onScreenshot={() => { open(null); setTimeout(() => void captureScreen(), 150); }} />
           </>}
         </Screen>;
       })}
-      {view === "desktop" && !trigger && !sharingPrompt && <Shortcut keys="Super+s"
+      {!trigger && !sharingPrompt && <Shortcut keys="Super+F1" onPress={toggleHelp} />}
+      {!trigger && !sharingPrompt && <Shortcut keys="Super+slash" onPress={toggleHelp} />}
+      {view === "desktop" && !trigger && !sharingPrompt && !helpOpen && <Shortcut keys="Super+s"
         onPress={()=>openOn(activeOutput.name, popup === "quick" ? null : "quick")} />}
       {/* Popups own Escape through FocusScope/keyboard grabs, so a capture overlay above them takes it first. */}
       <Shortcut keys="Print" onPress={() => void captureScreen()} />
-      <Services output={servicesOutput} active={view==="desktop" && !trigger && !sharingPrompt}
+      <Services output={servicesOutput} active={view==="desktop" && !trigger && !sharingPrompt && !helpOpen}
         fullscreen={!!servicesFullscreen} popup={popup} windows={windows} activate={finish}
         open={(name)=>openOn(servicesOutput.name,name)} />
       <Osd output={overviewOutput} active={!busy} />
@@ -1480,6 +1500,47 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
           </Rect>
         </Screen>;
       })()}
+      {helpOpen && !sharingPrompt && (() => {
+        const helpOut = outputs.find(o => o.name === helpOpen.output) ?? primary;
+        if (!helpOut) return null;
+        const closeHelp = () => setHelpOpen(null);
+        const w = Math.min(460, helpOut.width - 32);
+        const h = 236;
+        const fallbackHelp = (
+          <Screen output={helpOut.name}>
+            <Rect width={helpOut.width} height={helpOut.height} fill={color.base} opacity={0.48} onPointerDown={closeHelp} />
+            <Rect x={Math.round((helpOut.width - w) / 2)} y={Math.round((helpOut.height - h) / 2)}
+              width={w} height={h} radius={radius.panel} fill={glassFill} blur={blur || undefined}
+              border={border} shadow={elevation.popup} clip>
+              <FocusScope trap autoFocus onEscape={closeHelp}>
+                <Text x={20} y={20} width={w - 40} maxLines={1} {...type.header} color={color.text} interactive={false}>
+                  Smoothium Help
+                </Text>
+                <Text x={20} y={54} width={w - 40} maxLines={3} {...type.body} color={color.textSecondary} interactive={false}>
+                  No interactive help plugin is currently enabled. Enable Smoothium Help in Desktop Settings → Plugins to explore layouts, docks, and the Keystroke Dojo.
+                </Text>
+                <Rect x={20} y={122} width={w - 40} height={44} radius={radius.control} fill={color.surface} border={hairline} interactive={false}>
+                  <Text x={12} y={13} width={w - 64} maxLines={1} {...type.caption} font={type.mono} color={color.text} interactive={false}>
+                    Super Overview · Super+Space Launcher · Super+F1 Help
+                  </Text>
+                </Rect>
+                <Rect x={w - 112} y={184} width={92} height={32} radius={radius.control}
+                  fill={color.surfacePressed} border={{ width: 1, color: color.accent }}
+                  cursor="pointer" onPointerDown={closeHelp}>
+                  <Text y={7} width={92} align="center" {...type.label} color={color.text} interactive={false}>Close</Text>
+                </Rect>
+              </FocusScope>
+            </Rect>
+          </Screen>
+        );
+        return (
+          <PluginHelp
+            session={{ outputs, workspaces: pluginWorkspaces }}
+            help={{ output: helpOut, close: closeHelp, initialSection: helpOpen.section }}
+            fallback={fallbackHelp}
+          />
+        );
+      })()}
       {!busy && <SharePicker shares={shares} output={primary} />}
       {!sharingPrompt && <>
       {view !== "desktop" && outputs.map(output => {
@@ -1525,14 +1586,14 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
       {["Super_L","Super_R"].map(key => <Shortcut key={key} keys={key}
         onPress={() => { superTap.current = true; }}
         onRelease={() => {
-          if (superTap.current && !trigger) setView(view === "desktop" ? "windows" : "desktop");
+          if (superTap.current && !trigger && !helpOpen) setView(view === "desktop" ? "windows" : "desktop");
           superTap.current = false;
         }} />)}
-      {!trigger && <Shortcut keys="Super+space" onPress={() => setView(view === "apps" ? "desktop" : "apps")} />}
-      {!trigger && <Shortcut keys="Super+a" onPress={() => setView(view === "apps" ? "desktop" : "apps")} />}
-      {!trigger && !sharingPrompt && <WheelBinding modifiers="super" onWheel={wheelSwitch} />}
-      {!trigger && !sharingPrompt && <WheelBinding modifiers={["super", "shift"]} onWheel={wheelSlide} />}
-      {view === "desktop" && !trigger && !popup && <>
+      {!trigger && !helpOpen && <Shortcut keys="Super+space" onPress={() => setView(view === "apps" ? "desktop" : "apps")} />}
+      {!trigger && !helpOpen && <Shortcut keys="Super+a" onPress={() => setView(view === "apps" ? "desktop" : "apps")} />}
+      {!trigger && !sharingPrompt && !helpOpen && <WheelBinding modifiers="super" onWheel={wheelSwitch} />}
+      {!trigger && !sharingPrompt && !helpOpen && <WheelBinding modifiers={["super", "shift"]} onWheel={wheelSlide} />}
+      {view === "desktop" && !trigger && !popup && !helpOpen && <>
         {(["Super+w","Alt+Tab","Super+Tab"] as const).filter(key => !baseline || key !== "Super+w").map(key =>
           <Shortcut key={key} keys={key} onPress={() => setTrigger(key)} />)}
         <Shortcut keys="Alt+F10" onPress={() => toggle("maximized")} />

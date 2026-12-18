@@ -1,0 +1,32 @@
+{
+  "id": "smoothium-help",
+  "name": "Smoothium Help",
+  "version": "1.0.0",
+  "api": 1,
+  "entry": "index.tsx",
+  "contributes": ["help", "panel", "quick-settings", "actions"],
+  "permissions": ["native", "notifications"],
+  "settings": {
+    "default-chapter": {
+      "label": "Starting chapter",
+      "type": "string",
+      "default": "welcome",
+      "choices": ["welcome", "layouts", "docks", "overview", "shortcuts", "plugins"]
+    },
+    "show-quests": {
+      "label": "Show Explorer Quests & XP",
+      "type": "boolean",
+      "default": true
+    },
+    "daily-tip": {
+      "label": "Show tip of the moment in panel sheet",
+      "type": "boolean",
+      "default": true
+    },
+    "compact-keycaps": {
+      "label": "Compact shortcut badges",
+      "type": "boolean",
+      "default": false
+    }
+  }
+}

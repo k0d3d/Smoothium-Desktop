@@ -13,10 +13,11 @@ surfaces are default components and plugins mount into declared slots through
 `PluginHost`; a contribution is chosen by slot, not by checking a plugin ID in
 `desktop.tsx`. The implemented slots are `panel` (face + sheet),
 `quick-settings`, `actions`, `shortcuts`, `overlay` (ordered by `overlayLayer`),
-`overview`, `launcher` and `service`. For example, Super only sets the desktop's `view` state; the
-host mounts the last enabled `overview` provider for windows mode (Altscape) and the last enabled
-`launcher` provider for apps mode (`Super+Space`, Keystroke), falling back to the built-in
-`Overview` component when disabled. The same
+`overview`, `launcher`, `help` and `service`. For example, Super only sets the desktop's `view` state; the
+host mounts the last enabled `overview` provider for windows mode (Altscape), the last enabled
+`launcher` provider for apps mode (`Super+Space`, Keystroke), and the last enabled
+`help` provider for the interactive desktop guide (`Super+F1` / `Super+/`, Smoothium Help), falling back to the built-in
+components when disabled. The same
 rule applies to KDE Connect as a `panel` component and to the tray as a host
 service consumed by the panel. See
 [Components and composition](plugin-system.md) for the full rules and how to
@@ -157,6 +158,14 @@ overlay. It owns its selection while mounted and can switch workspaces through
 `workspaces.visit()` or focus a window with `workspaces.activate()`. The
 built-in Overview and capture overlay remain independent composables.
 
+A `launcher` contribution exports `launcher.render` (receiving `LauncherProps`,
+including `shell` callbacks) to replace the apps-mode launcher (`Super+Space` /
+`Super+A`). A `help` contribution exports `help.render` (receiving `HelpProps`:
+`output`, `close`, `initialSection`, `plugins`, plus shared session/tokens) to
+replace the built-in Help fallback (`Super+F1` / `Super+/`). A `service`
+contribution exports `service.render` (receiving `ServiceProps`) to run a
+headless background observer/restorer inside `PluginHost` with no scene footprint.
+
 The host removes a plugin on import, render or dispatched action errors.
 Correct the source and update it, or disable and re-enable to retry.
 React error boundaries cannot isolate a blocking native loop or a process exit.
@@ -176,6 +185,8 @@ background service.
 | **KDE Connect** | `kdeconnect` | Enabled | `panel` | [README](../desktop/plugins/kdeconnect/README.md) |
 | **Window Session** | `window-session` | Enabled | `panel`, `service`, `actions` | [README](../desktop/plugins/window-session/README.md) |
 | **Clipboard History** | `clipboard` | Enabled | `panel`, `service`, `overlay` (`modal`), `actions`, `shortcuts` | [README](../desktop/plugins/clipboard/README.md) |
+| **Keystroke** | `keystroke` | Enabled | `launcher` | [README](../desktop/plugins/keystroke/README.md) |
+| **Smoothium Help** | `smoothium-help` | Enabled | `panel`, `help` | [README](../desktop/plugins/smoothium-help/README.md) |
 | **Workspace Indicator** | `workspaces` | Disabled | `panel` | [README](../desktop/plugins/workspaces/README.md) |
 
 ## Screenshot
@@ -217,14 +228,19 @@ Plain Alt+Tab still opens Switchboard.
 Altscape plugin contributes the windows Overview composable; with it enabled,
 pressing Super shows the live window layout chosen in the plugin (Overview,
 Fan, Grid, Columns and the rest) instead of the built-in grid. The plugin
-Overview mounts only on the output under the pointer; other outputs keep
-showing the desktop. Workspace and monitor scope are configured in **Desktop
-Settings → Plugins → Altscape**. From there the workspace strip, search capsule,
-cards and concentric control dock work as an overview: click a window
-to focus it, click a workspace to switch, use `[` / `]` or click the layout pill
-to change the overview layout (saved to Altscape), or Escape/Super to return to
-the desktop. **Apps** or Super+A opens the built-in app-grid Overview. Disable
-Altscape to restore the built-in windows Overview as fallback.
+Overview pins to the monitor where it was opened (moving the mouse across
+monitors never pulls it away); other outputs keep showing the desktop.
+Workspace scope (`scope`), monitor scope (`monitor`) and mouse wheel behavior
+(`scroll-mode`: `edge-switch` or `ctrl-windows`) are configured in **Desktop
+Settings → Plugins → Altscape**. Docked windows display amber **On-Top** or
+sage **Desktop** layer badges on cards and list rows. From there the workspace
+strip, search capsule, cards and concentric control dock work as an overview:
+click a window to focus it, click empty space to enter the active workspace,
+click a workspace to switch, use `[` / `]` or click the layout pill to change
+the overview layout (saved to Altscape), or Escape/Super to return to the
+desktop. **Apps**, `Super+Space`, or `Super+A` opens the composable app launcher
+(**Keystroke** by default, or the built-in app grid). Disable Altscape to
+restore the built-in windows Overview as fallback.
 
 The panel face (two-panel glyph, between the apps and the tray) opens a
 gallery. Choose a layout to save it and open the live switcher, or use
@@ -251,7 +267,7 @@ again to visit. The `+` enters Smoothium's trailing empty workspace.
 | `[` / `]` | Cycle Grid, Strip, Carousel, Ring, List, Overview, Stack, Dock, Compact, Spread, Columns and Fan |
 | F2 / workspaces button | Cycle workspace scope; the switcher and Overview headers show the active scope |
 | F3 / monitors button | Toggle all monitors and this monitor |
-| Mouse wheel in Overview | Switch to the next or previous workspace |
+| Mouse wheel in Overview | Configurable via `scroll-mode`: `edge-switch` (cycle windows to edge then switch workspace on sequence layouts; `Ctrl+Scroll` flips) or `ctrl-windows` (scroll switches workspaces, `Ctrl+Scroll` cycles windows) |
 | Super + mouse wheel | Switch workspaces from any surface |
 | 1–9 with no query | Visit a numbered workspace |
 | Escape | Clear the filter, then cancel |
@@ -291,8 +307,10 @@ opens the installed GSConnect preferences window for pairing, SMS and plugin
 configuration.
 
 Device rows show connection state and battery level; paired connected devices
-offer **Ring**, **Ping** and **Clipboard** (the sheet reads the Wayland text
-clipboard and sends it to the phone as a KDE Connect share request). When
+offer primary buttons for **Remote Input** (opens GSConnect's remote
+keyboard/touchpad dialog), **Clipboard** (pushes the current Wayland text
+clipboard to the phone), and **File / URL** (with portal file picker), plus
+compact **Ring** and **Ping** icon buttons. When
 GSConnect is missing the sheet explains the dependency and keeps a preferences
 link; it never pretends a device is connected. The plugin is enabled by
 default with the other built-ins and stays available in baseline mode. It
@@ -319,9 +337,12 @@ Quickshell, KDE Plasma or Hyprland dependency.
 The built-in **Window Session** plugin (`window-session`,
 [README](../desktop/plugins/window-session/README.md)) remembers per-app window
 geometry (size, position, monitor, tiled/pinned side, maximized and fullscreen
-states) and snapshots the open session to
-`$XDG_DATA_HOME/smoothium/window-session.json` so apps can be restored and
-optionally relaunched on login.
+states, plus Desktop/On-Top dock `zoneId`, `layer` and `opacity`) and snapshots
+the open session to `$XDG_DATA_HOME/smoothium/window-session.json` so apps can
+be restored and optionally relaunched on login. It coordinates with Columns and
+Sliding Tiles so tiled layouts never overwrite remembered floating boxes, and
+guards rescued windows during monitor power-off/hotplug events so temporary
+relocation never clobbers home-monitor geometry.
 
 It contributes `service` (headless background observer/restorer), `panel` (face
 and scrollable session sheet) and `actions` (`save`, `relaunch`). When a new
@@ -360,10 +381,12 @@ copied PNG, JPEG and WebP images), `overlay` (`Super+Shift+V` with **All / Text
 `panel` (face + compact recent-items sheet), `actions` and `shortcuts`.
 
 Images are cached under `$XDG_DATA_HOME/smoothium/clipboard/` with SHA-256
-deduplication and automatic cleanup on eviction or clear. Settings: `max-items`
-(`10`–`200`, default `40`), `capture-images` (default `true`) and
-`max-image-mb` (`1`–`50`, default `10`). Pure deduplication, PNG header parsing
-and filtering live in
+deduplication and automatic cleanup on eviction or clear. Clicking or pressing
+`Enter` copies and auto-pastes into the last focused window via `ydotool`
+(`Ctrl+V`, or `Ctrl+Shift+V` in terminals; `Shift+Enter` copies without
+pasting). Settings: `max-items` (`10`–`200`, default `40`), `capture-images`
+(default `true`), `max-image-mb` (`1`–`50`, default `10`), and `auto-paste`
+(default `true`). Pure deduplication, PNG header parsing and filtering live in
 [`desktop/policy/clipboardHistory.ts`](../desktop/policy/clipboardHistory.ts),
 covered by `desktop/policy/clipboardHistory.test.mjs`.
 
@@ -391,14 +414,31 @@ built-in app grid with a Raycast / Vicinae-inspired command palette. Disabling
 Keystroke falls back cleanly to the built-in app grid.
 
 - **Root search:** Fuzzy search with acronym matching, verb stripping, frecency
-  ranking, running windows, installed apps, system/media/workspace commands,
-  and web quicklinks (`gh `, `yt `, `g `, `ddg `, `wiki `, `npm `, `? `).
+  ranking, running windows, installed apps, system/media/workspace/layout/dock
+  commands (including `openHelp` for Smoothium Help), and web quicklinks
+  (`gh `, `yt `, `g `, `ddg `, `wiki `, `npm `, `mdn `, `r `, `? `).
 - **Inline tools:** Safe math calculator (`15% of 240`, `2^10`, `sqrt(144)`),
   unit/base converter (`100 km to mi`, `72 f to c`, `255 to hex`), and live
   color swatch inspector (`#E5A50A`, `rgb(...)`, `hsl(...)`).
 - **Built-in modes:** `:emoji`, `f files` / `~/path`, `cb clipboard`,
   `sn snippets`, `> shell`, and `learn`/`guide`.
 - **Ergonomics:** `Ctrl+K` Context Action Panel, `Ctrl+Enter` direct paste via
-  `wtype`, and confirmation guards on destructive power commands.
+  `ydotool` (`Ctrl+V` / `Ctrl+Shift+V`), and confirmation guards on destructive
+  power commands.
 - **Policy & tests:** [`desktop/policy/keystroke.ts`](../desktop/policy/keystroke.ts)
   and `desktop/policy/keystroke.test.mjs`.
+
+## Smoothium Help
+
+The built-in **Smoothium Help** plugin (`smoothium-help`,
+[README](../desktop/plugins/smoothium-help/README.md)) contributes the
+composable `help` slot and a `panel` face, providing an interactive visual
+guide, shortcut reference, layout & dock explainer, plugin catalog, and
+**Keystroke Dojo** practice mode.
+
+- **Entry points:** `Super+F1` or `Super+/`, the panel help face, Quick
+  Settings, or Keystroke's `openHelp` command.
+- **Composability:** Mounted through `PluginHost` as the last enabled `help`
+  provider (`help.render` receiving `HelpProps`). Disabling `smoothium-help`
+  falls back cleanly to the built-in Help sheet with no shell edits, and the
+  panel icon can be hidden independently in **Desktop Settings → Plugins**.

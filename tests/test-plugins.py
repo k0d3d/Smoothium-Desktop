@@ -179,5 +179,29 @@ class Plugins(unittest.TestCase):
         self.manifest["contributes"] = ["launcher"]
         self.assertIn("unsupported entry", self.install(False))
 
+    def test_smoothium_help_builtin(self):
+        item = self.catalog()["smoothium-help"]
+        self.assertTrue(item["system"])
+        self.assertTrue(item["enabled"])
+        self.assertTrue(item["active"])
+        self.assertEqual(item["api"], 1)
+        for slot in ("help", "panel", "quick-settings", "actions"):
+            self.assertIn(slot, item["contributes"])
+        self.assertEqual(item["values"]["default-chapter"], "welcome")
+        self.assertEqual(
+            item["settings"]["default-chapter"]["choices"],
+            ["welcome", "layouts", "docks", "overview", "shortcuts", "plugins"],
+        )
+        self.assertTrue(item["values"]["show-quests"])
+        self.assertTrue(item["values"]["daily-tip"])
+        self.assertFalse(item["values"]["compact-keycaps"])
+        self.cli("set", "smoothium-help", "default-chapter", "shortcuts")
+        self.assertEqual(self.catalog()["smoothium-help"]["values"]["default-chapter"], "shortcuts")
+        self.env["DESKTOP_BASELINE"] = "1"
+        self.assertTrue(self.catalog()["smoothium-help"]["active"])
+        # Declarative widgets cannot claim the native-only help slot.
+        self.manifest["contributes"] = ["help"]
+        self.assertIn("unsupported entry", self.install(False))
+
 if __name__ == "__main__":
     unittest.main()

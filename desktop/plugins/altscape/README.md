@@ -20,6 +20,7 @@ Built-in native window switcher and Desktop Overview plugin with 12 live-preview
 `overview` (default), `grid`, `strip`, `carousel`, `ring`, `list`, `stack`, `dock`, `compact`, `spread`, `columns`, `fan`.
 
 - **Drag & drop:** Drag window cards onto workspace pills in the strip or drag between miniature workspace previews in `overview` to move windows across workspaces. Drag any occupied workspace tile horizontally in the top strip to reorder workspaces (or use `Super+Ctrl+PageUp` / `Super+Ctrl+PageDown` on the desktop).
+- **Dock layer badges:** Windows pinned to a Dock Area show a top-left pill badge on cards (amber **On-Top** with a pin icon, or sage **Desktop** with a display icon; icon-only on narrow thumbnails), `On-Top Dock` / `Desktop Dock` labels in `list` rows, and a `· On-Top` / `· Desktop` suffix in the focused title footer.
 - **Close badge:** Hovering cards exposes an `×` close button (or middle-click / press `Delete`).
 - **Mouse wheel:** Configurable via `scroll-mode`:
   - `edge-switch` (default): On window-cycling layouts (`carousel`, `strip`, `ring`, `stack`, `fan`, `dock`, `list`), scrolling cycles windows until the first or last window and then spills smoothly into the adjacent workspace (landing on its first window scrolling forward, or its last window scrolling backward); `Ctrl+Scroll` jumps workspaces directly. On grid layouts (`grid`, `overview`, `spread`, `columns`, `compact`), scrolling switches workspaces and `Ctrl+Scroll` cycles windows.

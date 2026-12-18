@@ -22,6 +22,7 @@ interface Props {
   tray:ReturnType<typeof useIndicators>;interactive:boolean;
   overview:(mode:"windows"|"apps")=>void; activate:(id:number)=>void;
   popup:string|null; open:(page:string|null)=>void; lock:()=>void; onScreenshot:()=>void;
+  openHelp?:(section?:string)=>void;
 }
 
 function Artwork({icon,name,target=40,iconSize=panel.iconSize,tintSymbolic=false}:{icon?:string;name:string;target?:number;iconSize?:number;tintSymbolic?:boolean}) {
@@ -480,7 +481,7 @@ export function Panel(props:Props) {
     {pluginPage && <Sheet {...common} title={pluginPage.name}
       bodyHeight={(pluginHeight?.key===pluginPage.key ? pluginHeight.height : undefined) ?? pluginPage.module.sheet?.height ??
         48*(1+Object.keys(pluginPage.module.actions ?? pluginPage.widget.actions ?? {}).length)}>
-      <PluginBody plugin={pluginPage} close={close}
+      <PluginBody plugin={pluginPage} close={close} openHelp={props.openHelp}
         setHeight={height=>setPluginHeight(old=>old?.key===pluginPage.key && old.height===height ? old : {key:pluginPage.key,height})}/>
     </Sheet>}
     <Controls {...props} {...common} status={status}/>

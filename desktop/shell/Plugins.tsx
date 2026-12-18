@@ -58,10 +58,11 @@ type Session = {
   workspaces:Workspaces;
 };
 const ui = {form, tokens, Action, notify, reduceMotion:theme.reduceMotion};
-type SurfaceProps = typeof ui & {
+export type SurfaceProps = typeof ui & {
   settings:Settings; invoke:Listener; size:number;
   workspaces?:Workspaces; close?:()=>void; setHeight?:(height:number)=>void;
   setSetting?:(key:string,value:Settings[string])=>Promise<void>;
+  openHelp?:(section?:string)=>void;
 };
 export type ServiceProps = Pick<Session,"outputs"|"workspaces"> & {
   settings:Settings; notify:typeof notify;
@@ -102,6 +103,7 @@ export interface LauncherActions {
   undockWindow:()=>void;
   captureFocusedWindow:()=>void;
   openTerminal:()=>void;
+  openHelp:()=>void;
 }
 /** A plugin-provided App Launcher composable (Raycast/Spotlight/Vicinae style).
  * Replaces the built-in Overview apps grid when enabled. */
@@ -110,6 +112,13 @@ export type LauncherProps = Omit<OverlayProps,"blocked"|"target"> & {
   close:()=>void; toggleOverview:()=>void;
   shell:LauncherActions;
 };
+/** A plugin-provided Interactive Help Studio composable. */
+export type HelpProps = Omit<OverlayProps,"blocked"|"target"> & {
+  output:OutputInfo;
+  close:()=>void;
+  initialSection?:string;
+  plugins:readonly { id:string; name:string; active:boolean; contributes:readonly string[] }[];
+};
 export interface DesktopPlugin {
   api:1;
   nativeShortcuts?:boolean;
@@ -117,6 +126,7 @@ export interface DesktopPlugin {
   service?:{render:ComponentType<ServiceProps>};
   overview?:{render:ComponentType<OverviewProps>};
   launcher?:{render:ComponentType<LauncherProps>};
+  help?:{render:ComponentType<HelpProps>};
   face?:{render:ComponentType<SurfaceProps>};
   sheet?:{render:ComponentType<SurfaceProps>; height?:number};
   actions?:Record<string,(settings:Settings)=>void|Promise<void>>;
@@ -134,8 +144,11 @@ interface Loaded extends Manifest {
   bound:(actions:string[])=>void;
   invoke:Listener; subscribe:OverlayProps["subscribe"];
 }
+type PluginSummary = { id:string; name:string; active:boolean; contributes:readonly string[] };
 const Context = createContext<Loaded[]>([]);
+const CatalogContext = createContext<readonly PluginSummary[]>([]);
 const WorkspacesContext = createContext<Workspaces | undefined>(undefined);
+const OpenHelpContext = createContext<((section?:string)=>void) | undefined>(undefined);
 export const usePlugins = () => useContext(Context);
 
 class Boundary extends Component<{plugin:Loaded;children:ReactNode}> {
@@ -175,9 +188,12 @@ async function load(p:Manifest):Promise<DesktopPlugin> {
     throw Error("Missing launcher");
   if (p.contributes.includes("service") && typeof mod.service?.render!=="function")
     throw Error("Missing service");
+  if (p.contributes.includes("help") && typeof mod.help?.render!=="function")
+    throw Error("Missing help");
   if (mod.overview && !p.contributes.includes("overview")) throw Error("Undeclared overview");
   if (mod.launcher && !p.contributes.includes("launcher")) throw Error("Undeclared launcher");
   if (mod.service && !p.contributes.includes("service")) throw Error("Undeclared service");
+  if (mod.help && !p.contributes.includes("help")) throw Error("Undeclared help");
   if (mod.actions && !p.contributes.includes("actions")) throw Error("Undeclared actions");
   if (mod.sheet && (typeof mod.sheet.render!=="function" ||
       mod.sheet.height!==undefined && (!Number.isFinite(mod.sheet.height) || mod.sheet.height<1)))
@@ -237,10 +253,11 @@ export function reloadPlugins(): void {
   for (const fn of reloaders) fn();
 }
 
-export function PluginHost({children,open,...session}:Session & {
-  children:ReactNode; open:(key:string)=>void;
+export function PluginHost({children,open,openHelp,...session}:Session & {
+  children:ReactNode; open:(key:string)=>void; openHelp?:(section?:string)=>void;
 }) {
   const [plugins,setPlugins] = useState<Loaded[]>([]);
+  const [catalog,setCatalog] = useState<readonly PluginSummary[]>([]);
   const current = useRef({open,session});
   current.current={open,session};
   useEffect(()=>{
@@ -272,6 +289,7 @@ export function PluginHost({children,open,...session}:Session & {
       });
       if (stopped || ticket!==generation) return;
       const entries:Manifest[]=JSON.parse(stdout);
+      setCatalog(entries.map(p=>({id:p.id,name:p.name,active:p.active,contributes:p.contributes})));
       digest=Object.fromEntries(entries.map(p=>[p.id,p.digest]));
       const next:Loaded[]=[];
       for (const id of failed.keys()) {
@@ -356,9 +374,13 @@ export function PluginHost({children,open,...session}:Session & {
   const overlays=overlayStack(plugins.filter(p=>p.contributes.includes("overlay") && p.module.render));
   const services=plugins.filter(p=>p.contributes.includes("service") && p.module.service?.render);
   return <Context.Provider value={plugins}>
-    <WorkspacesContext.Provider value={session.workspaces}>
-      {children}
-    </WorkspacesContext.Provider>
+    <CatalogContext.Provider value={catalog}>
+      <WorkspacesContext.Provider value={session.workspaces}>
+        <OpenHelpContext.Provider value={openHelp}>
+          {children}
+        </OpenHelpContext.Provider>
+      </WorkspacesContext.Provider>
+    </CatalogContext.Provider>
     {services.map(p=>{
       const Service=p.module.service!.render;
       return <Boundary key={"service:"+p.id+p.digest} plugin={p}>
@@ -423,9 +445,33 @@ export function PluginLauncher({session,launcher,fallback,active=true}:{
   </Boundary>;
 }
 
+/** Render the last enabled plugin's interactive help composable. Falls back
+ * to the built-in card when no help provider is enabled. */
+export function PluginHelp({session,help,fallback}:{
+  session:Pick<Session,"outputs"|"workspaces">;
+  help:Pick<HelpProps,"output"|"close"|"initialSection">;
+  fallback:ReactNode;
+}) {
+  const plugins=usePlugins();
+  const catalog=useContext(CatalogContext);
+  const provider=[...plugins].reverse().find(p=>p.contributes.includes("help") && p.module.help?.render);
+  if (!provider) return <>{fallback}</>;
+  const Provider=provider.module.help!.render;
+  const summary=catalog.length
+    ? catalog
+    : plugins.map(p=>({id:p.id,name:p.name,active:p.active,contributes:p.contributes}));
+  return <Boundary key={"help:"+provider.id+provider.digest} plugin={provider}>
+    <Provider {...ui} outputs={session.outputs} workspaces={session.workspaces}
+      settings={provider.values} subscribe={provider.subscribe}
+      setSetting={(key,value)=>updateSetting(provider,key,value)}
+      plugins={summary} {...help}/>
+  </Boundary>;
+}
+
 export function PluginFace({plugin:p,size}:{plugin:Loaded;size:number}) {
   const Face=p.module.face?.render;
   const workspaces=useContext(WorkspacesContext);
+  const openHelp=useContext(OpenHelpContext);
   const [,tick]=useState(0);
   useEffect(()=>{
     if (!p.permissions.includes("system.metrics")) return;
@@ -433,19 +479,23 @@ export function PluginFace({plugin:p,size}:{plugin:Loaded;size:number}) {
     return ()=>clearInterval(timer);
   },[p]);
   return <Boundary plugin={p}>{Face ?
-    <Face {...ui} settings={p.values} invoke={p.invoke} size={size} workspaces={workspaces}/> :
+    <Face {...ui} settings={p.values} invoke={p.invoke} size={size} workspaces={workspaces} openHelp={openHelp}/> :
     <Text width={size} y={(size-16)/2} {...tokens.type.caption} align="center" maxLines={1}
       color={tokens.color.text} interactive={false}>{expand(p,p.widget.face)}</Text>}
   </Boundary>;
 }
 
-export function PluginBody({plugin:p,close,setHeight}:{plugin:Loaded;close:()=>void;setHeight?:(height:number)=>void}) {
+export function PluginBody({plugin:p,close,setHeight,openHelp:openHelpProp}:{
+  plugin:Loaded;close:()=>void;setHeight?:(height:number)=>void;openHelp?:(section?:string)=>void;
+}) {
   const Body=p.module.sheet?.render;
   const workspaces=useContext(WorkspacesContext);
+  const openHelpCtx=useContext(OpenHelpContext);
+  const openHelp=openHelpProp ?? openHelpCtx;
   const actions=Object.keys(p.module.actions ?? p.widget.actions ?? {});
   return <Boundary plugin={p}>{Body ?
     <Body {...ui} settings={p.values} invoke={p.invoke} size={344} workspaces={workspaces} close={close} setHeight={setHeight}
-      setSetting={(key,value)=>updateSetting(p,key,value)}/> : <>
+      setSetting={(key,value)=>updateSetting(p,key,value)} openHelp={openHelp}/> : <>
     <Text width={344} y={8} maxLines={2} {...tokens.type.body} color={tokens.color.text}>
       {expand(p,p.widget.sheet ?? p.name)}
     </Text>

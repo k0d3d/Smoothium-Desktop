@@ -87,6 +87,7 @@ const ICONS = {
   snippet: `${SYM}/actions/document-edit-symbolic.svg`,
   web: `${SYM}/legacy/web-browser-symbolic.svg`,
   guide: `${SYM}/actions/help-about-symbolic.svg`,
+  help: `${SYM}/legacy/help-browser-symbolic.svg`,
 } as const;
 
 interface ContextAction {
@@ -857,6 +858,21 @@ function KeystrokeLauncher(props: LauncherProps) {
         icon: ICONS.shell,
         keywords: ["shell", "bash", "sh", "exec", "command", "run", "cli"],
         run: () => enterMode("shell", ""),
+      },
+      {
+        id: "cmd:smoothium-help",
+        section: "System",
+        title: "Smoothium Help",
+        subtitle: "Interactive guide, live layout & dock sandboxes, quests & Keystroke Dojo",
+        badge: "Super+F1",
+        icon: ICONS.help,
+        breadcrumb: "Smoothium > Help",
+        keywords: ["help", "guide", "shortcuts", "cheat sheet", "tutorial", "quests", "key lab", "dojo", "smoothium"],
+        featured: true,
+        run: () => {
+          bumpUsage("cmd:smoothium-help");
+          shell.openHelp();
+        },
       },
       {
         id: "ext:guide",

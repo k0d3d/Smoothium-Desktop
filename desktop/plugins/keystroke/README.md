@@ -20,7 +20,7 @@ Built-in **Raycast / Vicinae-inspired** composable command palette and applicati
   - `> command` — **Run Shell Command** (`Enter` runs and notifies output; `Ctrl+Enter` runs in terminal)
   - `gh `, `yt `, `g `, `ddg `, `wiki `, `npm `, `mdn `, `r `, `? ` — **Web Quicklinks**
   - `learn` or `guide` — **Interactive In-Palette Guide** (press `Enter` on any example to try it live)
-- **System, Media, Layout & Dock Commands:** Control MPRIS playback, volume/mic mute, power profiles, per-monitor layout modes (`Floating`, `Columns`, `Sliding Tiles`), column widths & stacking, **Show Desktop**, **On-Top / Desktop Docking**, single-window & screen screenshots, settings, displays, lock screen, and confirmation-guarded power actions.
+- **System, Media, Layout, Dock & Help Commands:** Control MPRIS playback, volume/mic mute, power profiles, per-monitor layout modes (`Floating`, `Columns`, `Sliding Tiles`), column widths & stacking, **Show Desktop**, **On-Top / Desktop Docking**, single-window & screen screenshots, **Smoothium Help** (`openHelp` / `Super+F1` / `Super+/`), settings, displays, lock screen, and confirmation-guarded power actions.
 - **Context Action Panel (`Ctrl+K` / `Alt+Enter`):** Inspect item-specific secondary actions (focus vs. launch, close window, `.desktop` app actions like New Window / Private Window, copy desktop ID, open containing folder, alternate color/base formats).
 - **Direct Paste (`Ctrl+Enter`):** Copies answers, emojis, snippets, or clipboard entries and pastes them straight into the previously focused window via `ydotool` (`Ctrl+V` for GUI apps, `Ctrl+Shift+V` for terminals).
 

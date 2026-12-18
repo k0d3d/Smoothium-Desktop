@@ -1,6 +1,6 @@
 # Smoothium components and composition
 
-**Status:** Architecture principle and current contract, 15 December 2026.
+**Status:** Architecture principle and current contract, 18 December 2026.
 This explains how the desktop is assembled and why plugins extend it. The
 authoritative manifest and API details are in [plugins.md](plugins.md);
 [extension parity](extension-parity.md) tracks what is covered today.
@@ -48,6 +48,7 @@ these slots:
 | `overlay` | `render` component receiving `OverlayProps` | Every enabled overlay mounts in paint order. `overlayLayer` orders layers: `modal` below `capture`; within a layer order follows enablement. `modal` overlays are blocked during Overview/Switchboard, whereas `capture` overlays remain active over Overview, Altscape Overview and Switchboard (blocked only by lock/share prompts). The host isolates render failures in a boundary. |
 | `overview` | `overview.render` component receiving `OverviewProps` | The last enabled provider is selected for the windows-mode Desktop Overview. The built-in `Overview` remains the fallback when no provider is mounted. |
 | `launcher` | `launcher.render` component receiving `LauncherProps` | The last enabled provider replaces the apps-mode launcher (`Super+Space`, `Super+A`, or Dock Show Apps). Receives `outputs`, `output`, `workspaces`, `shell` callbacks, `close()` and `toggleOverview()`; the built-in `Overview` apps grid remains the fallback when no provider is enabled. |
+| `help` | `help.render` component receiving `HelpProps` (`output`, `close`, `initialSection`, `plugins`, plus shared session/tokens) | The last enabled provider replaces the built-in Help fallback when launched via `Super+F1` / `Super+/`, the panel help face, Quick Settings, or Keystroke's `openHelp` action. Disabling the provider restores the built-in fallback with no shell edits. |
 | `service` | `service.render` headless component receiving `ServiceProps` | Every enabled background service mounts inside `PluginHost` with access to `outputs`, `workspaces` (including window snapshots and `restore()`), `settings`, `setSetting`, `subscribe` and `notify`, isolated in an error boundary with no scene/z-order footprint. |
 
 The slot is the contract. A contribution point has one value shape, one host
@@ -91,15 +92,14 @@ leaves the built-in component active with no shell edits.
 
 The same model guides the other integrations:
 
-- **KDE Connect** is a `panel` plugin component (`face` + GSConnect-backed
-  sheet), not a desktop branch. Its helper adapts the GSConnect D-Bus service.
-- **System tray** is a host service in `Services.tsx` plus the panel sheet: the
-  StatusNotifier watcher/DBusMenu adapter publishes tray data and the panel
-  component renders it. Tray applications are providers on D-Bus, not code in
-  the desktop.
-- **Screenshot** is an `overlay` component at the capture layer; Altscape's
-  switcher is an overlay component at the modal layer. Both use the same
-  overlay host and failure isolation.
+- **Keystroke** (`keystroke`) is a `launcher` component (`Super+Space`, `Super+A`, or Dock Show Apps), replacing the built-in apps grid while keeping it as the fallback.
+- **Smoothium Help** (`smoothium-help`) is a `help` and `panel` component (`Super+F1` / `Super+/`, panel face, Quick Settings, or Keystroke's `openHelp`), replacing the built-in Help fallback with an interactive visual guide and Keystroke Dojo.
+- **Clipboard History** (`clipboard`) combines `service`, `panel`, `overlay` (`modal`), `actions` and `shortcuts` (`Super+Shift+V`) through the same host contracts.
+- **Window Session** (`window-session`) combines a headless `service` (observing and restoring geometry and dock assignments via `workspaces.restore()`) with a `panel` sheet and `actions`.
+- **Workspace Indicator** (`workspaces`) is an optional `panel` component (disabled by default) that reads `workspaces` from host context.
+- **KDE Connect** (`kdeconnect`) is a `panel` plugin component (`face` + GSConnect-backed sheet), not a desktop branch. Its helper adapts the GSConnect D-Bus service.
+- **System tray** is a host service in `Services.tsx` plus the panel sheet: the StatusNotifier watcher/DBusMenu adapter publishes tray data and the panel component renders it. Tray applications are providers on D-Bus, not code in the desktop.
+- **Screenshot** (`screenshot`) is an `overlay` component at the `capture` layer; Altscape's switcher is an `overlay` component at the `modal` layer. Both use the same overlay host and failure isolation.
 
 ## 3. What the host supplies
 

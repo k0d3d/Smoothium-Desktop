@@ -1,8 +1,8 @@
 # Smoothium Window Layouts & Two-Layer Dock Areas
 
-**Status:** Phase 1 & Phase 2 implemented and verified in headless compositor suites (17 December 2026).
+**Status:** Phase 1 & Phase 2 implemented and verified in headless compositor suites (18 December 2026).
 
-This document describes Smoothium's multi-mode window layout engine (**Floating**, **Columns**, and **Omarchy-style Sliding Tiles**), its **four-layer scene architecture** for **Desktop** and **On-Top Stacked Dock Areas**, and the **Super + Right-Click Window Action Menu**.
+This document describes Smoothium's multi-mode window layout engine (**Floating**, **Columns**, and **Omarchy-style Sliding Tiles**), its **four-layer scene architecture** for **Desktop** and **On-Top Stacked Dock Areas**, **Monitor Power-Off & Hotplug Resilience**, and the **Super + Right-Click Window Action Menu**. For an interactive visual walkthrough and shortcut practice (**Keystroke Dojo**), press `Super+F1` or `Super+/` to open **[Smoothium Help](../desktop/plugins/smoothium-help/README.md)**.
 
 ---
 
@@ -73,6 +73,11 @@ All workspace `<Window>` nodes remain mounted directly under `<Group key={worksp
   - `Super + Shift + Wheel` pans the Sliding Tiles strip on the monitor under the pointer.
 - **Window Session coordination:** Switching to Columns or Sliding Tiles never overwrites a window's remembered floating box in `window-session`; newly opened remembered apps on tiled monitors join the active tiled layout while stashing their floating restore geometry in `floatingBackup`.
 
+### 2.4 Edge-Hold Workspace Switch Confirmation
+- Dragging a window to the left, right, or top screen edge immediately highlights the snap target with an explicit action badge (`Release to Snap Left/Right`, `Release to Tile Left/Right`, or `Release to Maximize`) so a quick drop snaps cleanly without accidental workspace switches.
+- Holding the dragged window inside the left or right edge band arms a **1500 ms** (`EDGE_HOLD_MS`) confirmation countdown: an animated 5 px vertical charge rail and edge pill (`← Workspace N`, `Workspace N →`, or `New Workspace →`) fill along the screen edge while the snap badge notes `Or hold for WS N…` (respecting `reduceMotion`).
+- Releasing before `1500 ms` cancels the switch and performs the snap; holding until completion moves the window to the target workspace and flashes a confirmation HUD.
+
 ### Phase 1 Shortcuts
 
 | Shortcut | Behavior |
@@ -120,18 +125,31 @@ All workspace `<Window>` nodes remain mounted directly under `<Group key={worksp
 
 ---
 
-## 4. Module & Test Map
+## 4. Monitor Power-Off & Hotplug Resilience
+
+Multi-monitor setups routinely experience brief DPMS standby, HDMI/DisplayPort re-negotiation, or prolonged monitor power-offs. Smoothium preserves window ownership, dock assignments, and layout preferences across both transient bounces and extended disconnects:
+
+- **2-second physical disconnect grace hold (`graceOutputs`):** When an enabled output disappears from both active (`outputs`) and connected (`all`) topologies, `desktop.tsx` keeps it in a 2000 ms grace set (`OUTPUT_DISCONNECT_GRACE_MS = 2000`) passed into the workspace reducer via `sync`. Existing windows and docked apps stay parked on their home output during brief bounces rather than dumping onto another monitor, while brand-new windows still open on connected outputs. Manually disabling an output in **Displays** (where the connector remains in `all`) bypasses the grace timer and relocates windows immediately.
+- **Automatic return of docked windows (`homeOutput`):** Every docked entry stores `homeOutput` alongside its active `output`. If a monitor stays disconnected past the 2-second grace window, its docked windows rescue cleanly onto a connected monitor; the moment `homeOutput` reconnects, they automatically return to their original monitor and dock zone.
+- **Temporary layout mode & sliding strip inheritance (`effectiveWorkspaceLayoutMode`):** When a connected monitor temporarily hosts rescued windows from a disconnected home monitor and has no explicit layout override of its own for that workspace, it inherits the home monitor's explicit layout mode (and Sliding Tiles strip) without mutating its own stored mode preference. Once the home monitor returns, both monitors resume their independent layouts.
+- **`window-session` rescue guards:** During background snapshots, `captureWindow` in `desktop/policy/windowSession.ts` detects rescued windows (`home !== monitor`) and preserves their remembered `home` monitor, floating restore box, and tiled/pinned state so prolonged disconnects never clobber saved session geometry.
+
+---
+
+## 5. Module & Test Map
 
 | File | Responsibility |
 | --- | --- |
 | `desktop/policy/slidingTiles.ts` + `.test.mjs` | Pure Sliding Tiles column/stack/camera engine |
 | `desktop/policy/dockZones.ts` + `.test.mjs` | Pure dock zone geometry, stacking, hit-testing, tear-off & distance-reveal curve |
-| `desktop/policy/workspaces.ts` + `.test.mjs` | Unified per-monitor layout, `floatingBackup`, single-owner `docked` & opacity reducer |
+| `desktop/policy/workspaces.ts` + `.test.mjs` | Unified per-monitor layout, `floatingBackup`, `graceOutputs`, `homeOutput`, `effectiveWorkspaceLayoutMode`, single-owner `docked` & opacity reducer |
 | `desktop/shell/WindowMenu.tsx` | `Super+Right-Click` Smoked Glass Window Action Menu with drag handlebar |
 | `desktop/shell/DockOverlay.tsx` | `DockZoneHeader` (stacked tabs + opacity dial) & progressive `DockDropOverlay` |
-| `desktop/desktop.tsx` | 4-layer `<Screen>` composition, input bindings, window screenshot, transitions |
+| `desktop/desktop.tsx` | 4-layer `<Screen>` composition, 1500 ms edge-hold confirmation, disconnect grace timer, input bindings, window screenshot, transitions |
 | `desktop/shell/Settings.tsx` | **Tiling** profile configuration |
-| `desktop/plugins/keystroke/index.tsx` | Command palette actions for layouts, width cycling, stacking, docking & window screenshot |
-| `desktop/plugins/window-session/` | Persisting floating restore geometry, dock zone/layer & opacity across restarts |
+| `desktop/plugins/keystroke/index.tsx` | Command palette actions for layouts, width cycling, stacking, docking, window screenshot & Smoothium Help |
+| `desktop/plugins/window-session/` | Persisting floating restore geometry, dock zone/layer & opacity with hotplug rescue guards |
+| `desktop/plugins/smoothium-help/` | Interactive visual guide & Keystroke Dojo (`Super+F1` / `Super+/`) |
 | `tests/layouts-smoke.sh` + `tests/layouts.drive` | 2-monitor headless compositor test for independent Floating ↔ Columns ↔ Sliding Tiles |
 | `tests/docks-smoke.sh` + `tests/docks.drive` | Headless compositor test for On-Top/Desktop docks, Show Desktop, `Super+Right-Click`, undock |
+| `tests/edge-workspace-smoke.sh` + `tests/edge-workspace.drive` | Headless compositor test for 1500 ms edge-hold workspace switching |
