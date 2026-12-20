@@ -1,0 +1,11 @@
+extent 1024 768
+# The portal frontend, routed to the compositor's ScreenCast backend by the
+# smoke script's environment (XDG_DESKTOP_PORTAL_DIR, XDG_CURRENT_DESKTOP).
+spawn /usr/libexec/xdg-desktop-portal --replace > "$SMOOTHIUM_TEST_SCRATCH/portal.log" 2>&1
+sleep 1800
+# The recorder asks for a screen stream and waits for the SharePicker.
+spawn printf '{"cmd":"start","path":"%s/recording.mp4","audio":"system","duration":4}\n' "$SMOOTHIUM_TEST_SCRATCH" | /usr/bin/python3 desktop/system/helpers/recorderd.py --capture build/meson/smoothium-capture > "$SMOOTHIUM_TEST_SCRATCH/recorder.log" 2>&1
+sleep 2500
+# The SharePicker is open: Enter takes the first source.
+key Return
+sleep 9000

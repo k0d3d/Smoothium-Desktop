@@ -144,12 +144,19 @@ static bool open_stream(struct capture *capture) {
         &builder, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat,
         SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video),
         SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw),
-        SPA_FORMAT_VIDEO_format, SPA_POD_CHOICE_ENUM_Id(3, SPA_VIDEO_FORMAT_RGBA,
-                                                       SPA_VIDEO_FORMAT_RGBA,
-                                                       SPA_VIDEO_FORMAT_BGRA));
-    struct spa_dict_item items[1] = {SPA_DICT_ITEM_INIT(PW_KEY_TARGET_OBJECT, capture->target)};
-    pw_stream_update_properties(capture->stream, &SPA_DICT_INIT(items, 1));
-    return pw_stream_connect(capture->stream, PW_DIRECTION_INPUT, PW_ID_ANY,
+        SPA_FORMAT_VIDEO_format, SPA_POD_Id(SPA_VIDEO_FORMAT_RGBA));
+    /* A numeric target is the portal's node id; a name goes through
+     * target.object, which matches names and serials. */
+    uint32_t target_id = PW_ID_ANY;
+    char *end = NULL;
+    unsigned long number = strtoul(capture->target, &end, 10);
+    if (end && *capture->target && !*end && number <= UINT32_MAX) {
+        target_id = (uint32_t)number;
+    } else {
+        struct spa_dict_item items[1] = {SPA_DICT_ITEM_INIT(PW_KEY_TARGET_OBJECT, capture->target)};
+        pw_stream_update_properties(capture->stream, &SPA_DICT_INIT(items, 1));
+    }
+    return pw_stream_connect(capture->stream, PW_DIRECTION_INPUT, target_id,
                              PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS, &format, 1) >= 0;
 }
 
