@@ -1,0 +1,27 @@
+{
+  "id": "recorder",
+  "name": "Screen Recorder",
+  "version": "1.0.0",
+  "api": 1,
+  "entry": "index.tsx",
+  "contributes": ["quick-settings", "actions", "shortcuts", "service"],
+  "permissions": ["native", "input.shortcuts", "notifications"],
+  "settings": {
+    "audio": {
+      "label": "Audio source",
+      "type": "string",
+      "default": "system",
+      "choices": ["system", "mic", "both", "none"]
+    },
+    "fps": {
+      "label": "Frame rate",
+      "type": "integer",
+      "default": 30,
+      "min": 15,
+      "max": 60
+    }
+  },
+  "shortcuts": {
+    "toggle": ["Start or stop recording", "LOGO+ALT+r"]
+  }
+}

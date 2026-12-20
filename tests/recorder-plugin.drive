@@ -1,0 +1,15 @@
+extent 1024 768
+# The portal frontend, routed to the compositor's ScreenCast backend by the
+# smoke script's environment (XDG_DESKTOP_PORTAL_DIR, XDG_CURRENT_DESKTOP).
+spawn /usr/libexec/xdg-desktop-portal --replace > "$SMOOTHIUM_TEST_SCRATCH/portal.log" 2>&1
+sleep 1800
+# Turn the recorder on; the host reloads plugins and binds its shortcut.
+spawn sdk/bin/smoothium.mjs plugin enable recorder
+sleep 2500
+# Start recording with the plugin's shortcut, take the first source, then stop.
+chord super+alt+r
+sleep 2500
+key Return
+sleep 4000
+chord super+alt+r
+sleep 4000

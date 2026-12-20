@@ -16,6 +16,7 @@ preferences.
 | --- | --- |
 | `desktop.tsx` | World entry: input, window policy wiring, screen chrome, capture, shims |
 | `plugins/screenshot/` | Bundled native region selector, local OCR, clipboard and PNG export |
+| `plugins/recorder/` | Native screen recorder: ScreenCast source, H.264/AAC MP4, Quick controls sheet |
 | `plugins/altscape/` | Native window switcher and Desktop Overview layout composable |
 | `plugins/keystroke/` | Raycast/Vicinae-inspired composable command palette and app launcher (`Super+Space`) |
 | `plugins/clipboard/` | Searchable text & image clipboard history service, panel sheet and `Super+Shift+V` overlay |

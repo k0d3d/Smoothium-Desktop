@@ -28,6 +28,7 @@ encoder on the session clock, so audio and video stay together.
 
 import json
 import os
+import shutil
 import signal
 import struct
 import subprocess
@@ -338,8 +339,9 @@ class Recorder:
 def main():
     os.umask(0o077)
     Gst.init(None)
-    capture = os.environ.get("SMOOTHIUM_CAPTURE") or os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "../../../build/meson/smoothium-capture")
+    capture = (os.environ.get("SMOOTHIUM_CAPTURE") or shutil.which("smoothium-capture")
+               or os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                               "../../../build/meson/smoothium-capture"))
     args = sys.argv[1:]
     if len(args) >= 2 and args[0] == "--capture":
         capture = args[1]
