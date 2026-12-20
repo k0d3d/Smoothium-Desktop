@@ -272,6 +272,10 @@ executable('smoothium-drive', 'tests/drive.c', drive_protocols,
 # mousepad plugin and forwards them to the trusted smoothium-drive input client.
 executable('smoothium-input', 'src/tools/input.c',
            dependencies: [wayland_client], install: true)
+# smoothium-capture consumes a ScreenCast PipeWire node and writes raw frames
+# to standard output for the desktop recorder.
+executable('smoothium-capture', 'src/tools/capture.c',
+           dependencies: [pipewire], install: true)
 
 # A minimal layer-shell panel for tests/layer-panel-smoke.sh: top edge, 80px zone.
 wayland_protocols = dependency('wayland-protocols')
