@@ -7,8 +7,8 @@ to an MP4.
 
 ## Overview
 
-- **ID:** `recorder` (disabled by default; enable in Desktop Settings → Plugins
-  or `smoothium plugin enable recorder`)
+- **ID:** `recorder` (enabled by default; toggle in Desktop Settings →
+  Plugins or `smoothium plugin disable|enable recorder`)
 - **Contributes:** `panel` (face), `quick-settings` (a row in Quick controls
   opens the sheet), `actions` (`toggle`, `start`, `stop`, `pause`),
   `shortcuts` (`LOGO+ALT+r` toggles, `LOGO+ALT+p` pauses), an `overlay`
