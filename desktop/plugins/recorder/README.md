@@ -32,7 +32,12 @@ to an MP4.
   the encoder confirms end-of-stream. A failed recording keeps its `.part`
   file (named in the error) as the recovery copy; an empty one is deleted.
 - The recording HUD and the share banner are excluded from capture
-  (`excludeFromCapture`), so they never appear in the video.
+  (`excludeFromCapture`), so they never appear in the video. Pen strokes are
+  the exception: their layer is not excluded, so they are recorded.
+- The audio meter is fed by a GStreamer `level` element in the engine,
+  reported as `level` events (peak 0–1, every ~100 ms) on the mixed bus —
+  it shows the captured mix, so system-only or mic-only selections meter
+  what they actually record.
 
 ## Controls
 
@@ -42,7 +47,8 @@ to an MP4.
 | `Super+Alt+R` | Start or stop recording |
 | `Super+Alt+P` | Pause or resume an active recording only — when idle it does nothing and does not launch the recorder |
 | SharePicker | Choose the display or window; the last source picked for the requesting app is pre-selected (Enter/click still confirms) |
-| Recording HUD | Timer with Pause/Resume and Stop & save, at the bottom of the screen |
+| Recording HUD | Compact bottom pill: timer, segmented audio meter, MIC indicator (lit when the microphone is a captured source), Pause/Resume, Pen, Stop |
+| Pen (in HUD) | Live annotation while recording: freehand strokes drawn on screen are burned into the capture (the annotation layer is deliberately not capture-excluded, unlike the HUD itself); Clear removes them |
 
 ## Settings
 

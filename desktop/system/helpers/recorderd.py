@@ -215,6 +215,7 @@ class Recorder:
         caps = self._element("capsfilter")
         caps.set_property("caps", Gst.Caps.from_string("audio/x-raw,rate=48000,channels=2"))
         tail = [self._element("audioresample"), self._element("queue"), caps,
+                self._element("level", interval=100 * Gst.MSECOND),
                 self._element("avenc_aac")]
         elements += tail
         for first, second in zip([mixer] + tail, tail):
@@ -386,13 +387,15 @@ class Recorder:
         self.reader = threading.Thread(target=self._read, args=(width, height), daemon=True)
         self.reader.start()
         event(type="started", path=path, width=out_width, height=out_height, node=node,
-              encoder=encoder_factory, region=list(region) if region else None)
+              encoder=encoder_factory, audio=audio,
+              region=list(region) if region else None)
 
     def _watch_bus(self):
         bus = self.pipeline.get_bus() if self.pipeline else None
         while bus and not self.finished.is_set():
             message = bus.timed_pop_filtered(200 * Gst.MSECOND,
-                                             Gst.MessageType.ERROR | Gst.MessageType.WARNING | Gst.MessageType.EOS)
+                                             Gst.MessageType.ERROR | Gst.MessageType.WARNING |
+                                             Gst.MessageType.EOS | Gst.MessageType.ELEMENT)
             if message is None:
                 continue
             if message.type == Gst.MessageType.ERROR:
@@ -403,6 +406,13 @@ class Recorder:
             elif message.type == Gst.MessageType.EOS:
                 self.eos.set()
                 break
+            elif message.type == Gst.MessageType.ELEMENT:
+                structure = message.get_structure()
+                if structure and structure.get_name() == "level":
+                    peaks = structure.get_value("peak") or []
+                    linear = [10 ** (db / 20) for db in peaks if db > -100]
+                    if linear:
+                        event(type="level", peak=round(max(0.0, min(1.0, max(linear))), 3))
             else:
                 warning, _ = message.parse_warning()
                 event(type="warning", message=warning.message)

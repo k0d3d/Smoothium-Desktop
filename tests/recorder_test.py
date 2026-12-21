@@ -181,6 +181,9 @@ for n in range(1000):
             self.recorder.resume()
             time.sleep(0.8)
             self.recorder.stop()
+        levels = [e for e in self.events if e["type"] == "level"]
+        self.assertTrue(levels, self.events)
+        self.assertTrue(any(e["peak"] > 0.05 for e in levels), levels[:3])
         probe = json.loads(subprocess.check_output(
             ["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(destination)]))
         streams = {s["codec_type"]: s for s in probe["streams"]}

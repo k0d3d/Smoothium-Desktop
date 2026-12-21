@@ -287,6 +287,9 @@ function RecorderHUD({target, blocked, tokens, Action, settings}: OverlayProps) 
   const elapsed = useElapsed(recorder);
   const selecting = useSyncExternalStore(subscribeRegion, () => selectingRegion);
   const [box, setBox] = useState<Region | undefined>(undefined);
+  const [annotating, setAnnotating] = useState(false);
+  const [strokes, setStrokes] = useState<Array<{x: number; y: number}>>([]);
+  useEffect(() => { setAnnotating(false); setStrokes([]); }, [recorder.since]);
   useKeyboardGrab(selecting && !blocked ? ({pressed, key}) => {
     if (pressed && key === "Escape") { setSelectingRegion(false); setBox(undefined); }
   } : null);
@@ -322,29 +325,74 @@ function RecorderHUD({target, blocked, tokens, Action, settings}: OverlayProps) 
   if (blocked || !target || recorder.status === "idle" || recorder.status === "picking") return null;
   const {color, radius, type, border, elevation, glassFill, blur} = tokens;
   const running = recorder.status === "recording" || recorder.status === "paused";
-  const width = Math.min(360, target.width - 24);
-  const title = recorder.status === "countdown" ? `Starting in ${recorder.countdown}…`
-    : recorder.status === "saving" ? "Saving recording…"
-    : `${formatElapsed(elapsed)} · ${recorder.status === "paused" ? "Paused" : "Recording"}`;
-  return <Screen output={target.name} excludeFromCapture>
-    <Rect x={Math.round((target.width - width) / 2)} y={Math.max(12, target.height - 150)}
-      width={width} height={104} radius={radius.panel} fill={glassFill} blur={blur || undefined}
+  const micOn = recorder.audio === "mic" || recorder.audio === "both";
+  const level = recorder.status === "recording" ? (recorder.level ?? 0) : 0;
+  const lit = Math.round(level * 12);
+  const label = recorder.status === "countdown" ? `-${recorder.countdown}s`
+    : recorder.status === "saving" ? "Saving"
+    : formatElapsed(elapsed);
+  const width = Math.min(400 + (strokes.length ? 56 : 0), target.width - 24);
+  let bx = width - 8;
+  const stopW = 62; bx -= stopW;
+  const stopX = bx; bx -= 6;
+  const penW = 46; bx -= penW;
+  const penX = bx; bx -= 6;
+  let clearX = -1;
+  if (strokes.length) { bx -= 52; clearX = bx; bx -= 6; }
+  const pauseW = 56; bx -= pauseW;
+  const pauseX = bx;
+  function annotateDrag(e: StageDragEvent, done = false) {
+    if (done) return;
+    const x = Math.round(e.x + (e.grabX ?? 0)), y = Math.round(e.y + (e.grabY ?? 0));
+    setStrokes(old => {
+      const last = old[old.length - 1];
+      return !last || Math.abs(last.x - x) + Math.abs(last.y - y) >= 6 ? [...old, {x, y}] : old;
+    });
+  }
+  return <>
+    {strokes.length > 0 && <Screen output={target.name}>
+      {annotating && <Rect width={target.width} height={target.height} fill="transparent"
+        cursor="crosshair" draggable onDrag={e => annotateDrag(e)} onDragEnd={e => annotateDrag(e, true)} />}
+      {strokes.map((p, i) =>
+        <Rect key={i} x={p.x - 4} y={p.y - 4} width={8} height={8} radius={radius.pill}
+          fill={color.danger} interactive={false} />)}
+    </Screen>}
+    <Screen output={target.name} excludeFromCapture>
+    <Rect x={Math.round((target.width - width) / 2)} y={Math.max(12, target.height - 66)}
+      width={width} height={52} radius={radius.pill} fill={glassFill} blur={blur || undefined}
       border={border} shadow={elevation.popup}>
-      <Rect x={16} y={19} width={10} height={10} radius={radius.pill} fill={color.danger} interactive={false} />
-      <Text x={36} y={14} width={width - 52} {...type.label} color={color.text} interactive={false}>{title}</Text>
-      <Action x={12} y={48} width={(width - 30) / 2} height={44} disabled={!running} press={togglePause}>
-        <Text y={13} width={(width - 30) / 2} align="center" {...type.label} color={color.text} interactive={false}>
+      <Rect x={14} y={21} width={10} height={10} radius={radius.pill}
+        fill={recorder.status === "paused" ? color.warning : color.danger} interactive={false} />
+      <Text x={30} y={17} width={52} {...type.label} font={type.mono} color={color.text} interactive={false}>{label}</Text>
+      {Array.from({length: 12}, (_, i) =>
+        <Rect key={i} x={88 + i * 7} y={23} width={5} height={6} radius={2}
+          fill={i < lit ? (i > 9 ? color.danger : i > 7 ? color.warning : color.success)
+                         : color.surfacePressed} interactive={false} />)}
+      <Rect x={178} y={21} width={8} height={8} radius={radius.pill}
+        fill={micOn ? color.success : color.surfacePressed} interactive={false} />
+      <Text x={190} y={18} width={30} {...type.caption} color={micOn ? color.text : color.textSecondary}
+        interactive={false}>MIC</Text>
+      <Action x={pauseX} y={8} width={pauseW} height={36} disabled={!running} press={togglePause}>
+        <Text y={9} width={pauseW} align="center" {...type.label} color={color.text} interactive={false}>
           {recorder.status === "paused" ? "Resume" : "Pause"}
         </Text>
       </Action>
-      <Action x={(width + 6) / 2} y={48} width={(width - 30) / 2} height={44}
-        disabled={recorder.status === "saving"} press={stopRecording}>
-        <Text y={13} width={(width - 30) / 2} align="center" {...type.label} color={color.text} interactive={false}>
-          {running ? "Stop & save" : "Cancel"}
+      {clearX >= 0 && <Action x={clearX} y={8} width={52} height={36} press={() => setStrokes([])}>
+        <Text y={9} width={52} align="center" {...type.label} color={color.text} interactive={false}>Clear</Text>
+      </Action>}
+      <Action x={penX} y={8} width={penW} height={36} active={annotating} disabled={!running}
+        press={() => setAnnotating(a => !a)}>
+        <Text y={9} width={penW} align="center" {...type.label} color={color.text} interactive={false}>Pen</Text>
+      </Action>
+      <Action x={stopX} y={8} width={stopW} height={36}
+        disabled={recorder.status === "saving"} press={() => { setAnnotating(false); setStrokes([]); stopRecording(); }}>
+        <Text y={9} width={stopW} align="center" {...type.label} color={color.text} interactive={false}>
+          {running ? "Stop" : "Cancel"}
         </Text>
       </Action>
     </Rect>
-  </Screen>;
+    </Screen>
+  </>;
 }
 
 function RecorderFace({size, tokens}: SurfaceProps) {

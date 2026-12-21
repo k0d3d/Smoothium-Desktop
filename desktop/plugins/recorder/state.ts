@@ -7,6 +7,8 @@ export interface State {
   pausedTotal?: number;
   countdown?: number;
   seconds?: number;
+  audio?: string;
+  level?: number;
   error?: string;
 }
 
@@ -30,7 +32,10 @@ export function transition(state: State, message: Record<string, unknown>, now =
   switch (message.type) {
     case "picker": return {status:"picking"};
     case "countdown": return {status:"countdown", countdown:Number(message.seconds)};
-    case "started": return {status:"recording", path:String(message.path), since:now, pausedTotal:0};
+    case "started": return {status:"recording", path:String(message.path), since:now, pausedTotal:0,
+      audio:String(message.audio ?? ""), level:0};
+    case "level": return {...state, level:Math.max(
+      Math.min(1, Math.max(0, Number(message.peak) || 0)), (state.level ?? 0) * 0.75)};
     case "paused": return {...state, status:"paused", pausedAt:now};
     case "resumed": return {...state, status:"recording", pausedAt:undefined,
       pausedTotal:(state.pausedTotal ?? 0) + (state.pausedAt === undefined ? 0 : now - state.pausedAt)};

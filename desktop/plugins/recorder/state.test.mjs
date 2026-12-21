@@ -29,6 +29,17 @@ test("exporting blocks starting and keeps the source recording", () => {
   assert.deepEqual(state, {status:"idle", path:"a.mp4", seconds:12});
 });
 
+test("level events smooth-decay and started remembers the audio mode", () => {
+  let state = transition({status:"picking"}, {type:"started", path:"v.mp4", audio:"both"}, 1000);
+  assert.equal(state.audio, "both");
+  state = transition(state, {type:"level", peak:0.8}, 1100);
+  assert.equal(state.level, 0.8);
+  state = transition(state, {type:"level", peak:0.1}, 1200);
+  assert.ok(state.level > 0.1 && state.level <= 0.8, state.level);
+  state = transition(state, {type:"level", peak:2}, 1300);
+  assert.equal(state.level, 1);
+});
+
 test("cancellation clears busy state without a failure", () => {
   assert.deepEqual(transition({status:"picking"}, {type:"cancelled"}, 0), {status:"idle"});
 });
