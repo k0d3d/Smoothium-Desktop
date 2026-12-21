@@ -290,6 +290,7 @@ export function PluginHost({children,open,openHelp,...session}:Session & {
       if (stopped || ticket!==generation) return;
       const entries:Manifest[]=JSON.parse(stdout);
       setCatalog(entries.map(p=>({id:p.id,name:p.name,active:p.active,contributes:p.contributes})));
+      syncWatchers(entries);
       digest=Object.fromEntries(entries.map(p=>[p.id,p.digest]));
       const next:Loaded[]=[];
       for (const id of failed.keys()) {
@@ -358,18 +359,36 @@ export function PluginHost({children,open,openHelp,...session}:Session & {
     }
     const reload=()=>void refresh().catch(error=>console.error("[plugins]",error));
     reloaders.add(reload);
-    let watcher:ReturnType<typeof watch>|undefined;
+    /* Watch the config (enable/disable/settings) and every plugin's own
+     * directory, so editing a plugin's files reloads it in place instead of
+     * waiting for a plugins.json write. The digest check in refresh() keeps
+     * unchanged plugins mounted as they are. */
+    const dirWatchers=new Map<string,ReturnType<typeof watch>>();
+    function watchDir(dir:string,recursive=false){
+      if(dirWatchers.has(dir)) return;
+      try {
+        const w=watch(dir,{recursive},(_,name)=>{
+          /* The config dir sees frequent unrelated writes; only plugins.json matters there. */
+          if(dir===directory && name && name!=="plugins.json") return;
+          clearTimeout(timer); timer=setTimeout(reload,80);
+        });
+        w.on("error",()=>{ w.close(); dirWatchers.delete(dir); });
+        dirWatchers.set(dir,w);
+      } catch { /* a missing plugin dir registers on the next refresh */ }
+    }
+    function syncWatchers(entries:Manifest[]){
+      const wanted=new Set(entries.map(p=>join(p.path,"..")));
+      for(const [dir,w] of dirWatchers)
+        if(dir!==directory && !wanted.has(dir)){ w.close(); dirWatchers.delete(dir); }
+      for(const dir of wanted) watchDir(dir,true);
+    }
     try {
       mkdirSync(directory,{recursive:true,mode:0o700});
-      watcher=watch(directory,(_,name)=>{
-        if (name && name!=="plugins.json") return;
-        clearTimeout(timer);
-        timer=setTimeout(reload,80);
-      });
-      watcher.on("error",error=>console.warn("[plugins]",error));
+      watchDir(directory);
     } catch (error) { console.warn("[plugins]",error); }
     reload();
-    return ()=>{ stopped=true; reloaders.delete(reload); clearTimeout(timer); watcher?.close(); };
+    return ()=>{ stopped=true; reloaders.delete(reload); clearTimeout(timer);
+      for(const w of dirWatchers.values()) w.close(); };
   },[]);
   const overlays=overlayStack(plugins.filter(p=>p.contributes.includes("overlay") && p.module.render));
   const services=plugins.filter(p=>p.contributes.includes("service") && p.module.service?.render);
