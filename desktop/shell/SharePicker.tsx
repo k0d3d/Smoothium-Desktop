@@ -252,7 +252,7 @@ export function SharePicker({shares, output}: {shares: readonly ShareInfo[]; out
   const bannerOutput = outputs.find(o => o.enabled && !capturedOutputs.has(o.name)) ?? output;
 
   return <>
-    {!!running.length && <Screen output={bannerOutput.name}>
+    {!!running.length && <Screen output={bannerOutput.name} excludeFromCapture>
       <ActiveBanner running={running} output={bannerOutput} />
     </Screen>}
     {pending && <Screen output={output.name}>

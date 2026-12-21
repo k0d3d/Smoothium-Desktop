@@ -410,6 +410,8 @@ export interface CameraProps {
 }
 
 export interface ScreenProps extends Omit<TransformProps, "originX" | "originY" | "minZoom" | "maxZoom" | "lodFade" | "cull">, MotionProps {
+  /** Show locally, but omit this subtree from offscreen screenshots and ScreenCast capture. */
+  excludeFromCapture?: boolean;
   /** Output name; omit to show on every output. */
   output?: string;
   children?: ReactNode;
@@ -781,7 +783,7 @@ const fields: Record<HostType, Record<string, Writer>> = {
     output: text("output"), x: number("x"), y: number("y"), zoom: number("zoom"), rotation,
     minZoom: number("minZoom"), maxZoom: number("maxZoom"),
   },
-  screen: { ...placement, output: text("output") },
+  screen: { ...placement, output: text("output"), excludeFromCapture: flag("excludeFromCapture") },
   reserve: { output: text("output"), top: number("top"), right: number("right"),
              bottom: number("bottom"), left: number("left") },
   shortcut: { keys: shortcutKeys, repeat: flag("repeat"), whileLocked: flag("whileLocked") },

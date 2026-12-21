@@ -4,9 +4,23 @@
   "version": "1.0.0",
   "api": 1,
   "entry": "index.tsx",
-  "contributes": ["quick-settings", "actions", "shortcuts", "service"],
+  "contributes": ["panel", "quick-settings", "actions", "shortcuts", "service", "overlay"],
+  "overlayLayer": "capture",
   "permissions": ["native", "input.shortcuts", "notifications"],
   "settings": {
+    "source": {
+      "label": "Capture source",
+      "type": "string",
+      "default": "monitor",
+      "choices": ["monitor", "window"]
+    },
+    "countdown": {
+      "label": "Countdown seconds",
+      "type": "integer",
+      "default": 3,
+      "min": 0,
+      "max": 10
+    },
     "audio": {
       "label": "Audio source",
       "type": "string",
@@ -22,6 +36,7 @@
     }
   },
   "shortcuts": {
-    "toggle": ["Start or stop recording", "LOGO+ALT+r"]
+    "toggle": ["Start or stop recording", "LOGO+ALT+r"],
+    "pause": ["Pause or resume recording", "LOGO+ALT+p"]
   }
 }

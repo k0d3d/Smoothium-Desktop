@@ -9,9 +9,10 @@ to an MP4.
 
 - **ID:** `recorder` (disabled by default; enable in Desktop Settings → Plugins
   or `smoothium plugin enable recorder`)
-- **Contributes:** `quick-settings` (a row in Quick controls opens the sheet),
-  `actions` (`toggle`, `start`, `stop`), `shortcuts` (`LOGO+ALT+r` toggles), and
-  a headless `service` that owns the notification channel
+- **Contributes:** `panel` (face), `quick-settings` (a row in Quick controls
+  opens the sheet), `actions` (`toggle`, `start`, `stop`, `pause`),
+  `shortcuts` (`LOGO+ALT+r` toggles, `LOGO+ALT+p` pauses), an `overlay`
+  recording HUD, and a headless `service` that owns the notification channel
 - **Permissions:** `native`, `input.shortcuts`, `notifications`
 - **Engine:** [`desktop/system/helpers/recorderd.py`](../../system/helpers/recorderd.py),
   a JSON-line daemon started on first use
@@ -21,25 +22,34 @@ to an MP4.
 
 ## What it records
 
-- Monitors or windows (the SharePicker's sources), with the cursor embedded.
+- Monitors or windows (the SharePicker's sources), with the cursor embedded,
+  or a dragged region of the chosen display (cropped in the encoder).
 - System audio (the default sink's monitor), the microphone, both mixed, or
   none.
-- Files go to `$XDG_VIDEOS_DIR/Smoothium/Smoothium-<timestamp>.mp4` (default
-  `~/Videos/Smoothium`), mode `0600`, written as a `.part` file and renamed only
-  when the recording finishes.
+- Files go to `$XDG_VIDEOS_DIR/Smoothium/Smoothium-<timestamp>-<random>.mp4`
+  (default `~/Videos/Smoothium`), mode `0600`, written as a `.part` file and
+  hard-linked into place — never overwriting an existing file — only after
+  the encoder confirms end-of-stream. A failed recording keeps its `.part`
+  file (named in the error) as the recovery copy; an empty one is deleted.
+- The recording HUD and the share banner are excluded from capture
+  (`excludeFromCapture`), so they never appear in the video.
 
 ## Controls
 
 | Where | Action |
 | --- | --- |
-| Quick controls | Row for the plugin opens the sheet: audio source, Start/Stop |
+| Quick controls | Row for the plugin opens the sheet: audio, source (Display/Window/Region…), fps, countdown, Start/Stop, Pause/Resume |
 | `Super+Alt+R` | Start or stop recording |
+| `Super+Alt+P` | Pause or resume recording |
 | SharePicker | Choose the display or window; Enter takes the first source |
+| Recording HUD | Timer with Pause/Resume and Stop & save, at the bottom of the screen |
 
 ## Settings
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
+| `source` | `string` | `monitor` | `monitor` or `window` (the SharePicker still offers both lists for its type) |
+| `countdown` | `integer` | `3` | Seconds between picking a source and recording (0–10); stop cancels |
 | `audio` | `string` | `system` | `system`, `mic`, `both` or `none` |
 | `fps` | `integer` | `30` | Frame rate (15–60) |
 
@@ -55,6 +65,7 @@ to an MP4.
 - `plugin.json` — Manifest, settings, shortcut and permissions.
 - `index.tsx` — Shared recorder store, the daemon controller, the Quick
   controls sheet and the notification bridge.
+- `state.ts` — The recorder state machine shared by sheet, HUD and actions.
 - `../../system/helpers/recorderd.py` — Portal client, capture process and
   encoder.
 - [`../../../src/tools/capture.c`](../../../src/tools/capture.c) — Native frame
@@ -65,8 +76,5 @@ to an MP4.
 
 ## Not yet
 
-- On-screen recording HUD. The share's own banner is drawn into captured
-  frames today; excluding shell overlays from capture is the next compositor
-  piece.
-- Pause/resume in the sheet (the engine already supports it), region and window
-  settings UI, source memory, and the editing/export phase.
+- Source memory (re-offering the last picked display/window first),
+  hardware-encoder selection, and the editing/export phase (trim, GIF/WebM).

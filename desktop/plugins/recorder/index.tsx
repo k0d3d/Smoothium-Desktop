@@ -1,17 +1,10 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Rect, Text } from "smoothium";
+import { Rect, Screen, Text, useKeyboardGrab, type StageDragEvent } from "smoothium";
 import helper from "../../system/helpers/recorderd.py?url";
-import type { DesktopPlugin, ServiceProps, SurfaceProps } from "../../shell/Plugins.js";
-
-type Status = "idle" | "picking" | "recording" | "saving";
-interface State {
-  status: Status;
-  path?: string;
-  since?: number;
-  error?: string;
-}
+import type { DesktopPlugin, OverlayProps, ServiceProps, SurfaceProps } from "../../shell/Plugins.js";
+import { canStart, elapsedSeconds, normalizeRegion, transition, type Region, type State } from "./state.js";
 
 /*
  * The recorder's state lives here because the Quick controls sheet, the
@@ -53,29 +46,30 @@ function daemon(): ChildProcessWithoutNullStreams {
     } catch {
       return;
     }
-    const text = String(message.message ?? "");
-    if (message.type === "picker") {
-      update({ status: "picking" });
-    } else if (message.type === "started") {
-      update({ status: "recording", path: String(message.path), since: Date.now(), error: undefined });
-    } else if (message.type === "saved") {
+    state = transition(state, message);
+    for (const listener of listeners) listener();
+    if (message.type === "saved") {
       const path = String(message.path);
-      update({ status: "idle", path, since: undefined });
       notifyUser?.({ title: "Recording saved", body: path }, { always: true });
     } else if (message.type === "error") {
-      update({ status: "idle", since: undefined, error: text });
-      notifyUser?.({ title: "Recording failed", body: text }, { always: true });
+      notifyUser?.({ title: "Recording failed", body: state.error }, { always: true });
     }
   });
   child.stderr.setEncoding("utf8");
   createInterface({ input: child.stderr }).on("line", (line) => {
-    if (line.startsWith("capture: state") && line.includes("error")) {
-      console.warn("[recorder]", line);
-    }
+    console.debug("[recorder]", line);
   });
+  const failed = (error: Error) => {
+    if (daemonProcess !== child) return;
+    state = transition(state, {type:"error", message:error.message});
+    for (const listener of listeners) listener();
+  };
+  child.on("error", failed);
+  child.stdin.on("error", failed);
   child.on("exit", () => {
+    if (daemonProcess !== child) return;
     daemonProcess = null;
-    if (state.status === "recording" || state.status === "picking") {
+    if (state.status !== "idle") {
       update({ status: "idle", since: undefined, error: "The recorder stopped unexpectedly." });
     }
   });
@@ -86,21 +80,42 @@ function send(command: Record<string, unknown>): void {
   daemon().stdin.write(JSON.stringify(command) + "\n");
 }
 
-function startRecording(audio: string, fps: number): void {
-  if (state.status === "recording" || state.status === "picking") return;
+function startRecording(settings: Record<string, unknown>): void {
+  if (!canStart(state)) return;
   update({ status: "picking", error: undefined });
-  send({ cmd: "start", audio, fps });
+  const region = settings.region as Region | undefined;
+  send({ cmd: "start", audio:settings.audio ?? "system", fps:settings.fps ?? 30,
+    source:settings.source ?? "monitor", countdown:settings.countdown ?? 3,
+    ...(region ? { region } : {}) });
+}
+
+/* Region selection is a transient mode of the HUD component, shared here so
+ * the sheet can ask for it. */
+let selectingRegion = false;
+const regionListeners = new Set<() => void>();
+function setSelectingRegion(value: boolean): void {
+  selectingRegion = value;
+  for (const listener of regionListeners) listener();
+}
+function subscribeRegion(listener: () => void): () => void {
+  regionListeners.add(listener);
+  return () => { regionListeners.delete(listener); };
 }
 
 function stopRecording(): void {
-  if (state.status !== "recording") return;
+  if (state.status === "idle" || state.status === "saving") return;
   update({ status: "saving" });
   send({ cmd: "stop" });
 }
 
 function toggleRecording(settings: Record<string, unknown>): void {
-  if (state.status === "recording") stopRecording();
-  else startRecording(String(settings.audio ?? "system"), Number(settings.fps ?? 30));
+  if (state.status !== "idle") stopRecording();
+  else startRecording(settings);
+}
+
+function togglePause(): void {
+  if (state.status === "recording") send({cmd:"pause"});
+  else if (state.status === "paused") send({cmd:"resume"});
 }
 
 function formatElapsed(seconds: number): string {
@@ -108,15 +123,15 @@ function formatElapsed(seconds: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function useElapsed(since: number | undefined, running: boolean): number {
+function useElapsed(recorder: State): number {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    if (!since || !running) return;
+    if (recorder.status !== "recording") return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [since, running]);
-  return since ? Math.max(0, Math.floor((now - since) / 1000)) : 0;
+  }, [recorder.status]);
+  return elapsedSeconds(recorder, now);
 }
 
 const audioChoices = [
@@ -127,22 +142,23 @@ const audioChoices = [
 ] as const;
 
 /** Quick controls sheet: start or stop, and what to record. */
-function RecorderSheet({ tokens, Action, settings, setSetting, setHeight, form }: SurfaceProps) {
-  const { color, hairline, radius, type } = tokens;
+function RecorderSheet({ tokens, Action, settings, setSetting, setHeight, close }: SurfaceProps) {
+  const { color, radius, type } = tokens;
   const recorder = useRecorder();
-  const elapsed = useElapsed(recorder.since, recorder.status === "recording");
-  const recording = recorder.status === "recording";
-  const busy = recorder.status === "picking" || recorder.status === "saving";
+  const elapsed = useElapsed(recorder);
+  const recording = recorder.status === "recording" || recorder.status === "paused";
+  const busy = recorder.status !== "idle" && !recording;
   const audio = String(settings.audio ?? "system");
   const width = 344;
   const choiceWidth = Math.floor((width - 3 * 6) / 4);
-  const status = recording ? `${formatElapsed(elapsed)} · Recording`
+  const status = recording ? `${formatElapsed(elapsed)} · ${recorder.status === "paused" ? "Paused" : "Recording"}`
     : recorder.status === "picking" ? "Choose what to share in the picker"
+    : recorder.status === "countdown" ? `Recording in ${recorder.countdown}…`
     : recorder.status === "saving" ? "Saving the recording…" : "Ready to record";
   const detail = recording && recorder.path ? recorder.path.split("/").at(-1) : undefined;
 
   useEffect(() => {
-    setHeight?.(recorder.error ? 196 : 168);
+    setHeight?.(350);
   }, [setHeight, recorder.error]);
 
   return <>
@@ -151,32 +167,61 @@ function RecorderSheet({ tokens, Action, settings, setSetting, setHeight, form }
     </Text>
     {detail && <Text y={26} width={width} maxLines={1} {...type.caption} font={type.mono}
       color={color.textSecondary} interactive={false}>{detail}</Text>}
-    {recorder.error && <Text y={recording ? 26 : 26} width={width} maxLines={2} {...type.caption}
+    {recorder.error && <Text y={26} width={width} maxLines={2} {...type.caption}
       color={color.danger} interactive={false}>{recorder.error}</Text>}
 
-    <Text y={52} width={width} {...type.caption} color={color.textSecondary} interactive={false}>
+    <Text y={66} width={width} {...type.caption} color={color.textSecondary} interactive={false}>
       Audio
     </Text>
     {audioChoices.map(([value, label], i) => {
       const active = audio === value;
-      return <Action key={value} x={i * (choiceWidth + 6)} y={72} width={choiceWidth} height={34}
-        active={active} disabled={recording}
+      return <Action key={value} x={i * (choiceWidth + 6)} y={86} width={choiceWidth} height={44}
+        active={active} disabled={!canStart(recorder)}
         press={() => void setSetting?.("audio", value)}>
-        <Text y={8} width={choiceWidth} align="center" {...type.label}
+        <Text y={13} width={choiceWidth} align="center" {...type.label}
           color={active ? color.text : color.textSecondary} interactive={false}>{label}</Text>
       </Action>;
     })}
 
-    <Action y={120} width={width} height={44} active={recording || !busy}
-      disabled={busy} press={() => (recording ? stopRecording() : startRecording(audio, Number(settings.fps ?? 30)))}>
+    {([["monitor", "Display"], ["window", "Window"]] as const).map(([value, label], i) =>
+      <Action key={value} x={i * 116} y={142} width={110} height={44}
+        active={String(settings.source ?? "monitor") === value} disabled={!canStart(recorder)}
+        press={() => void setSetting?.("source", value)}>
+        <Text y={13} width={110} align="center" {...type.label} color={color.text} interactive={false}>{label}</Text>
+      </Action>)}
+    <Action x={232} y={142} width={110} height={44} disabled={!canStart(recorder)}
+      press={() => { close?.(); setSelectingRegion(true); }}>
+      <Text y={13} width={110} align="center" {...type.label} color={color.text} interactive={false}>Region…</Text>
+    </Action>
+    <Action y={198} width={169} height={44} disabled={!canStart(recorder)}
+      press={() => void setSetting?.("fps", Number(settings.fps ?? 30) === 30 ? 60 : 30)}>
+      <Text y={13} width={169} align="center" {...type.label} color={color.text} interactive={false}>
+        {String(settings.fps ?? 30)} fps
+      </Text>
+    </Action>
+    <Action x={175} y={198} width={169} height={44} disabled={!canStart(recorder)}
+      press={() => void setSetting?.("countdown", Number(settings.countdown ?? 3) ? 0 : 3)}>
+      <Text y={13} width={169} align="center" {...type.label} color={color.text} interactive={false}>
+        Delay: {String(settings.countdown ?? 3)}s
+      </Text>
+    </Action>
+    <Action y={254} width={width} height={44} active={recording || !busy}
+      disabled={recorder.status === "saving"} press={() => {
+        if (!canStart(recorder)) stopRecording();
+        else { close?.(); startRecording(settings); }
+      }}>
       <Rect x={12} y={15} width={14} height={14} radius={recording ? radius.micro : radius.pill}
         fill={recording ? color.danger : color.accent} interactive={false} />
       <Text x={38} y={12} width={width - 60} maxLines={1} {...type.label} weight={600}
         color={color.text} interactive={false}>
-        {recording ? "Stop recording" : busy ? "Starting…" : "Start recording"}
+        {recording ? "Stop & save" : recorder.status === "saving" ? "Saving…" : busy ? "Cancel" : "Start recording"}
       </Text>
     </Action>
-    {form && <Rect y={164} width={width} height={1} fill={hairline.color} interactive={false} />}
+    {recording && <Action y={306} width={width} height={44} press={togglePause}>
+      <Text y={13} width={width} align="center" {...type.label} color={color.text} interactive={false}>
+        {recorder.status === "paused" ? "Resume recording" : "Pause recording"}
+      </Text>
+    </Action>}
   </>;
 }
 
@@ -188,18 +233,97 @@ function Bridge({ notify }: ServiceProps) {
       notifyUser = null;
     };
   }, [notify]);
+  useEffect(() => () => {
+    // Disabling/reloading the plugin finalizes before the helper exits.
+    daemonProcess?.stdin.end('{"cmd":"quit"}\n');
+  }, []);
   return null;
+}
+
+function RecorderHUD({target, blocked, tokens, Action, settings}: OverlayProps) {
+  const recorder = useRecorder();
+  const elapsed = useElapsed(recorder);
+  const selecting = useSyncExternalStore(subscribeRegion, () => selectingRegion);
+  const [box, setBox] = useState<Region | undefined>(undefined);
+  useKeyboardGrab(selecting && !blocked ? ({pressed, key}) => {
+    if (pressed && key === "Escape") { setSelectingRegion(false); setBox(undefined); }
+  } : null);
+  if (selecting && target && !blocked) {
+    const {color} = tokens;
+    const shade = {fill: color.base, opacity: 0.46, interactive: false} as const;
+    function drag(e: StageDragEvent, done = false) {
+      const gx = Math.round(e.grabX ?? 0), gy = Math.round(e.grabY ?? 0);
+      const region = normalizeRegion(gx, gy, e.x + gx, e.y + gy);
+      if (done) {
+        setSelectingRegion(false);
+        setBox(undefined);
+        if (region.width >= 16 && region.height >= 16)
+          startRecording({ ...settings, source: "monitor", region });
+      } else setBox(region.width && region.height ? region : undefined);
+    }
+    const b = box;
+    return <Screen output={target.name} excludeFromCapture>
+      <Rect width={target.width} height={target.height} fill="transparent" cursor="crosshair" draggable
+        onDragStart={e => drag(e)} onDrag={e => drag(e)} onDragEnd={e => drag(e, true)} />
+      {b ? <>
+        <Rect {...shade} width={target.width} height={b.y} />
+        <Rect {...shade} y={b.y + b.height} width={target.width} height={target.height - b.y - b.height} />
+        <Rect {...shade} y={b.y} width={b.x} height={b.height} />
+        <Rect {...shade} x={b.x + b.width} y={b.y} width={target.width - b.x - b.width} height={b.height} />
+        <Rect x={b.x} y={b.y} width={b.width} height={b.height} fill="transparent"
+          border={{width: 2, color: color.accent}} interactive={false} />
+      </> : <Rect {...shade} width={target.width} height={target.height} />}
+      {!b && <Text y={32} width={target.width} align="center" {...tokens.type.label}
+        color={color.text} interactive={false}>Drag to select a region · Esc to cancel</Text>}
+    </Screen>;
+  }
+  if (blocked || !target || recorder.status === "idle" || recorder.status === "picking") return null;
+  const {color, radius, type, border, elevation, glassFill, blur} = tokens;
+  const running = recorder.status === "recording" || recorder.status === "paused";
+  const width = Math.min(360, target.width - 24);
+  const title = recorder.status === "countdown" ? `Starting in ${recorder.countdown}…`
+    : recorder.status === "saving" ? "Saving recording…"
+    : `${formatElapsed(elapsed)} · ${recorder.status === "paused" ? "Paused" : "Recording"}`;
+  return <Screen output={target.name} excludeFromCapture>
+    <Rect x={Math.round((target.width - width) / 2)} y={Math.max(12, target.height - 150)}
+      width={width} height={104} radius={radius.panel} fill={glassFill} blur={blur || undefined}
+      border={border} shadow={elevation.popup}>
+      <Rect x={16} y={19} width={10} height={10} radius={radius.pill} fill={color.danger} interactive={false} />
+      <Text x={36} y={14} width={width - 52} {...type.label} color={color.text} interactive={false}>{title}</Text>
+      <Action x={12} y={48} width={(width - 30) / 2} height={44} disabled={!running} press={togglePause}>
+        <Text y={13} width={(width - 30) / 2} align="center" {...type.label} color={color.text} interactive={false}>
+          {recorder.status === "paused" ? "Resume" : "Pause"}
+        </Text>
+      </Action>
+      <Action x={(width + 6) / 2} y={48} width={(width - 30) / 2} height={44}
+        disabled={recorder.status === "saving"} press={stopRecording}>
+        <Text y={13} width={(width - 30) / 2} align="center" {...type.label} color={color.text} interactive={false}>
+          {running ? "Stop & save" : "Cancel"}
+        </Text>
+      </Action>
+    </Rect>
+  </Screen>;
+}
+
+function RecorderFace({size, tokens}: SurfaceProps) {
+  const recorder = useRecorder();
+  return <Rect x={Math.round((size - 12) / 2)} y={Math.round((size - 12) / 2)}
+    width={12} height={12} radius={tokens.radius.pill}
+    fill={recorder.status === "idle" ? tokens.color.textSecondary : tokens.color.danger} />;
 }
 
 const plugin: DesktopPlugin = {
   api: 1,
   nativeShortcuts: true,
-  sheet: { render: RecorderSheet, height: 168 },
+  render: RecorderHUD,
+  face: {render: RecorderFace},
+  sheet: { render: RecorderSheet, height: 350 },
   service: { render: Bridge },
   actions: {
     toggle: (settings) => toggleRecording(settings),
-    start: (settings) => startRecording(String(settings.audio ?? "system"), Number(settings.fps ?? 30)),
+    start: (settings) => startRecording(settings),
     stop: () => stopRecording(),
+    pause: () => togglePause(),
   },
 };
 

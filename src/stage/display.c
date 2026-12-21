@@ -81,6 +81,7 @@ struct item_shading {
 
 struct item {
     uint64_t key, signature;
+    bool exclude_from_capture;
     enum item_kind kind;
     struct box bounds;
     bool clipped;
@@ -264,6 +265,7 @@ struct frame_report {
 };
 
 struct display_frame {
+    bool capture;
     struct output *output;
     struct item_set *sets[SET_COUNT];
     struct vec draws[SET_COUNT]; /* struct item_draw, one per item */
@@ -317,6 +319,7 @@ struct clip_state {
 };
 
 struct emit {
+    bool exclude_from_capture;
     struct server *server;
     struct output *output;
     struct display *display;
@@ -398,6 +401,7 @@ static struct item *emit_item(struct emit *e, int64_t id, int part, int index, s
     item->clip = e->clip.box;
     item->round_clips = e->clip.round_clips;
     item->owner = e->owner;
+    item->exclude_from_capture = e->exclude_from_capture;
     if (e->moving) e->animating = true;
     return item;
 }
@@ -1399,6 +1403,9 @@ static void emit_node(struct emit *e, struct node *node, const struct mat4 *base
     e->moving = moving || node->active;
     const struct shading *effect = node_stage_shading(node, STAGE_EFFECT);
     float values[SHADER_COMPONENTS_MAX];
+    bool excluded = e->exclude_from_capture;
+    if (node->kind == KIND_SCREEN)
+        e->exclude_from_capture |= node_bool(node, PROP_EXCLUDE_FROM_CAPTURE);
     if (node->kind == KIND_SCREEN) e->space = e->space_inverse = &MAT4_IDENTITY;
     /* An effect showing nothing by its gate leaves the node drawn as it is. */
     if (effect && shading_values(node, effect, values)) {
@@ -1411,6 +1418,7 @@ static void emit_node(struct emit *e, struct node *node, const struct mat4 *base
     e->space = space;
     e->space_inverse = space_inverse;
     e->moving = moving;
+    e->exclude_from_capture = excluded;
 }
 
 static void emit_children(struct emit *e, struct node *node, const struct mat4 *base,
@@ -2755,6 +2763,7 @@ static void draw_items_range(struct display_frame *frame, int set, int first, in
     int start = first;
     for (int i = first; i < end; i++) {
         struct item *item = vec_at(items, i);
+        if (frame->capture && item->exclude_from_capture) continue;
         if (item->owner == owner && item->opaque_valid && box_contains_rect(item->opaque, pass) &&
             item_drawable(frame, set, i))
             start = i;
@@ -2764,6 +2773,7 @@ static void draw_items_range(struct display_frame *frame, int set, int first, in
     vec_init(&readers, sizeof(struct hole));
     for (int i = start; i < end; i++) {
         struct item *item = vec_at(items, i);
+        if (frame->capture && item->exclude_from_capture) continue;
         if (item->owner != owner) continue;
         struct rect hole;
         if (item->opaque_valid && covered(item->opaque, &hole) && rects_overlap(hole, pass) &&
@@ -2777,6 +2787,7 @@ static void draw_items_range(struct display_frame *frame, int set, int first, in
     if (holes.length) qsort(holes.data, holes.length, sizeof(struct hole), compare_holes);
     for (int i = start; i < end; i++) {
         struct item *item = vec_at(items, i);
+        if (frame->capture && item->exclude_from_capture) continue;
         if (item->owner != owner) continue;
         /* Bounds already lie within the item's clip. */
         struct rect bounds = pixel_rect(item->bounds, width, height);
@@ -3539,6 +3550,7 @@ static struct display_frame *region_frame(struct output *output, struct box regi
     pixman_region32_init_rect(&repair, area.x, area.y, (unsigned)area.width, (unsigned)area.height);
     struct display_frame *frame = frame_new(output);
     frame_passes(&repair, &display->scene->items, buffer_width, buffer_height, &frame->passes);
+    frame->capture = true;
     pixman_region32_fini(&repair);
     prepare_frame(frame, false);
     return frame;

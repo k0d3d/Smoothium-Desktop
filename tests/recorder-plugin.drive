@@ -4,12 +4,23 @@ extent 1024 768
 spawn /usr/libexec/xdg-desktop-portal --replace > "$SMOOTHIUM_TEST_SCRATCH/portal.log" 2>&1
 sleep 1800
 # Turn the recorder on; the host reloads plugins and binds its shortcut.
-spawn sdk/bin/smoothium.mjs plugin enable recorder
+spawn sdk/bin/smoothium.mjs plugin set recorder countdown 0 && sdk/bin/smoothium.mjs plugin enable recorder
 sleep 2500
 # Start recording with the plugin's shortcut, take the first source, then stop.
 chord super+alt+r
 sleep 2500
 key Return
-sleep 4000
+sleep 1800
+chord super+alt+p
+sleep 1200
+chord super+alt+p
+sleep 2200
 chord super+alt+r
-sleep 4000
+sleep 2500
+# The same helper must support another recording without stale stop state.
+chord super+alt+r
+sleep 1800
+key Return
+sleep 3000
+chord super+alt+r
+sleep 3000

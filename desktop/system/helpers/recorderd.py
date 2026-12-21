@@ -9,7 +9,8 @@ Commands are JSON lines on standard input; events are JSON lines on standard
 output:
 
     {"cmd":"start","path":"...","audio":"system|mic|both|none",
-     "fps":30,"duration":5}
+     "fps":30,"duration":5,"source":"monitor|window","countdown":3,
+     "region":{"x":0,"y":0,"width":640,"height":480}}
     {"cmd":"stop"}
     {"cmd":"pause"} / {"cmd":"resume"}
     {"cmd":"quit"}
@@ -28,6 +29,8 @@ encoder on the session clock, so audio and video stay together.
 
 import json
 import os
+import math
+import queue
 import shutil
 import signal
 import struct
@@ -35,6 +38,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 
 import gi
 
@@ -62,7 +66,11 @@ def default_directory():
 
 def default_path():
     stamp = time.strftime("%Y%m%dT%H%M%S")
-    return os.path.join(default_directory(), f"Smoothium-{stamp}.mp4")
+    return os.path.join(default_directory(), f"Smoothium-{stamp}-{uuid.uuid4().hex[:8]}.mp4")
+
+
+class Cancelled(Exception):
+    pass
 
 
 class Portal:
@@ -73,6 +81,7 @@ class Portal:
         self.sender = self.bus.get_unique_name()[1:].replace(".", "_")
         self.tokens = 0
         self.session = None
+        self.cancel = threading.Event()
 
     def _token(self, kind):
         self.tokens += 1
@@ -96,25 +105,35 @@ class Portal:
                                GLib.Variant(fmt, args + (options,)), None,
                                Gio.DBusCallFlags.NONE, 10000, None)
             context = GLib.MainContext.default()
-            deadline = time.time() + 120  # the person picks a source meanwhile
-            while "code" not in box and time.time() < deadline:
+            deadline = time.monotonic() + 120
+            while "code" not in box and time.monotonic() < deadline:
+                if self.cancel.is_set():
+                    raise Cancelled()
                 context.iteration(False)
                 time.sleep(0.01)
         finally:
             self.bus.signal_unsubscribe(subscription)
+            if "code" not in box:
+                try:
+                    self.bus.call_sync(PORTAL, path, REQUEST, "Close", None, None,
+                                       Gio.DBusCallFlags.NONE, 2000, None)
+                except GLib.Error:
+                    pass
         if "code" not in box:
             raise RuntimeError(f"{method} did not answer")
+        if box["code"] == 1:
+            raise Cancelled()
         if box["code"] != 0:
-            raise RuntimeError(f"{method} was cancelled ({box['code']})")
+            raise RuntimeError(f"{method} failed ({box['code']})")
         return box["results"]
 
-    def pick(self, cursor_mode=2):
+    def pick(self, cursor_mode=2, source="monitor"):
         """Run the picker and return (node id, width, height)."""
         results = self._call("CreateSession", "(a{sv})", (),
                              {"session_handle_token": GLib.Variant("s", self._token("session"))})
         self.session = results["session_handle"]
         self._call("SelectSources", "(oa{sv})", (self.session,), {
-            "types": GLib.Variant("u", 1),                  # monitors
+            "types": GLib.Variant("u", 2 if source == "window" else 1),
             "cursor_mode": GLib.Variant("u", cursor_mode),  # embedded
             "multiple": GLib.Variant("b", False),
         })
@@ -153,6 +172,17 @@ class Recorder:
         self.paused_total = 0.0
         self.stopping = False
         self.pushed = 0
+        self.cancel = threading.Event()
+        self.lock = threading.RLock()
+        self.failure = None
+        self.watcher = None
+        self.eos = threading.Event()
+        self.finished = threading.Event()
+        self.fps = 30
+        self.last_pts = None
+        self.duration = None
+        self.owns_partial = False
+        self.last_frame_at = None
 
     def _element(self, factory, **properties):
         element = Gst.ElementFactory.make(factory)
@@ -177,18 +207,86 @@ class Recorder:
                       self._element("audioconvert"), self._element("queue")]
             elements += branch
             for first, second in zip(branch, branch[1:]):
-                first.link(second)
-            branch[-1].link(mixer)
+                self._link(first, second)
+            self._link(branch[-1], mixer)
         caps = self._element("capsfilter")
         caps.set_property("caps", Gst.Caps.from_string("audio/x-raw,rate=48000,channels=2"))
         tail = [self._element("audioresample"), self._element("queue"), caps,
                 self._element("avenc_aac")]
         elements += tail
         for first, second in zip([mixer] + tail, tail):
-            first.link(second)
+            self._link(first, second)
         return elements
 
-    def start(self, path, audio="system", fps=30, duration=None):
+    @staticmethod
+    def _link(first, second):
+        if not first.link(second):
+            raise RuntimeError(f"could not link {first.get_name()} to {second.get_name()}")
+
+    @staticmethod
+    def _validate_region(region):
+        if region is None:
+            return None
+        if not isinstance(region, dict) or set(region) != {"x", "y", "width", "height"}:
+            raise ValueError("region must have x, y, width and height")
+        values = []
+        for key in ("x", "y", "width", "height"):
+            value = region[key]
+            if not isinstance(value, int) or isinstance(value, bool):
+                raise ValueError("region values must be integers")
+            values.append(value)
+        x, y, width, height = values
+        if x < 0 or y < 0 or width < 2 or height < 2:
+            raise ValueError("region must lie inside the stream and be at least 2x2")
+        return x, y, width, height
+
+    def start(self, path, audio="system", fps=30, duration=None, source="monitor",
+              countdown=0, region=None):
+        with self.lock:
+            if self.pipeline or self.portal:
+                raise RuntimeError("already recording")
+            if not isinstance(fps, int) or isinstance(fps, bool) or not 15 <= fps <= 60:
+                raise ValueError("fps must be an integer from 15 to 60")
+            if audio not in ("none", "system", "mic", "both"):
+                raise ValueError("unknown audio source")
+            if source not in ("monitor", "window"):
+                raise ValueError("unknown capture source")
+            if not isinstance(countdown, int) or isinstance(countdown, bool) or not 0 <= countdown <= 10:
+                raise ValueError("countdown must be from 0 to 10 seconds")
+            if duration is not None and (not isinstance(duration, (int, float))
+                                        or isinstance(duration, bool)
+                                        or not math.isfinite(duration) or duration <= 0):
+                raise ValueError("duration must be positive")
+            region = self._validate_region(region)
+            if os.path.lexists(path):
+                raise FileExistsError(path)
+            self.stopping = False
+            self.failure = None
+            self.pushed = 0
+            self.paused_at = None
+            self.paused_total = 0.0
+            self.last_pts = None
+            self.last_frame_at = None
+            self.started_at = None
+            self.fps = fps
+            self.duration = duration
+            self.owns_partial = False
+            self.eos.clear()
+            self.finished.clear()
+            try:
+                self._start(path, audio, fps, source, countdown, region)
+            except Exception:
+                self.stopping = True
+                self._cleanup()
+                if self.owns_partial and self.partial and os.path.exists(self.partial):
+                    os.unlink(self.partial)
+                self.owns_partial = False
+                self.cancel.clear()
+                raise
+
+    def _start(self, path, audio, fps, source, countdown, region=None):
+        if self.cancel.is_set():
+            raise Cancelled()
         if self.pipeline:
             raise RuntimeError("already recording")
         self.path = path
@@ -196,9 +294,24 @@ class Recorder:
                                     f".{os.path.basename(path)}.part")
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         self.portal = Portal()
-        node, width, height = self.portal.pick()
-        if not width or not height:
-            raise RuntimeError("the stream has no size")
+        self.portal.cancel = self.cancel
+        node, width, height = self.portal.pick(source=source)
+        if not 0 < width <= 3840 or not 0 < height <= 2160:
+            raise RuntimeError("unsupported stream dimensions (maximum 3840×2160)")
+        if region is not None:
+            rx, ry, rw, rh = region
+            if rx + rw > width or ry + rh > height:
+                raise RuntimeError("region lies outside the captured stream")
+        for remaining in range(countdown, 0, -1):
+            event(type="countdown", seconds=remaining)
+            if self.cancel.wait(1):
+                raise Cancelled()
+        if self.cancel.is_set():
+            raise Cancelled()
+        # Reserve privately without truncating another recording or stale recovery file.
+        fd = os.open(self.partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        os.close(fd)
+        self.owns_partial = True
 
         self.pipeline = Gst.Pipeline.new("recorder")
         self.appsrc = self._element(
@@ -206,20 +319,32 @@ class Recorder:
             caps=Gst.Caps.from_string(
                 f"video/x-raw,format=RGBA,width={width},height={height},framerate={fps}/1"),
             max_bytes=8 * 1024 * 1024, block=True)
-        video = [self.appsrc, self._element("queue"), self._element("videoconvert"),
+        compatible = self._element("capsfilter", caps=Gst.Caps.from_string("video/x-raw,format=I420"))
+        if region is not None:
+            rx, ry, rw, rh = region
+            crop = {"left": rx, "top": ry,
+                    "right": width - rx - rw + (rw % 2),
+                    "bottom": height - ry - rh + (rh % 2)}
+            out_width, out_height = rw - (rw % 2), rh - (rh % 2)
+        else:
+            crop = {"right": -(width % 2), "bottom": -(height % 2)}
+            out_width, out_height = width, height
+        video = [self.appsrc, self._element("queue"),
+                 self._element("videobox", **crop),
+                 self._element("videoconvert"), compatible,
                  self._element("x264enc", speed_preset="ultrafast", tune="zerolatency",
                                key_int_max=60),
                  self._element("h264parse")]
         mux = self._element("mp4mux", name="mux")
         sink = self._element("filesink", location=self.partial, sync=False)
-        mux.link(sink)
+        self._link(mux, sink)
         for first, second in zip(video, video[1:]):
             if not first.link(second):
                 raise RuntimeError(f"could not link {first.get_name()} to {second.get_name()}")
-        video[-1].link(mux)
+        self._link(video[-1], mux)
         audio_elements = self._audio(audio)
         if audio_elements:
-            audio_elements[-1].link(mux)
+            self._link(audio_elements[-1], mux)
 
         self.capture_process = subprocess.Popen(
             [self.capture, "--target", str(node)],
@@ -227,25 +352,28 @@ class Recorder:
         self.started_at = time.monotonic()
         if self.pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
             raise RuntimeError("the encoder did not start")
-        thread = threading.Thread(target=self._watch_bus, daemon=True)
-        thread.start()
+        self.watcher = threading.Thread(target=self._watch_bus, daemon=True)
+        self.watcher.start()
         self.reader = threading.Thread(target=self._read, args=(width, height), daemon=True)
         self.reader.start()
-        event(type="started", path=path, width=width, height=height, node=node)
-        if duration:
-            GLib.timeout_add_seconds(int(duration), lambda: (threading.Thread(
-                target=self.stop, daemon=True).start(), False)[1])
+        event(type="started", path=path, width=out_width, height=out_height, node=node,
+              region=list(region) if region else None)
 
     def _watch_bus(self):
         bus = self.pipeline.get_bus() if self.pipeline else None
-        while bus and not self.stopping:
+        while bus and not self.finished.is_set():
             message = bus.timed_pop_filtered(200 * Gst.MSECOND,
-                                             Gst.MessageType.ERROR | Gst.MessageType.WARNING)
+                                             Gst.MessageType.ERROR | Gst.MessageType.WARNING | Gst.MessageType.EOS)
             if message is None:
                 continue
             if message.type == Gst.MessageType.ERROR:
                 error, debug = message.parse_error()
-                event(type="error", message=f"{error.message} {debug or ''}".strip())
+                self.failure = f"{error.message} {debug or ''}".strip()
+                self.eos.set()
+                break
+            elif message.type == Gst.MessageType.EOS:
+                self.eos.set()
+                break
             else:
                 warning, _ = message.parse_warning()
                 event(type="warning", message=warning.message)
@@ -266,28 +394,55 @@ class Recorder:
     def _read(self, width, height):
         stream = self.capture_process.stdout
         size = width * height * 4
-        while True:
+        while not self.stopping:
             header = self._read_exact(stream, HEADER_SIZE)
             if header is None:
                 break
-            magic, w, h, _stride, _format, _pts = struct.unpack("<IIIIIQ", header)
-            if magic != MAGIC or w != width or h != height:
+            magic, w, h, stride, format_, _pts = struct.unpack("<IIIIIQ", header)
+            if magic != MAGIC or w != width or h != height or stride != width * 4 or format_ != 11:
+                self.failure = "invalid capture frame header"
                 break
             frame = self._read_exact(stream, size)
             if frame is None:
                 break
+            self.last_frame_at = time.monotonic()
             self._push(frame)
+        if not self.stopping and not self.failure:
+            self.failure = "capture stream ended unexpectedly"
 
     def _push(self, frame):
         if not self.appsrc or self.stopping or self.paused_at is not None:
             return
         buffer = Gst.Buffer.new_wrapped(frame)
         # The session clock, shared with the audio sources, keeps them together.
-        elapsed = time.monotonic() - (self.started_at or time.monotonic()) - self.paused_total
-        buffer.pts = buffer.dts = max(0, int(elapsed * Gst.SECOND))
-        buffer.duration = int(Gst.SECOND / 30)
-        self.appsrc.emit("push-buffer", buffer)
+        clock = self.pipeline.get_clock()
+        if clock is None:
+            return
+        pts = max(0, clock.get_time() - self.pipeline.get_base_time())
+        if self.last_pts is not None and pts - self.last_pts < Gst.SECOND / self.fps:
+            return
+        buffer.pts = buffer.dts = pts
+        buffer.duration = int(Gst.SECOND / self.fps)
+        result = self.appsrc.emit("push-buffer", buffer)
+        if result != Gst.FlowReturn.OK:
+            if not self.stopping:
+                self.failure = f"encoder rejected frame: {result.value_nick}"
+            return
+        self.last_pts = pts
         self.pushed += 1
+
+    def elapsed(self):
+        if self.started_at is None:
+            return 0
+        return max(0, (self.paused_at or time.monotonic()) - self.started_at - self.paused_total)
+
+    def tick(self):
+        if (self.pipeline and self.started_at is not None and
+                time.monotonic() - (self.last_frame_at or self.started_at) > 15):
+            self.failure = "capture source stopped delivering frames"
+        if self.pipeline and (self.failure or
+                              (self.duration is not None and self.elapsed() >= self.duration)):
+            self.stop()
 
     def pause(self):
         if not self.pipeline or self.paused_at is not None:
@@ -305,35 +460,75 @@ class Recorder:
         event(type="resumed")
 
     def stop(self):
+        with self.lock:
+            self._stop()
+
+    def _stop(self):
         if not self.pipeline or self.stopping:
+            self.cancel.clear()
             return
+        seconds = self.elapsed()
+        if self.paused_at is not None:
+            self.resume()
         self.stopping = True
-        seconds = time.monotonic() - (self.started_at or time.monotonic()) - self.paused_total
+        event(type="saving")
+        # The reader must be drained before EOS so no buffer follows it.
         if self.capture_process:
             self.capture_process.terminate()
             try:
                 self.capture_process.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 self.capture_process.kill()
+                self.capture_process.wait()
         if self.reader:
             self.reader.join(timeout=3)
         # End the whole pipeline: live audio sources never end on their own.
-        self.pipeline.send_event(Gst.Event.new_eos())
-        bus = self.pipeline.get_bus()
-        bus.timed_pop_filtered(5 * Gst.SECOND, Gst.MessageType.EOS | Gst.MessageType.ERROR)
-        self.pipeline.set_state(Gst.State.NULL)
-        self.pipeline = None
-        self.appsrc = None
+        if not self.failure:
+            if not self.pipeline.send_event(Gst.Event.new_eos()) or not self.eos.wait(8):
+                self.failure = "encoder did not finalize before the deadline"
+        self._cleanup()
+        if self.failure or not self.pushed:
+            if not self.pushed and os.path.exists(self.partial):
+                os.unlink(self.partial)
+            event(type="error", message=self.failure or "no frames were captured",
+                  partial=self.partial if os.path.exists(self.partial) else None)
+            self.cancel.clear()
+            return
+        # link is atomic and refuses to replace an existing destination.
+        try:
+            with open(self.partial, "rb") as file:
+                os.fsync(file.fileno())
+            os.link(self.partial, self.path)
+            os.unlink(self.partial)
+        except OSError as error:
+            event(type="error", message=str(error), partial=self.partial)
+            self.cancel.clear()
+            return
+        self.owns_partial = False
+        self.cancel.clear()
+        event(type="saved", path=self.path, seconds=round(seconds, 2), frames=self.pushed)
+
+    def _cleanup(self):
+        self.finished.set()
+        if self.pipeline:
+            self.pipeline.set_state(Gst.State.NULL)
+        if self.capture_process:
+            if self.capture_process.poll() is None:
+                self.capture_process.terminate()
+                try:
+                    self.capture_process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    self.capture_process.kill()
+                    self.capture_process.wait()
+            if self.reader:
+                self.reader.join(timeout=3)
+            self.capture_process.stdout.close()
+        if self.watcher:
+            self.watcher.join(timeout=1)
         if self.portal:
             self.portal.close()
-            self.portal = None
-        if not self.pushed:
-            if os.path.exists(self.partial):
-                os.unlink(self.partial)
-            event(type="error", message="no frames were captured")
-            return
-        os.replace(self.partial, self.path)
-        event(type="saved", path=self.path, seconds=round(seconds, 2), frames=self.pushed)
+        self.pipeline = self.appsrc = self.capture_process = self.portal = None
+        self.reader = self.watcher = None
 
 
 def main():
@@ -346,65 +541,68 @@ def main():
     if len(args) >= 2 and args[0] == "--capture":
         capture = args[1]
     recorder = Recorder(capture)
-    loop = GLib.MainLoop()
-
-    threads = []
-
-    def background(function):
-        def run():
-            try:
-                function()
-            except Exception as error:
-                event(type="error", message=str(error))
-        thread = threading.Thread(target=run, daemon=True)
-        threads.append(thread)
-        thread.start()
-
-    def quit_when_idle():
-        # Standard input may close right after a start command; the recording
-        # still has to finish and save before the daemon leaves.
-        if any(thread.is_alive() for thread in threads) or recorder.pipeline is not None:
-            GLib.timeout_add(200, quit_when_idle)
-            return False
-        loop.quit()
-        return False
+    commands = queue.Queue()
 
     def dispatch(line):
+        command = json.loads(line)
+        if not isinstance(command, dict):
+            raise ValueError("commands must be JSON objects")
+        name = command.get("cmd")
+        if name == "start":
+            recorder.start(
+                command.get("path") or default_path(), command.get("audio", "system"),
+                command.get("fps", 30), command.get("duration"),
+                command.get("source", "monitor"), command.get("countdown", 0),
+                command.get("region"))
+        elif name == "stop":
+            recorder.stop()
+        elif name == "pause":
+            recorder.pause()
+        elif name == "resume":
+            recorder.resume()
+        elif name == "quit":
+            recorder.stop()
+            return False
+        else:
+            raise ValueError(f"unknown command {name!r}")
+        return True
+
+    def submit(line):
         try:
             command = json.loads(line)
+            if isinstance(command, dict) and command.get("cmd") in ("stop", "quit"):
+                recorder.cancel.set()
         except ValueError:
-            event(type="error", message="commands are JSON lines")
-            return
-        name = command.get("cmd")
-        try:
-            if name == "start":
-                background(lambda: recorder.start(
-                    command.get("path") or default_path(), command.get("audio", "system"),
-                    int(command.get("fps", 30)), command.get("duration")))
-            elif name == "stop":
-                background(recorder.stop)
-            elif name == "pause":
-                recorder.pause()
-            elif name == "resume":
-                recorder.resume()
-            elif name == "quit":
-                background(recorder.stop)
-                loop.quit()
-            else:
-                event(type="error", message=f"unknown command {name!r}")
-        except Exception as error:  # the plugin must hear about every failure
-            event(type="error", message=str(error))
+            pass
+        commands.put(line)
 
     def read_stdin():
         for line in sys.stdin:
-            GLib.idle_add(dispatch, line.strip())
-        GLib.idle_add(quit_when_idle)
+            submit(line.strip())
+        # Closing the controller must finalize the recording, never orphan it.
+        submit('{"cmd":"quit"}')
 
     threading.Thread(target=read_stdin, daemon=True).start()
-    signal.signal(signal.SIGTERM, lambda *_: GLib.idle_add(loop.quit))
+    signal.signal(signal.SIGTERM, lambda *_: submit('{"cmd":"quit"}'))
+    signal.signal(signal.SIGINT, lambda *_: submit('{"cmd":"quit"}'))
     event(type="ready")
-    loop.run()
-    recorder.stop()
+    try:
+        while True:
+            try:
+                line = commands.get(timeout=0.1)
+            except queue.Empty:
+                recorder.tick()
+                continue
+            try:
+                if dispatch(line) is False:
+                    break
+            except Cancelled:
+                event(type="cancelled")
+            except Exception as error:
+                event(type="error", message=str(error))
+            recorder.tick()
+    finally:
+        recorder.stop()
     return 0
 
 

@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { transition, elapsedSeconds, canStart, normalizeRegion } from "./state.ts";
+
+test("region normalizes any drag direction to whole pixels", () => {
+  assert.deepEqual(normalizeRegion(50.2, 40.6, 10.1, 90.4), {x:10, y:41, width:40, height:49});
+  assert.deepEqual(normalizeRegion(10, 10, 10, 10), {x:10, y:10, width:0, height:0});
+});
+
+test("pause freezes elapsed time and resume excludes the pause", () => {
+  let state = transition({status:"picking"}, {type:"started",path:"video.mp4"}, 1000);
+  state = transition(state, {type:"paused"}, 4000);
+  assert.equal(elapsedSeconds(state, 9000), 3);
+  state = transition(state, {type:"resumed"}, 9000);
+  assert.equal(elapsedSeconds(state, 10000), 4);
+});
+
+test("saving and countdown cannot start another recording", () => {
+  for (const status of ["picking","countdown","recording","paused","saving"])
+    assert.equal(canStart({status}), false);
+  assert.equal(canStart({status:"idle"}), true);
+});
+
+test("cancellation clears busy state without a failure", () => {
+  assert.deepEqual(transition({status:"picking"}, {type:"cancelled"}, 0), {status:"idle"});
+});
+
+test("errors clear the timer and retain recovery path", () => {
+  const state = transition({status:"saving",since:1000}, {type:"error",message:"disk full",partial:"a.part"}, 3000);
+  assert.equal(state.status, "idle");
+  assert.equal(state.since, undefined);
+  assert.match(state.error, /disk full/);
+  assert.match(state.error, /a.part/);
+});
