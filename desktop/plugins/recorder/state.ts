@@ -14,6 +14,18 @@ export interface State {
 
 export const canStart = (state: State): boolean => state.status === "idle";
 
+export interface AnnotationPoint { t: number; x: number; y: number; stroke: number; }
+
+/** The metadata sidecar saved beside a recording: every pen point with its
+ * recording-time offset, so annotations can be replayed or burned in later. */
+export function annotationsDocument(recording: string, output: string, width: number, height: number,
+                                    points: readonly AnnotationPoint[]) {
+  return {
+    version: 1, recording, output, width, height,
+    points: points.map(p => ({t: Number(p.t.toFixed(3)), x: p.x, y: p.y, stroke: p.stroke})),
+  };
+}
+
 export interface Region { x: number; y: number; width: number; height: number; }
 
 /** The rectangle between two drag points, in whole pixels. */

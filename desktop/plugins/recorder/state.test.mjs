@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { transition, elapsedSeconds, canStart, normalizeRegion } from "./state.ts";
+import { transition, elapsedSeconds, canStart, normalizeRegion, annotationsDocument } from "./state.ts";
+
+test("annotations document carries timestamps for replay", () => {
+  const doc = annotationsDocument("a/b.mp4", "DP-1", 1920, 1080, [
+    {t: 1.23456, x: 10, y: 20, stroke: 0}, {t: 1.3, x: 16, y: 24, stroke: 0}, {t: 4, x: 5, y: 5, stroke: 1}]);
+  assert.deepEqual(doc, {version:1, recording:"a/b.mp4", output:"DP-1", width:1920, height:1080,
+    points:[{t:1.235,x:10,y:20,stroke:0},{t:1.3,x:16,y:24,stroke:0},{t:4,x:5,y:5,stroke:1}]});
+});
 
 test("region normalizes any drag direction to whole pixels", () => {
   assert.deepEqual(normalizeRegion(50.2, 40.6, 10.1, 90.4), {x:10, y:41, width:40, height:49});

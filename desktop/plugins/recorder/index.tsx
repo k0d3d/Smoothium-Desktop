@@ -1,10 +1,14 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Rect, Screen, Text, useKeyboardGrab, type StageDragEvent } from "smoothium";
+import { encodePng, Image, Rect, Screen, screenshot, Text, useKeyboardGrab, type StageDragEvent } from "smoothium";
 import helper from "../../system/helpers/recorderd.py?url";
 import type { DesktopPlugin, OverlayProps, ServiceProps, SurfaceProps } from "../../shell/Plugins.js";
-import { canStart, elapsedSeconds, normalizeRegion, transition, type Region, type State } from "./state.js";
+import { annotationsDocument, canStart, elapsedSeconds, normalizeRegion, transition,
+  type AnnotationPoint, type Region, type State } from "./state.js";
 
 /*
  * The recorder's state lives here because the Quick controls sheet, the
@@ -31,6 +35,52 @@ function useRecorder(): State {
   return useSyncExternalStore(subscribe, () => state);
 }
 
+/* Pen strokes live here (not in the HUD) so they survive HUD remounts and can
+ * be written out beside the recording when it saves. */
+let strokePoints: AnnotationPoint[] = [];
+let strokeSeq = 0;
+let annotationFrame = { output: "", width: 0, height: 0 };
+const strokeListeners = new Set<() => void>();
+function notifyStrokes(): void { for (const l of strokeListeners) l(); }
+function subscribeStrokes(listener: () => void): () => void {
+  strokeListeners.add(listener);
+  return () => { strokeListeners.delete(listener); };
+}
+function clearStrokes(): void { strokePoints = []; strokeSeq = 0; notifyStrokes(); }
+
+function saveAnnotationMetadata(recording: string): void {
+  if (!strokePoints.length) return;
+  const file = recording.replace(/\.mp4$/i, ".annotations.json");
+  const doc = annotationsDocument(recording, annotationFrame.output,
+                                  annotationFrame.width, annotationFrame.height, strokePoints);
+  try {
+    writeFileSync(file, JSON.stringify(doc, null, 2) + "\n", {mode: 0o600});
+  } catch (error) {
+    console.warn("[recorder] could not save annotation metadata:", error);
+  }
+  clearStrokes();
+}
+
+/** The recording library: finished MP4s (newest first) beside any exports. */
+function recordingLibrary(): Array<{path: string; name: string; bytes: number; mtime: number; strokes: number}> {
+  const dir = join(process.env.XDG_VIDEOS_DIR || join(homedir(), "Videos"), "Smoothium");
+  try {
+    return readdirSync(dir)
+      .filter(name => name.endsWith(".mp4"))
+      .map(name => {
+        const path = join(dir, name);
+        const { size, mtimeMs } = statSync(path);
+        let strokes = 0;
+        try { strokes = (JSON.parse(readFileSync(path.replace(/\.mp4$/i, ".annotations.json"), "utf8")).points ?? []).length; } catch {}
+        return {path, name, bytes: size, mtime: mtimeMs, strokes};
+      })
+      .sort((a, b) => b.mtime - a.mtime)
+      .slice(0, 8);
+  } catch {
+    return [];
+  }
+}
+
 let daemonProcess: ChildProcessWithoutNullStreams | null = null;
 
 /** Start the recording engine on first use and keep it for the session. */
@@ -48,8 +98,11 @@ function daemon(): ChildProcessWithoutNullStreams {
     }
     state = transition(state, message);
     for (const listener of listeners) listener();
-    if (message.type === "saved") {
+    if (message.type === "started") {
+      clearStrokes();
+    } else if (message.type === "saved") {
       const path = String(message.path);
+      saveAnnotationMetadata(path);
       notifyUser?.({ title: "Recording saved", body: path }, { always: true });
     } else if (message.type === "exported") {
       notifyUser?.({ title: "Export saved", body: String(message.path) }, { always: true });
@@ -119,10 +172,10 @@ function toggleRecording(settings: Record<string, unknown>): void {
   else startRecording(settings);
 }
 
-function exportRecording(format: "webm" | "gif", trimStart: number): void {
-  if (state.status !== "idle" || !state.path) return;
+function exportRecording(format: "webm" | "gif", trimStart: number, path: string | undefined = state.path): void {
+  if (state.status !== "idle" || !path) return;
   update({ status: "exporting", error: undefined });
-  send({ cmd: "export", path: state.path, format, start: trimStart });
+  send({ cmd: "export", path, format, start: trimStart });
 }
 
 /** Pause/resume only: when idle (or busy) this is a no-op and never starts the engine. */
@@ -160,6 +213,8 @@ function RecorderSheet({ tokens, Action, settings, setSetting, setHeight, close 
   const recorder = useRecorder();
   const elapsed = useElapsed(recorder);
   const [trim, setTrim] = useState(0);
+  const [view, setView] = useState<"controls" | "library">("controls");
+  const library = view === "library" ? recordingLibrary() : [];
   const recording = recorder.status === "recording" || recorder.status === "paused";
   const busy = recorder.status !== "idle" && !recording;
   const audio = String(settings.audio ?? "system");
@@ -173,13 +228,46 @@ function RecorderSheet({ tokens, Action, settings, setSetting, setHeight, close 
   const detail = recording && recorder.path ? recorder.path.split("/").at(-1) : undefined;
 
   useEffect(() => {
-    setHeight?.(350);
-  }, [setHeight, recorder.error]);
+    setHeight?.(view === "library" ? Math.min(350, 64 + Math.max(1, library.length) * 48) : 350);
+  }, [setHeight, recorder.error, view, library.length]);
+
+  if (view === "library") return <>
+    <Text y={0} width={width - 110} maxLines={1} {...type.header} color={color.text} interactive={false}>
+      Recording library
+    </Text>
+    <Action x={width - 96} y={-6} width={96} height={36} press={() => setView("controls")}>
+      <Text y={9} width={96} align="center" {...type.label} color={color.text} interactive={false}>Controls</Text>
+    </Action>
+    {library.length ? library.map((item, i) =>
+      <Rect key={item.path} y={52 + i * 48} width={width} height={44} radius={radius.container}
+        fill={color.surface} interactive={false}>
+        <Text x={10} y={4} width={206} maxLines={1} {...type.caption} font={type.mono}
+          color={color.text} interactive={false}>{item.name}</Text>
+        <Text x={10} y={24} width={206} maxLines={1} {...type.caption} color={color.textSecondary}
+          interactive={false}>
+          {`${(item.bytes / 1048576).toFixed(1)} MB · ${new Date(item.mtime).toLocaleDateString()}${item.strokes ? ` · ${item.strokes} strokes` : ""}`}
+        </Text>
+        <Action x={222} y={4} width={54} height={36} disabled={recorder.status !== "idle"}
+          press={() => exportRecording("webm", trim, item.path)}>
+          <Text y={9} width={54} align="center" {...type.label} color={color.text} interactive={false}>WebM</Text>
+        </Action>
+        <Action x={282} y={4} width={54} height={36} disabled={recorder.status !== "idle"}
+          press={() => exportRecording("gif", trim, item.path)}>
+          <Text y={9} width={54} align="center" {...type.label} color={color.text} interactive={false}>GIF</Text>
+        </Action>
+      </Rect>) : (
+      <Text y={64} width={width} {...type.caption} color={color.textSecondary} interactive={false}>
+        No recordings yet — finished MP4s land in ~/Videos/Smoothium
+      </Text>)}
+  </>;
 
   return <>
-    <Text y={0} width={width} maxLines={1} {...type.header} color={color.text} interactive={false}>
+    <Text y={0} width={width - 110} maxLines={1} {...type.header} color={color.text} interactive={false}>
       {status}
     </Text>
+    <Action x={width - 96} y={-6} width={96} height={36} press={() => setView("library")}>
+      <Text y={9} width={96} align="center" {...type.label} color={color.text} interactive={false}>Library</Text>
+    </Action>
     {detail && <Text y={26} width={width} maxLines={1} {...type.caption} font={type.mono}
       color={color.textSecondary} interactive={false}>{detail}</Text>}
     {recorder.error && <Text y={26} width={width} maxLines={2} {...type.caption}
@@ -288,8 +376,32 @@ function RecorderHUD({target, blocked, tokens, Action, settings}: OverlayProps) 
   const selecting = useSyncExternalStore(subscribeRegion, () => selectingRegion);
   const [box, setBox] = useState<Region | undefined>(undefined);
   const [annotating, setAnnotating] = useState(false);
-  const [strokes, setStrokes] = useState<Array<{x: number; y: number}>>([]);
-  useEffect(() => { setAnnotating(false); setStrokes([]); }, [recorder.since]);
+  const [frozen, setFrozen] = useState("");
+  const points = useSyncExternalStore(subscribeStrokes, () => strokePoints);
+  useEffect(() => { setAnnotating(false); setFrozen(""); }, [recorder.since]);
+
+  async function toggleAnnotate(): Promise<void> {
+    if (annotating) {
+      setAnnotating(false);
+      if (frozen) { try { unlinkSync(frozen); } catch {} setFrozen(""); }
+      return;
+    }
+    if (!target) return;
+    try {
+      /* Freeze the current frame: capture it, show it back as a still, and
+       * draw over the still. This layer is not capture-excluded, so the
+       * recording holds the frozen frame (with your strokes) until you are
+       * done, then continues live. */
+      const shot = await screenshot({output: target.name});
+      const file = join(tmpdir(), `smoothium-pen-${process.pid}.png`);
+      writeFileSync(file, await encodePng(shot), {mode: 0o600});
+      annotationFrame = {output: target.name, width: target.width, height: target.height};
+      setFrozen(file);
+      setAnnotating(true);
+    } catch (error) {
+      console.warn("[recorder] could not capture the frame to annotate:", error);
+    }
+  }
   useKeyboardGrab(selecting && !blocked ? ({pressed, key}) => {
     if (pressed && key === "Escape") { setSelectingRegion(false); setBox(undefined); }
   } : null);
@@ -331,29 +443,32 @@ function RecorderHUD({target, blocked, tokens, Action, settings}: OverlayProps) 
   const label = recorder.status === "countdown" ? `-${recorder.countdown}s`
     : recorder.status === "saving" ? "Saving"
     : formatElapsed(elapsed);
-  const width = Math.min(400 + (strokes.length ? 56 : 0), target.width - 24);
+  const width = Math.min(400 + (points.length ? 56 : 0), target.width - 24);
   let bx = width - 8;
   const stopW = 62; bx -= stopW;
   const stopX = bx; bx -= 6;
   const penW = 46; bx -= penW;
   const penX = bx; bx -= 6;
   let clearX = -1;
-  if (strokes.length) { bx -= 52; clearX = bx; bx -= 6; }
+  if (points.length) { bx -= 52; clearX = bx; bx -= 6; }
   const pauseW = 56; bx -= pauseW;
   const pauseX = bx;
   function annotateDrag(e: StageDragEvent, done = false) {
     if (done) return;
     const x = Math.round(e.x + (e.grabX ?? 0)), y = Math.round(e.y + (e.grabY ?? 0));
-    setStrokes(old => {
-      const last = old[old.length - 1];
-      return !last || Math.abs(last.x - x) + Math.abs(last.y - y) >= 6 ? [...old, {x, y}] : old;
-    });
+    const last = strokePoints[strokePoints.length - 1];
+    if (!last || last.stroke !== strokeSeq || Math.abs(last.x - x) + Math.abs(last.y - y) >= 6) {
+      strokePoints = [...strokePoints, {t: elapsed, x, y, stroke: strokeSeq}];
+      notifyStrokes();
+    }
   }
   return <>
-    {strokes.length > 0 && <Screen output={target.name}>
-      {annotating && <Rect width={target.width} height={target.height} fill="transparent"
-        cursor="crosshair" draggable onDrag={e => annotateDrag(e)} onDragEnd={e => annotateDrag(e, true)} />}
-      {strokes.map((p, i) =>
+    {annotating && frozen && <Screen output={target.name}>
+      <Image src={frozen} width={target.width} height={target.height} fit="fill" interactive={false} />
+      <Rect width={target.width} height={target.height} fill="transparent" cursor="crosshair" draggable
+        onDragStart={() => { strokeSeq++; }}
+        onDrag={e => annotateDrag(e)} onDragEnd={e => annotateDrag(e, true)} />
+      {points.map((p, i) =>
         <Rect key={i} x={p.x - 4} y={p.y - 4} width={8} height={8} radius={radius.pill}
           fill={color.danger} interactive={false} />)}
     </Screen>}
@@ -377,15 +492,15 @@ function RecorderHUD({target, blocked, tokens, Action, settings}: OverlayProps) 
           {recorder.status === "paused" ? "Resume" : "Pause"}
         </Text>
       </Action>
-      {clearX >= 0 && <Action x={clearX} y={8} width={52} height={36} press={() => setStrokes([])}>
+      {clearX >= 0 && <Action x={clearX} y={8} width={52} height={36} press={clearStrokes}>
         <Text y={9} width={52} align="center" {...type.label} color={color.text} interactive={false}>Clear</Text>
       </Action>}
       <Action x={penX} y={8} width={penW} height={36} active={annotating} disabled={!running}
-        press={() => setAnnotating(a => !a)}>
+        press={() => void toggleAnnotate()}>
         <Text y={9} width={penW} align="center" {...type.label} color={color.text} interactive={false}>Pen</Text>
       </Action>
       <Action x={stopX} y={8} width={stopW} height={36}
-        disabled={recorder.status === "saving"} press={() => { setAnnotating(false); setStrokes([]); stopRecording(); }}>
+        disabled={recorder.status === "saving"} press={() => { setAnnotating(false); stopRecording(); }}>
         <Text y={9} width={stopW} align="center" {...type.label} color={color.text} interactive={false}>
           {running ? "Stop" : "Cancel"}
         </Text>
