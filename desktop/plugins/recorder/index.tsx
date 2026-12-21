@@ -51,6 +51,10 @@ function daemon(): ChildProcessWithoutNullStreams {
     if (message.type === "saved") {
       const path = String(message.path);
       notifyUser?.({ title: "Recording saved", body: path }, { always: true });
+    } else if (message.type === "exported") {
+      notifyUser?.({ title: "Export saved", body: String(message.path) }, { always: true });
+    } else if (message.type === "warning") {
+      console.debug("[recorder]", message.message);
     } else if (message.type === "error") {
       notifyUser?.({ title: "Recording failed", body: state.error }, { always: true });
     }
@@ -86,6 +90,7 @@ function startRecording(settings: Record<string, unknown>): void {
   const region = settings.region as Region | undefined;
   send({ cmd: "start", audio:settings.audio ?? "system", fps:settings.fps ?? 30,
     source:settings.source ?? "monitor", countdown:settings.countdown ?? 3,
+    encoder:settings.encoder ?? "auto",
     ...(region ? { region } : {}) });
 }
 
@@ -109,10 +114,18 @@ function stopRecording(): void {
 }
 
 function toggleRecording(settings: Record<string, unknown>): void {
+  if (state.status === "exporting") return;
   if (state.status !== "idle") stopRecording();
   else startRecording(settings);
 }
 
+function exportRecording(format: "webm" | "gif", trimStart: number): void {
+  if (state.status !== "idle" || !state.path) return;
+  update({ status: "exporting", error: undefined });
+  send({ cmd: "export", path: state.path, format, start: trimStart });
+}
+
+/** Pause/resume only: when idle (or busy) this is a no-op and never starts the engine. */
 function togglePause(): void {
   if (state.status === "recording") send({cmd:"pause"});
   else if (state.status === "paused") send({cmd:"resume"});
@@ -146,6 +159,7 @@ function RecorderSheet({ tokens, Action, settings, setSetting, setHeight, close 
   const { color, radius, type } = tokens;
   const recorder = useRecorder();
   const elapsed = useElapsed(recorder);
+  const [trim, setTrim] = useState(0);
   const recording = recorder.status === "recording" || recorder.status === "paused";
   const busy = recorder.status !== "idle" && !recording;
   const audio = String(settings.audio ?? "system");
@@ -154,7 +168,8 @@ function RecorderSheet({ tokens, Action, settings, setSetting, setHeight, close 
   const status = recording ? `${formatElapsed(elapsed)} · ${recorder.status === "paused" ? "Paused" : "Recording"}`
     : recorder.status === "picking" ? "Choose what to share in the picker"
     : recorder.status === "countdown" ? `Recording in ${recorder.countdown}…`
-    : recorder.status === "saving" ? "Saving the recording…" : "Ready to record";
+    : recorder.status === "saving" ? "Saving the recording…"
+    : recorder.status === "exporting" ? "Exporting…" : "Ready to record";
   const detail = recording && recorder.path ? recorder.path.split("/").at(-1) : undefined;
 
   useEffect(() => {
@@ -193,20 +208,30 @@ function RecorderSheet({ tokens, Action, settings, setSetting, setHeight, close 
       press={() => { close?.(); setSelectingRegion(true); }}>
       <Text y={13} width={110} align="center" {...type.label} color={color.text} interactive={false}>Region…</Text>
     </Action>
-    <Action y={198} width={169} height={44} disabled={!canStart(recorder)}
+    <Action y={198} width={110} height={44} disabled={!canStart(recorder)}
       press={() => void setSetting?.("fps", Number(settings.fps ?? 30) === 30 ? 60 : 30)}>
-      <Text y={13} width={169} align="center" {...type.label} color={color.text} interactive={false}>
+      <Text y={13} width={110} align="center" {...type.label} color={color.text} interactive={false}>
         {String(settings.fps ?? 30)} fps
       </Text>
     </Action>
-    <Action x={175} y={198} width={169} height={44} disabled={!canStart(recorder)}
+    <Action x={116} y={198} width={110} height={44} disabled={!canStart(recorder)}
       press={() => void setSetting?.("countdown", Number(settings.countdown ?? 3) ? 0 : 3)}>
-      <Text y={13} width={169} align="center" {...type.label} color={color.text} interactive={false}>
+      <Text y={13} width={110} align="center" {...type.label} color={color.text} interactive={false}>
         Delay: {String(settings.countdown ?? 3)}s
       </Text>
     </Action>
+    <Action x={232} y={198} width={110} height={44} disabled={!canStart(recorder)}
+      press={() => {
+        const encoders = ["auto", "software", "hardware"];
+        const next = encoders[(encoders.indexOf(String(settings.encoder ?? "auto")) + 1) % 3];
+        void setSetting?.("encoder", next);
+      }}>
+      <Text y={13} width={110} align="center" {...type.label} color={color.text} interactive={false}>
+        Encoder: {String(settings.encoder ?? "auto")}
+      </Text>
+    </Action>
     <Action y={254} width={width} height={44} active={recording || !busy}
-      disabled={recorder.status === "saving"} press={() => {
+      disabled={recorder.status === "saving" || recorder.status === "exporting"} press={() => {
         if (!canStart(recorder)) stopRecording();
         else { close?.(); startRecording(settings); }
       }}>
@@ -222,6 +247,23 @@ function RecorderSheet({ tokens, Action, settings, setSetting, setHeight, close 
         {recorder.status === "paused" ? "Resume recording" : "Pause recording"}
       </Text>
     </Action>}
+    {!recording && recorder.path && <>
+      <Action y={306} width={110} height={44} disabled={recorder.status === "exporting"}
+        press={() => exportRecording("webm", trim)}>
+        <Text y={13} width={110} align="center" {...type.label} color={color.text} interactive={false}>
+          {recorder.status === "exporting" ? "Exporting…" : "WebM"}
+        </Text>
+      </Action>
+      <Action x={116} y={306} width={110} height={44} disabled={recorder.status === "exporting"}
+        press={() => exportRecording("gif", trim)}>
+        <Text y={13} width={110} align="center" {...type.label} color={color.text} interactive={false}>GIF</Text>
+      </Action>
+      <Action x={232} y={306} width={110} height={44} press={() => setTrim(t => t === 0 ? 5 : t === 5 ? 15 : 0)}>
+        <Text y={13} width={110} align="center" {...type.label} color={color.text} interactive={false}>
+          Trim +{trim}s
+        </Text>
+      </Action>
+    </>}
   </>;
 }
 

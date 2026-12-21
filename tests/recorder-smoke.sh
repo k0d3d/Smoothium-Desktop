@@ -23,6 +23,9 @@ echo "--- recorder log ---"
 cat "$dir/recorder.log"
 grep -q '"type": "started"' "$dir/recorder.log"
 grep -q '"type": "saved"' "$dir/recorder.log"
+grep -q '"type": "exported"' "$dir/recorder.log"
+test -s "$dir/recording.webm"
+ffprobe -hide_banner -v error -show_entries stream=codec_name -of csv=p=0 "$dir/recording.webm" | grep -qx vp9
 ! grep -q '"type": "error"' "$dir/recorder.log"
 test -s "$dir/recording.mp4"
 # No half-written file is left behind.

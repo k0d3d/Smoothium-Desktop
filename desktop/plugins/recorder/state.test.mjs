@@ -21,6 +21,14 @@ test("saving and countdown cannot start another recording", () => {
   assert.equal(canStart({status:"idle"}), true);
 });
 
+test("exporting blocks starting and keeps the source recording", () => {
+  let state = transition({status:"idle", path:"a.mp4", seconds:12}, {type:"exporting"}, 0);
+  assert.equal(state.status, "exporting");
+  assert.equal(canStart(state), false);
+  state = transition(state, {type:"exported", path:"a.webm"}, 0);
+  assert.deepEqual(state, {status:"idle", path:"a.mp4", seconds:12});
+});
+
 test("cancellation clears busy state without a failure", () => {
   assert.deepEqual(transition({status:"picking"}, {type:"cancelled"}, 0), {status:"idle"});
 });

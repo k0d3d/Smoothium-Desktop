@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import {
   acceptShare, cancelShare, Group, Image, Mirror, Rect, Screen, Text,
-  instant, scale, tween, useKeyboardGrab, useOutputs, useWindows,
+  instant, scale, tween, useKeyboardGrab, useOutputs, usePersistentState, useWindows,
   type OutputInfo, type ShareInfo,
 } from "smoothium";
 import { Icon, ScrollView } from "smoothium/ui";
-import { sources } from "../policy/shareSources.js";
+import { memoryKey, memoryValue, rememberedChoice, sources } from "../policy/shareSources.js";
 import { form, placement, theme } from "../settings.js";
 import { iconFile, useApplications } from "../system/applications.js";
 import { border, blur, color, easing, elevation, glassFill, hairline, radius, space, type } from "../ui/tokens.js";
@@ -31,7 +31,9 @@ function Request({request, output}: {request: ShareInfo; output: OutputInfo}) {
   const choices = allChoices.filter(c =>
     tab === "all" ? true : tab === "screen" ? c.key.startsWith("output:") : c.key.startsWith("window:"),
   );
-  const [selected, select] = useState(() => allChoices[0]?.key ?? "");
+  const [memory, setMemory] = usePersistentState<Record<string,string>>("desktop.share.memory", {});
+  const known = rememberedChoice(allChoices, windows, memory[memoryKey(request.app)] ?? "");
+  const [selected, select] = useState(() => known || (allChoices[0]?.key ?? ""));
   const choice = choices.find(c => c.key === selected) ?? choices[0];
   const index = choice ? choices.indexOf(choice) : -1;
 
@@ -51,7 +53,9 @@ function Request({request, output}: {request: ShareInfo; output: OutputInfo}) {
     if (next) select(next.key);
   }
   function share(target = choice) {
-    if (target) acceptShare(request.id, target.source);
+    if (!target) return;
+    setMemory(old => ({...old, [memoryKey(request.app)]: memoryValue(target.key, windows)}));
+    acceptShare(request.id, target.source);
   }
 
   useKeyboardGrab(({pressed, key}) => {

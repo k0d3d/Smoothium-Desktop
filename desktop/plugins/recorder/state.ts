@@ -1,4 +1,4 @@
-export type Status = "idle" | "picking" | "countdown" | "recording" | "paused" | "saving";
+export type Status = "idle" | "picking" | "countdown" | "recording" | "paused" | "saving" | "exporting";
 export interface State {
   status: Status;
   path?: string;
@@ -6,6 +6,7 @@ export interface State {
   pausedAt?: number;
   pausedTotal?: number;
   countdown?: number;
+  seconds?: number;
   error?: string;
 }
 
@@ -34,7 +35,9 @@ export function transition(state: State, message: Record<string, unknown>, now =
     case "resumed": return {...state, status:"recording", pausedAt:undefined,
       pausedTotal:(state.pausedTotal ?? 0) + (state.pausedAt === undefined ? 0 : now - state.pausedAt)};
     case "saving": return {...state, status:"saving"};
-    case "saved": return {status:"idle", path:String(message.path)};
+    case "saved": return {status:"idle", path:String(message.path), seconds:Number(message.seconds)};
+    case "exporting": return {...state, status:"exporting"};
+    case "exported": return {status:"idle", path:state.path, seconds:state.seconds};
     case "cancelled": return {status:"idle"};
     case "error": return {status:"idle", error:String(message.message ?? "Recording failed") +
       (message.partial ? ` · Recovery file: ${message.partial}` : "")};

@@ -38,10 +38,10 @@ to an MP4.
 
 | Where | Action |
 | --- | --- |
-| Quick controls | Row for the plugin opens the sheet: audio, source (Display/Window/Region…), fps, countdown, Start/Stop, Pause/Resume |
+| Quick controls | Row for the plugin opens the sheet: audio, source (Display/Window/Region…), fps, countdown, encoder, Start/Stop, Pause/Resume; after a save, WebM/GIF export with a trim-start cycle |
 | `Super+Alt+R` | Start or stop recording |
-| `Super+Alt+P` | Pause or resume recording |
-| SharePicker | Choose the display or window; Enter takes the first source |
+| `Super+Alt+P` | Pause or resume an active recording only — when idle it does nothing and does not launch the recorder |
+| SharePicker | Choose the display or window; the last source picked for the requesting app is pre-selected (Enter/click still confirms) |
 | Recording HUD | Timer with Pause/Resume and Stop & save, at the bottom of the screen |
 
 ## Settings
@@ -52,13 +52,15 @@ to an MP4.
 | `countdown` | `integer` | `3` | Seconds between picking a source and recording (0–10); stop cancels |
 | `audio` | `string` | `system` | `system`, `mic`, `both` or `none` |
 | `fps` | `integer` | `30` | Frame rate (15–60) |
+| `encoder` | `string` | `auto` | `auto` (hardware VA-API/NVENC/QSV if present, else x264 with a warning), `software` (x264), or `hardware` (errors when none is available) |
 
 ## Requirements
 
 - A session where the ScreenCast portal is routed to Smoothium
   (`scripts/setup-desktop-session` does this on a seat).
 - PipeWire for the stream and audio, GStreamer with `x264enc`, `avenc_aac` and
-  `mp4mux`, and the built `smoothium-capture` helper.
+  `mp4mux`, and the built `smoothium-capture` helper. Hardware encoding needs
+  a VA-API/NVENC/QSV GStreamer element. Export needs `ffmpeg` (VP9/GIF).
 
 ## Files
 
@@ -76,5 +78,5 @@ to an MP4.
 
 ## Not yet
 
-- Source memory (re-offering the last picked display/window first),
-  hardware-encoder selection, and the editing/export phase (trim, GIF/WebM).
+- A timeline editor (beyond trim-start + WebM/GIF export), camera overlay and
+  live annotations.

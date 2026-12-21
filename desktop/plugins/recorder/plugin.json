@@ -27,6 +27,12 @@
       "default": "system",
       "choices": ["system", "mic", "both", "none"]
     },
+    "encoder": {
+      "label": "Encoder",
+      "type": "string",
+      "default": "auto",
+      "choices": ["auto", "software", "hardware"]
+    },
     "fps": {
       "label": "Frame rate",
       "type": "integer",

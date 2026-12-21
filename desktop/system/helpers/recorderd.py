@@ -10,8 +10,10 @@ output:
 
     {"cmd":"start","path":"...","audio":"system|mic|both|none",
      "fps":30,"duration":5,"source":"monitor|window","countdown":3,
+     "encoder":"auto|software|hardware",
      "region":{"x":0,"y":0,"width":640,"height":480}}
     {"cmd":"stop"}
+    {"cmd":"export","path":"...mp4","format":"webm|gif","start":0,"end":12}
     {"cmd":"pause"} / {"cmd":"resume"}
     {"cmd":"quit"}
 
@@ -20,6 +22,7 @@ output:
     {"type":"started","path":...,"width":...,"height":...}
     {"type":"paused"} / {"type":"resumed"}
     {"type":"saved","path":...,"seconds":...,"frames":...}
+    {"type":"exporting","format":...} / {"type":"exported","path":...,"format":...}
     {"type":"error","message":...}
 
 The compositor's ScreenCast backend asks the desktop which source to share, so
@@ -223,6 +226,28 @@ class Recorder:
         if not first.link(second):
             raise RuntimeError(f"could not link {first.get_name()} to {second.get_name()}")
 
+    HARDWARE_ENCODERS = ("vaapih264enc", "nvh264enc", "qsvh264enc")
+
+    @staticmethod
+    def _hardware_encoder():
+        for name in Recorder.HARDWARE_ENCODERS:
+            if Gst.ElementFactory.find(name):
+                return name
+        return None
+
+    def _choose_encoder(self, mode):
+        """Return (factory, properties, warning) for MODE."""
+        software = ("x264enc", {"speed_preset": "ultrafast", "tune": "zerolatency",
+                                "key_int_max": 60}, None)
+        if mode == "software":
+            return software
+        hardware = self._hardware_encoder()
+        if hardware:
+            return hardware, {}, None
+        if mode == "hardware":
+            raise RuntimeError("no hardware H.264 encoder (VA-API/NVENC/QSV) is available")
+        return ("x264enc", software[1], "no hardware encoder available, using x264enc (software)")
+
     @staticmethod
     def _validate_region(region):
         if region is None:
@@ -241,7 +266,7 @@ class Recorder:
         return x, y, width, height
 
     def start(self, path, audio="system", fps=30, duration=None, source="monitor",
-              countdown=0, region=None):
+              countdown=0, region=None, encoder="auto"):
         with self.lock:
             if self.pipeline or self.portal:
                 raise RuntimeError("already recording")
@@ -251,6 +276,8 @@ class Recorder:
                 raise ValueError("unknown audio source")
             if source not in ("monitor", "window"):
                 raise ValueError("unknown capture source")
+            if encoder not in ("auto", "software", "hardware"):
+                raise ValueError("unknown encoder")
             if not isinstance(countdown, int) or isinstance(countdown, bool) or not 0 <= countdown <= 10:
                 raise ValueError("countdown must be from 0 to 10 seconds")
             if duration is not None and (not isinstance(duration, (int, float))
@@ -274,7 +301,7 @@ class Recorder:
             self.eos.clear()
             self.finished.clear()
             try:
-                self._start(path, audio, fps, source, countdown, region)
+                self._start(path, audio, fps, source, countdown, region, encoder)
             except Exception:
                 self.stopping = True
                 self._cleanup()
@@ -284,7 +311,7 @@ class Recorder:
                 self.cancel.clear()
                 raise
 
-    def _start(self, path, audio, fps, source, countdown, region=None):
+    def _start(self, path, audio, fps, source, countdown, region=None, encoder="auto"):
         if self.cancel.is_set():
             raise Cancelled()
         if self.pipeline:
@@ -308,6 +335,9 @@ class Recorder:
                 raise Cancelled()
         if self.cancel.is_set():
             raise Cancelled()
+        encoder_factory, encoder_props, encoder_warning = self._choose_encoder(encoder)
+        if encoder_warning:
+            event(type="warning", message=encoder_warning)
         # Reserve privately without truncating another recording or stale recovery file.
         fd = os.open(self.partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         os.close(fd)
@@ -332,8 +362,7 @@ class Recorder:
         video = [self.appsrc, self._element("queue"),
                  self._element("videobox", **crop),
                  self._element("videoconvert"), compatible,
-                 self._element("x264enc", speed_preset="ultrafast", tune="zerolatency",
-                               key_int_max=60),
+                 self._element(encoder_factory, **encoder_props),
                  self._element("h264parse")]
         mux = self._element("mp4mux", name="mux")
         sink = self._element("filesink", location=self.partial, sync=False)
@@ -357,7 +386,7 @@ class Recorder:
         self.reader = threading.Thread(target=self._read, args=(width, height), daemon=True)
         self.reader.start()
         event(type="started", path=path, width=out_width, height=out_height, node=node,
-              region=list(region) if region else None)
+              encoder=encoder_factory, region=list(region) if region else None)
 
     def _watch_bus(self):
         bus = self.pipeline.get_bus() if self.pipeline else None
@@ -443,6 +472,54 @@ class Recorder:
         if self.pipeline and (self.failure or
                               (self.duration is not None and self.elapsed() >= self.duration)):
             self.stop()
+
+    def export_recording(self, path, format_, start=0, end=None):
+        """Export (optionally trimmed) WebM/GIF beside PATH; returns the new file."""
+        if format_ not in ("webm", "gif"):
+            raise ValueError("export format must be webm or gif")
+        for label, value in (("start", start), ("end", end)):
+            if value is not None and (not isinstance(value, (int, float))
+                                      or isinstance(value, bool)
+                                      or not math.isfinite(value) or value < 0):
+                raise ValueError(f"export {label} must be a non-negative number")
+        if end is not None and end <= start:
+            raise ValueError("export end must be after start")
+        if not isinstance(path, str) or not os.path.isfile(path):
+            raise FileNotFoundError(path)
+        with self.lock:
+            if self.pipeline:
+                raise RuntimeError("stop recording before exporting")
+            ffmpeg = shutil.which("ffmpeg")
+            if not ffmpeg:
+                raise RuntimeError("ffmpeg is required to export recordings")
+            stem, _ = os.path.splitext(path)
+            output = f"{stem}.{format_}"
+            suffix = 1
+            while os.path.lexists(output):
+                output = f"{stem}-{suffix}.{format_}"
+                suffix += 1
+            event(type="exporting", format=format_)
+            command = [ffmpeg, "-hide_banner", "-loglevel", "error",
+                       "-ss", str(start), "-i", path]
+            if end is not None:
+                command += ["-t", str(end - start)]
+            if format_ == "webm":
+                command += ["-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "30",
+                            "-c:a", "libopus", "-y", output]
+            else:
+                command += ["-vf", "fps=12,scale='min(480,iw)':-2:flags=lanczos",
+                            "-an", "-loop", "0", "-y", output]
+            try:
+                result = subprocess.run(command, capture_output=True, text=True, timeout=600)
+            except subprocess.TimeoutExpired:
+                raise RuntimeError("export timed out")
+            if result.returncode != 0:
+                if os.path.exists(output):
+                    os.unlink(output)
+                detail = (result.stderr or "").strip().splitlines()
+                raise RuntimeError(f"export failed: {detail[-1] if detail else 'ffmpeg error'}")
+            event(type="exported", path=output, format=format_)
+            return output
 
     def pause(self):
         if not self.pipeline or self.paused_at is not None:
@@ -553,7 +630,10 @@ def main():
                 command.get("path") or default_path(), command.get("audio", "system"),
                 command.get("fps", 30), command.get("duration"),
                 command.get("source", "monitor"), command.get("countdown", 0),
-                command.get("region"))
+                command.get("region"), command.get("encoder", "auto"))
+        elif name == "export":
+            recorder.export_recording(command.get("path"), command.get("format"),
+                                      command.get("start", 0), command.get("end"))
         elif name == "stop":
             recorder.stop()
         elif name == "pause":

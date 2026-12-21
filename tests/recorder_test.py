@@ -266,5 +266,52 @@ for n in range(1000):
                     self.recorder.start(str(self.root / "bool.mp4"), audio="none", **options)
 
 
+    def test_invalid_encoder_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.recorder.start(str(self.root / "badenc.mp4"), audio="none", encoder="bogus")
+
+    def test_auto_encoder_falls_back_with_warning(self):
+        self.recorder.start(str(self.root / "auto.mp4"), audio="none", encoder="auto")
+        time.sleep(0.4)
+        self.recorder.stop()
+        self.assertTrue((self.root / "auto.mp4").exists())
+        if engine.Recorder._hardware_encoder() is None:
+            self.assertTrue(any(e["type"] == "warning" and "x264" in e["message"]
+                                for e in self.events), self.events)
+
+    def test_explicit_hardware_without_hardware_errors_cleanly(self):
+        if engine.Recorder._hardware_encoder() is not None:
+            self.skipTest("hardware encoder present")
+        with self.assertRaises(RuntimeError):
+            self.recorder.start(str(self.root / "hw.mp4"), audio="none", encoder="hardware")
+        self.assertIsNone(self.recorder.pipeline)
+        self.assertIsNone(self.recorder.portal)
+
+    def test_exports_webm_and_trimmed_gif(self):
+        self.record("source.mp4")
+        source = self.root / "source.mp4"
+        webm = self.recorder.export_recording(str(source), "webm")
+        probe = json.loads(subprocess.check_output(
+            ["ffprobe", "-v", "error", "-show_streams", "-of", "json", webm]))
+        self.assertEqual(probe["streams"][0]["codec_name"], "vp9")
+        gif = self.recorder.export_recording(str(source), "gif", start=0.1, end=0.6)
+        probe = json.loads(subprocess.check_output(
+            ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", gif]))
+        self.assertEqual(probe["streams"][0]["codec_name"], "gif")
+        self.assertLessEqual(probe["streams"][0]["width"], 480)
+        self.assertLess(float(probe["format"]["duration"]), 0.9)
+        self.assertTrue(any(e["type"] == "exported" for e in self.events))
+
+    def test_export_validates_inputs(self):
+        self.record("source2.mp4")
+        source = str(self.root / "source2.mp4")
+        with self.assertRaises(ValueError):
+            self.recorder.export_recording(source, "avi")
+        with self.assertRaises(FileNotFoundError):
+            self.recorder.export_recording(str(self.root / "missing.mp4"), "webm")
+        with self.assertRaises(ValueError):
+            self.recorder.export_recording(source, "gif", start=1, end=0.5)
+
+
 if __name__ == "__main__":
     unittest.main()
