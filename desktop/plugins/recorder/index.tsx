@@ -7,8 +7,8 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { encodePng, Image, Rect, Screen, screenshot, Text, useKeyboardGrab, type StageDragEvent } from "smoothium";
 import helper from "../../system/helpers/recorderd.py?url";
 import type { DesktopPlugin, OverlayProps, ServiceProps, SurfaceProps } from "../../shell/Plugins.js";
-import { annotationsDocument, canStart, elapsedSeconds, normalizeRegion, transition,
-  type AnnotationPoint, type Region, type State } from "./state.js";
+import { annotationsDocument, canStart, elapsedSeconds, normalizeRegion, smoothedPoints, transition,
+  type AnnotationPoint, type Pt, type Region, type State } from "./state.js";
 
 /*
  * The recorder's state lives here because the Quick controls sheet, the
@@ -457,10 +457,18 @@ function RecorderHUD({target, blocked, tokens, Action, settings}: OverlayProps) 
     if (done) return;
     const x = Math.round(e.x + (e.grabX ?? 0)), y = Math.round(e.y + (e.grabY ?? 0));
     const last = strokePoints[strokePoints.length - 1];
-    if (!last || last.stroke !== strokeSeq || Math.abs(last.x - x) + Math.abs(last.y - y) >= 6) {
+    if (!last || last.stroke !== strokeSeq || Math.abs(last.x - x) + Math.abs(last.y - y) >= 3) {
       strokePoints = [...strokePoints, {t: elapsed, x, y, stroke: strokeSeq}];
       notifyStrokes();
     }
+  }
+  /* Smoothed, densified render points per stroke (raw points stay in metadata). */
+  const renderPoints: Pt[] = [];
+  for (let i = 0; i < points.length;) {
+    let j = i + 1;
+    while (j < points.length && points[j].stroke === points[i].stroke) j++;
+    renderPoints.push(...smoothedPoints(points.slice(i, j)));
+    i = j;
   }
   return <>
     {annotating && frozen && <Screen output={target.name}>
@@ -468,8 +476,8 @@ function RecorderHUD({target, blocked, tokens, Action, settings}: OverlayProps) 
       <Rect width={target.width} height={target.height} fill="transparent" cursor="crosshair" draggable
         onDragStart={() => { strokeSeq++; }}
         onDrag={e => annotateDrag(e)} onDragEnd={e => annotateDrag(e, true)} />
-      {points.map((p, i) =>
-        <Rect key={i} x={p.x - 4} y={p.y - 4} width={8} height={8} radius={radius.pill}
+      {renderPoints.map((p, i) =>
+        <Rect key={i} x={p.x - 3.5} y={p.y - 3.5} width={7} height={7} radius={radius.pill}
           fill={color.danger} interactive={false} />)}
     </Screen>}
     <Screen output={target.name} excludeFromCapture>

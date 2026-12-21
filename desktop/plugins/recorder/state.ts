@@ -35,6 +35,39 @@ export function normalizeRegion(x0: number, y0: number, x1: number, y1: number):
           height: Math.abs(Math.round(y1) - Math.round(y0))};
 }
 
+export interface Pt { x: number; y: number; }
+
+/**
+ * Render-ready stroke geometry from raw drag samples: two Chaikin
+ * corner-cutting passes soften direction changes, then the polyline is
+ * densified to at most SPACING px between points so separated samples
+ * render as one continuous line. Endpoints are preserved; the raw samples
+ * (kept in metadata) are untouched.
+ */
+export function smoothedPoints(raw: readonly Pt[], spacing = 2.5): Pt[] {
+  if (!raw.length) return [];
+  let pts: Pt[] = raw.map(p => ({x: p.x, y: p.y}));
+  for (let pass = 0; pass < 2 && pts.length > 2; pass++) {
+    const next: Pt[] = [pts[0]];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      next.push({x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25});
+      next.push({x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75});
+    }
+    next.push(pts[pts.length - 1]);
+    pts = next;
+  }
+  const out: Pt[] = [pts[0]];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    const dist = Math.hypot(b.x - a.x, b.y - a.y);
+    const steps = Math.max(1, Math.floor(dist / spacing));
+    for (let s = 1; s <= steps; s++)
+      out.push({x: a.x + (b.x - a.x) * s / steps, y: a.y + (b.y - a.y) * s / steps});
+  }
+  return out;
+}
+
 export function elapsedSeconds(state: State, now: number): number {
   return state.since === undefined ? 0 :
     Math.max(0, Math.floor(((state.pausedAt ?? now) - state.since - (state.pausedTotal ?? 0)) / 1000));

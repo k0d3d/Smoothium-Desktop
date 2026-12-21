@@ -1,6 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { transition, elapsedSeconds, canStart, normalizeRegion, annotationsDocument } from "./state.ts";
+import { transition, elapsedSeconds, canStart, normalizeRegion, annotationsDocument, smoothedPoints } from "./state.ts";
+
+test("smoothedPoints densifies gaps and preserves endpoints", () => {
+  const raw = [{x:0,y:0},{x:100,y:0}];
+  const out = smoothedPoints(raw);
+  assert.deepEqual(out[0], {x:0,y:0});
+  assert.deepEqual(out[out.length-1], {x:100,y:0});
+  for (let i = 1; i < out.length; i++) {
+    const d = Math.hypot(out[i].x-out[i-1].x, out[i].y-out[i-1].y);
+    assert.ok(d <= 3.1, `gap ${d} at ${i}`);
+  }
+  assert.ok(out.length > 30);
+});
+
+test("smoothedPoints rounds corners instead of spiking (Chaikin)", () => {
+  const raw = [{x:0,y:0},{x:50,y:0},{x:50,y:50}];
+  const out = smoothedPoints(raw);
+  const corner = raw[1];
+  const nearest = Math.min(...out.map(p => Math.hypot(p.x-corner.x, p.y-corner.y)));
+  assert.ok(nearest > 4, `corner not cut: ${nearest}`);
+  assert.deepEqual(out[out.length-1], {x:50,y:50});
+  assert.deepEqual(smoothedPoints([]), []);
+  assert.deepEqual(smoothedPoints([{x:3,y:4}]), [{x:3,y:4}]);
+});
 
 test("annotations document carries timestamps for replay", () => {
   const doc = annotationsDocument("a/b.mp4", "DP-1", 1920, 1080, [
