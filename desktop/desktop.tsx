@@ -22,6 +22,7 @@ import { Services, useIndicators } from "./shell/Services.js";
 import { Session, standalone } from "./shell/Session.js";
 import { notify } from "./system/notifications.js";
 import { SharePicker } from "./shell/SharePicker.js";
+import { HotCorners } from "./shell/HotCorners.js";
 import { Displays } from "./shell/Displays.js";
 import { Settings } from "./shell/Settings.js";
 import { configsFor, differs, fromMonitorsXml, type SavedDisplay, type SavedDisplays } from "./policy/displayLayout.js";
@@ -1684,6 +1685,11 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
         </Screen>)}
       {trigger && <Switchboard trigger={trigger} output={activeOutput} windows={windows} focused={current}
         stack={state.stack} history={history} finish={finish} />}
+      <HotCorners outputs={outputs} blocked={!!trigger || !!helpOpen || sharingPrompt}
+        onAction={(action, outputName) => {
+          if (action === "overview") setView(view === "desktop" ? "windows" : "desktop", outputName);
+          else if (action === "apps") setView(view === "apps" ? "desktop" : "apps", outputName);
+        }} />
       {["Super_L","Super_R"].map(key => <Shortcut key={key} keys={key}
         onPress={() => { superTap.current = true; }}
         onRelease={() => {

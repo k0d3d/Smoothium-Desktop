@@ -1,0 +1,10 @@
+extent 1024 768
+sleep 2500
+move 512 384
+sleep 800
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/before.png"
+sleep 600
+move 2 2
+sleep 1800
+spawn grim "$SMOOTHIUM_TEST_SCRATCH/after.png"
+sleep 600
