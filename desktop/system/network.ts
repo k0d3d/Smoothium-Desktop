@@ -10,7 +10,6 @@ import { existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, writeFil
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { useEffect, useSyncExternalStore } from "react";
-import { launch } from "smoothium";
 import {
   emptyAdapterPrefs,
   formatAdapterLabel,
@@ -27,6 +26,7 @@ import { isDisplayAwake } from "./displays.js";
 import { fixtures, later } from "./fixtures.js";
 import { keptSource } from "./kept.js";
 import { createStore } from "./store.js";
+import { detectDns, parseDnsProfile, planDnsModify, type DnsProviderId, type DnsSelection } from "../policy/dnsProviders.js";
 
 /** A connection that is up. */
 export interface Link {
@@ -757,51 +757,103 @@ export async function setWifiBand(band: string): Promise<Outcome> {
 }
 
 export interface DnsState {
-  provider: string;
-  providers: string[];
+  /** The NetworkManager profile the settings belong to, or null without a connected link. */
+  connection: string | null;
+  provider: DnsSelection;
+  encrypted: boolean;
   busy: boolean;
+  error: string;
 }
-
-const defaultDnsProviders = ["DHCP", "Cloudflare", "Google", "Custom"];
-const cnDnsProviders = ["DHCP", "AliDNS", "Custom"];
 
 const dnsStore = createStore<DnsState>({
-  provider: "DHCP",
-  providers: defaultDnsProviders,
+  connection: null,
+  provider: "auto",
+  encrypted: false,
   busy: false,
+  error: "",
 });
 
-async function refreshDnsProvider(): Promise<void> {
-  if (fixtures) return;
-  const [dnsOut, regionOut] = await Promise.all([call("omarchy-dns", [], 4), call("omarchy-region", [], 3)]);
-  const provider = dnsOut.ok ? dnsOut.stdout.trim() || "DHCP" : dnsStore.get().provider;
-  const providers = regionOut.ok && regionOut.stdout.trim() === "cn" ? cnDnsProviders : defaultDnsProviders;
-  dnsStore.update({ provider, providers });
+/** The active NetworkManager profile on DEVICE, or null. */
+async function connectionOn(device: string): Promise<string | null> {
+  const out = await call("nmcli", ["-t", "-f", "DEVICE,NAME", "connection", "show", "--active"], 4);
+  if (!out.ok) return null;
+  for (const [dev, name] of rows(out.stdout)) if (dev === device && name) return name;
+  return null;
 }
 
-/** Configured DNS provider and choices for this region, read when the network popup opens. */
-export function useDnsProvider(active: boolean): DnsState {
+async function refreshDns(device: string | null): Promise<void> {
+  if (fixtures) return;
+  if (dnsStore.get().busy) return;
+  const name = device ? await connectionOn(device) : null;
+  if (!name) {
+    dnsStore.update({ connection: null, provider: "auto", encrypted: false, error: "" });
+    return;
+  }
+  const out = await call(
+    "nmcli",
+    ["-t", "-f", "ipv4.dns,ipv6.dns,connection.dns-over-tls", "connection", "show", "id", name],
+    4,
+  );
+  if (!out.ok || dnsStore.get().busy) return;
+  const detected = detectDns(parseDnsProfile(out.stdout));
+  dnsStore.update({ connection: name, provider: detected.provider, encrypted: detected.encrypted, error: "" });
+}
+
+/** DNS provider and encryption of the connection on DEVICE, read when the network sheet opens or its link changes. */
+export function useDnsSettings(active: boolean, device: string | null): DnsState {
   useEffect(() => {
-    if (fixtures || !active) return;
-    void refreshDnsProvider();
-  }, [active]);
+    if (fixtures) {
+      dnsStore.update({ connection: "Hearth", provider: "cloudflare", encrypted: true });
+      return;
+    }
+    if (!active) return;
+    void refreshDns(device);
+  }, [active, device]);
   return dnsStore.useStore();
 }
 
-export async function setDnsProvider(provider: string): Promise<Outcome> {
+async function applyDns(device: string | null, provider: DnsProviderId, encrypted: boolean): Promise<Outcome> {
   const prev = dnsStore.get();
-  if (!provider || prev.busy) return { ok: false, stdout: "", error: "" };
-  if (provider === "Custom") {
-    if (!fixtures) launch(["omarchy-launch-floating-terminal-with-presentation", "omarchy-dns Custom"]);
-    return { ok: true, stdout: "", error: "" };
+  if (prev.busy) return { ok: false, stdout: "", error: "" };
+  const name = prev.connection ?? (device ? await connectionOn(device) : null);
+  if (!name) {
+    const error = "No connected network to configure";
+    dnsStore.update({ error });
+    return { ok: false, stdout: "", error };
   }
-  dnsStore.update({ provider, busy: true });
+  dnsStore.update({ connection: name, provider, encrypted, busy: true, error: "" });
   if (fixtures) {
-    await later(150);
-    dnsStore.update({ provider, busy: false });
+    await later(250);
+    dnsStore.update({ busy: false });
     return { ok: true, stdout: "", error: "" };
   }
-  const outcome = await call("omarchy-dns", [provider], 15);
-  dnsStore.update({ provider: outcome.ok ? provider : prev.provider, busy: false });
+  let modified = await call("nmcli", ["connection", "modify", "id", name, ...planDnsModify(provider, encrypted)], 10);
+  // Profiles with IPv6 disabled/ignored reject ipv6.dns; retry with IPv4 only.
+  if (!modified.ok && /not allowed|ipv6/i.test(modified.error)) {
+    modified = await call("nmcli", ["connection", "modify", "id", name, ...planDnsModify(provider, encrypted, false)], 10);
+  }
+  let outcome = modified;
+  if (modified.ok) {
+    // Re-apply to the live link without dropping it; fall back to a reconnect.
+    outcome = device ? await call("nmcli", ["device", "reapply", device], 15) : modified;
+    if (!outcome.ok && device) outcome = await call("nmcli", ["connection", "up", "id", name], 20);
+  }
+  if (!outcome.ok) {
+    dnsStore.update({ provider: prev.provider, encrypted: prev.encrypted, busy: false, error: outcome.error || "Could not apply DNS" });
+    return outcome;
+  }
+  dnsStore.update({ busy: false, error: "" });
   return outcome;
+}
+
+/** Switches the connection on DEVICE to PROVIDER, keeping the current encryption choice. */
+export function setDnsProvider(device: string | null, provider: DnsProviderId): Promise<Outcome> {
+  return applyDns(device, provider, dnsStore.get().encrypted);
+}
+
+/** Turns DNS-over-TLS on or off for the connection on DEVICE. */
+export function setDnsEncrypted(device: string | null, encrypted: boolean): Promise<Outcome> {
+  const current = dnsStore.get().provider;
+  // A custom profile is left alone by presets; encryption alone is not offered for it.
+  return applyDns(device, current === "custom" ? "auto" : current, encrypted);
 }

@@ -3,6 +3,7 @@ import { Group, launch, Rect, Text, useIdleInhibit, usePersistentState } from "s
 import { Icon } from "smoothium/ui";
 import { settingsCommand } from "../policy/activities.js";
 import { busTag } from "../policy/networkAdapters.js";
+import { DNS_PROVIDERS, describeDns } from "../policy/dnsProviders.js";
 import { usePlugins } from "./Plugins.js";
 import { form, session } from "../settings.js";
 import { useBattery } from "../system/battery.js";
@@ -15,8 +16,11 @@ import {
   rescanWifi,
   selectWifiAdapter,
   setAdapterEnabled,
+  setDnsEncrypted,
+  setDnsProvider,
   setWifiEnabled,
   signalLevel,
+  useDnsSettings,
   useNetwork,
   useWifiList,
 } from "../system/network.js";
@@ -119,6 +123,7 @@ export function Controls({ status, open, lock, onScreenshot, ...common }: Props)
   const { wifi, volume, bluetooth, link, icons, network } = status;
   const devices = useBluetooth(page === "bluetooth" || page === "quick");
   const networks = useWifiList(page === "wifi");
+  const dns = useDnsSettings(page === "wifi", link?.device ?? network.activeAdapter ?? wifi?.device ?? null);
   const battery = useBattery();
   const light = useBrightness();
   const power = usePowerProfile(page === "quick" || page === "power");
@@ -198,7 +203,14 @@ export function Controls({ status, open, lock, onScreenshot, ...common }: Props)
     const netRowH = 44;
     const netStep = netRowH + 6;
     const netListH = visibleNetworks.length ? visibleNetworks.length * netStep - 6 : 56;
-    const bodyHeight = netListY + netListH + 4;
+    // DNS section: provider segments + encrypted toggle + status line.
+    const dnsHeaderY = netListY + netListH + space.lg;
+    const dnsSegY = dnsHeaderY + 24;
+    const dnsEncY = dnsSegY + 40 + 6;
+    const dnsNoteY = dnsEncY + 44 + 4;
+    const dnsDevice = link?.device ?? network.activeAdapter ?? wifi?.device ?? null;
+    const dnsReady = !!dns.connection && !dns.busy;
+    const bodyHeight = dnsNoteY + 20;
 
     return (
       <Sheet {...sheetProps} action={settingsButton(!adapters.length ? "network" : "wifi")} bodyHeight={bodyHeight}>
@@ -367,6 +379,40 @@ export function Controls({ status, open, lock, onScreenshot, ...common }: Props)
             </Action>
           ))
         )}
+
+        {/* DNS: Cloudflare / Google presets with optional DNS-over-TLS */}
+        <Text x={4} y={dnsHeaderY} width={120} maxLines={1} {...type.caption} color={color.textSecondary} interactive={false}>
+          DNS
+        </Text>
+        <Text x={124} y={dnsHeaderY} width={216} align="end" maxLines={1} {...type.micro} font={type.mono}
+          color={color.textMuted} interactive={false}>
+          {dns.busy ? "Applying…" : dns.connection ? dns.connection : "No connection"}
+        </Text>
+        {DNS_PROVIDERS.map((p, i) => (
+          <Action key={p.id} x={i * 116} y={dnsSegY} width={112} height={40}
+            active={dns.provider === p.id} disabled={!dnsReady}
+            press={() => void setDnsProvider(dnsDevice, p.id)}>
+            <Text y={12} width={112} align="center" maxLines={1} {...type.label}
+              color={color.text} interactive={false}>
+              {p.label}
+            </Text>
+          </Action>
+        ))}
+        <Action y={dnsEncY} width={344} height={44} active={dns.encrypted} disabled={!dnsReady}
+          press={() => void setDnsEncrypted(dnsDevice, !dns.encrypted)}>
+          <SymbolIcon name={dns.encrypted ? "status/channel-secure" : "status/channel-insecure"} size={16} x={6} target={44} />
+          <Text x={46} y={7} width={196} maxLines={1} {...type.label} color={color.text} interactive={false}>
+            Encrypted DNS
+          </Text>
+          <Text x={46} y={24} width={230} maxLines={1} {...type.micro} color={color.textSecondary} interactive={false}>
+            {dns.provider === "auto" ? "DNS-over-TLS when the network supports it" : "DNS-over-TLS (port 853)"}
+          </Text>
+          <PillSwitch x={292} y={11} on={dns.encrypted} />
+        </Action>
+        <Text x={4} y={dnsNoteY} width={336} maxLines={1} {...type.micro}
+          color={dns.error ? color.warning : color.textMuted} interactive={false}>
+          {dns.error || (dns.connection ? describeDns({ provider: dns.provider, encrypted: dns.encrypted, servers: [] }) : "Connect to a network to set DNS")}
+        </Text>
       </Sheet>
     );
   }
