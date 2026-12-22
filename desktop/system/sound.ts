@@ -313,27 +313,31 @@ export function toggleAudioDeviceMute(
 }
 
 /** Make a specific audio device the default, remember it, and ensure its saved volume/mute are applied. */
-export function setAudioDeviceDefault(
+export async function setAudioDeviceDefault(
   id: string,
   kind: AudioDeviceKind,
   nodeName: string,
   liveVolume?: number,
   liveMuted?: boolean,
-): void {
+): Promise<boolean> {
   markRestoring(nodeName, 1200);
   commitAudioPrefs(setDefaultAudioDevice(audioPrefs, kind, nodeName), true);
   const saved = audioPrefs.devices[nodeName.trim()];
-  void (async () => {
-    await run("wpctl", ["set-default", id]);
-    if (saved) {
-      if (liveVolume === undefined || Math.abs(liveVolume - saved.volume) > 0.015) {
-        await run("wpctl", ["set-volume", id, saved.volume.toFixed(3)]);
-      }
-      if (liveMuted === undefined || liveMuted !== saved.muted) {
-        await run("wpctl", ["set-mute", id, saved.muted ? "1" : "0"]);
-      }
+  const switched = await run("wpctl", ["set-default", id]);
+  if (switched === null) return false;
+  if (saved) {
+    if (liveVolume === undefined || Math.abs(liveVolume - saved.volume) > 0.015) {
+      await run("wpctl", ["set-volume", id, saved.volume.toFixed(3)]);
     }
-  })();
+    if (liveMuted === undefined || liveMuted !== saved.muted) {
+      await run("wpctl", ["set-mute", id, saved.muted ? "1" : "0"]);
+    }
+  }
+  if (kind === "sink") {
+    const fresh = await readVolume();
+    if (fresh) volume.set(fresh);
+  }
+  return true;
 }
 
 export type { MicrophoneInfo };

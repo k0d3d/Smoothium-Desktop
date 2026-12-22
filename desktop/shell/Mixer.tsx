@@ -35,9 +35,13 @@ function Channel({node}:{node:Nodes[number]}) {
     muteButton/>;
 }
 
+let cachedNodes: Nodes = [];
+
 export function useMixer(visible:boolean) {
   const [apps,setApps]=useState(false);
-  const [nodes,setNodes]=useState<Nodes>([]);
+  const [nodes,setNodes]=useState<Nodes>(() => cachedNodes);
+  const [ready,setReady]=useState(() => cachedNodes.length > 0);
+  const refreshRef = useMemo(() => ({ current: () => {} }), []);
   useEffect(()=>{
     if (!visible) return;
     let generation=0;
@@ -49,9 +53,14 @@ export function useMixer(visible:boolean) {
       try {
         const found=audioNodes(JSON.parse(graph),sink ?? "",source ?? "");
         // A transient pw-dump failure must not blank a known-good device list.
-        setNodes(previous => found.length ? found : previous);
+        if (found.length) {
+          cachedNodes = found;
+          setNodes(found);
+        }
+        setReady(true);
       } catch { /* keep the last successful enumeration */ }
     },100);
+    refreshRef.current = refresh;
     refresh();
     const stop=follow("pw-mon",["-N"],line=>{if (/^(changed|added|removed):/.test(line)) refresh();});
     return ()=>{generation++;refresh.cancel();stop();};
@@ -78,7 +87,14 @@ export function useMixer(visible:boolean) {
           <Text x={src ? 44 : 0} y={8} width={300} maxLines={1} {...type.label} color={color.text}>{node.name}</Text>
         </> : (
           <Action x={0} y={0} width={344} height={40} active={node.active}
-            press={()=>setAudioDeviceDefault(node.id,deviceKind,node.nodeName,node.volume,node.muted)}>
+            press={()=>{
+              setNodes(prev => prev.map(item =>
+                item.kind === node.kind ? { ...item, active: item.id === node.id } : item
+              ));
+              void setAudioDeviceDefault(node.id,deviceKind,node.nodeName,node.volume,node.muted).then(() => {
+                refreshRef.current();
+              });
+            }}>
             <Text x={14} y={12} width={badge && !showLevel ? 252 : 316} maxLines={1} {...type.label}
               color={color.text} interactive={false}>{node.active ? "✓  " : ""}{node.name}</Text>
             {badge && !showLevel && (
@@ -96,7 +112,7 @@ export function useMixer(visible:boolean) {
     return <Group key={kind} y={top}>
       <Text y={6} {...type.title} color={color.text}>{kind}</Text>
       {rows.length ? rows : <Text y={40} {...type.body} color={color.textSecondary}>
-        {apps ? "No applications playing audio" : "No devices available"}</Text>}
+        {apps ? "No applications playing audio" : ready ? "No devices available" : "Loading devices…"}</Text>}
     </Group>;
   });
   return {height:y,page:apps ? "streams" : "devices",body:<>
