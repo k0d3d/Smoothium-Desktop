@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Screen, close as closeWindow, tween, useKeyboardGrab } from "smoothium";
+import { Rect, Screen, Text, close as closeWindow, tween, useKeyboardGrab, type OutputInfo } from "smoothium";
 import type { OverviewProps } from "../../shell/Plugins.js";
 import {
   cells,
@@ -26,6 +26,7 @@ import { AltscapeStage } from "./stage.js";
 export function OverviewProvider(props: OverviewProps) {
   const {
     output,
+    outputs,
     keyboard,
     workspaces: ws,
     settings,
@@ -43,6 +44,7 @@ export function OverviewProvider(props: OverviewProps) {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const [turn, setTurn] = useState(0);
+  const [dropMonitorTarget, setDropMonitorTarget] = useState<OutputInfo | null>(null);
   const defaultScope: Scope = scopes.find((s) => s === settings.scope) ?? "all";
   const [scope, setScope] = useState<Scope>(defaultScope);
   const defaultMonitor: MonitorScope = settings.monitor === "current" ? "current" : "all";
@@ -231,39 +233,83 @@ export function OverviewProvider(props: OverviewProps) {
   );
 
   return (
-    <Screen output={output.name} opacity={1} exit={screenExit}>
-      <AltscapeStage
-        mode="overview"
-        width={output.width}
-        height={output.height}
-        windows={windows}
-        shown={shown}
-        aspect={stageAspect}
-        workspaces={ws}
-        layout={layout}
-        scope={scope}
-        monitorScope={monitorScope}
-        monitorName={output.name}
-        query={query}
-        selected={selected}
-        turn={turn}
-        settings={settings}
-        tokens={tokens}
-        Action={Action}
-        form={form}
-        reduceMotion={reduceMotion}
-        onSelect={selectIndex}
-        onStep={step}
-        onActivate={(id = current?.id) => {
-          if (id !== undefined) ws.activate(id);
-        }}
-        onClose={closeOverview}
-        onBackdropClick={enterActiveWorkspace}
-        onCycleLayout={cycle}
-        onClearQuery={() => search("")}
-        onSelectWorkspace={(id, _isEmptyLast, edge) => visitWorkspace(id, edge)}
-        onToggleApps={toggle}
-      />
-    </Screen>
+    <>
+      <Screen output={output.name} opacity={1} exit={screenExit}>
+        <AltscapeStage
+          mode="overview"
+          width={output.width}
+          height={output.height}
+          windows={windows}
+          shown={shown}
+          aspect={stageAspect}
+          workspaces={ws}
+          layout={layout}
+          scope={scope}
+          monitorScope={monitorScope}
+          monitorName={output.name}
+          output={output}
+          outputs={outputs}
+          onDropMonitorChange={setDropMonitorTarget}
+          query={query}
+          selected={selected}
+          turn={turn}
+          settings={settings}
+          tokens={tokens}
+          Action={Action}
+          form={form}
+          reduceMotion={reduceMotion}
+          onSelect={selectIndex}
+          onStep={step}
+          onActivate={(id = current?.id) => {
+            if (id !== undefined) ws.activate(id);
+          }}
+          onClose={closeOverview}
+          onBackdropClick={enterActiveWorkspace}
+          onCycleLayout={cycle}
+          onClearQuery={() => search("")}
+          onSelectWorkspace={(id, _isEmptyLast, edge) => visitWorkspace(id, edge)}
+          onToggleApps={toggle}
+        />
+      </Screen>
+      {dropMonitorTarget && (
+        <Screen output={dropMonitorTarget.name}>
+          <Rect
+            x={12}
+            y={12}
+            width={Math.max(40, dropMonitorTarget.width - 24)}
+            height={Math.max(40, dropMonitorTarget.height - 24)}
+            radius={tokens.radius.panel}
+            fill={`${tokens.color.accent}18`}
+            border={{ width: 3, color: tokens.color.accent }}
+            interactive={false}
+          >
+            <Rect
+              x={Math.round((Math.max(40, dropMonitorTarget.width - 24) - 240) / 2)}
+              y={Math.round((Math.max(40, dropMonitorTarget.height - 24) - 48) / 2)}
+              width={240}
+              height={48}
+              radius={tokens.radius.pill}
+              fill={tokens.glassFill}
+              blur={tokens.blur || undefined}
+              border={{ width: 1, color: tokens.color.accent }}
+              shadow={tokens.elevation.popup}
+              interactive={false}
+            >
+              <Text
+                y={14}
+                width={240}
+                align="center"
+                {...tokens.type.label}
+                weight={600}
+                color={tokens.color.text}
+                interactive={false}
+              >
+                Move to {dropMonitorTarget.name}
+              </Text>
+            </Rect>
+          </Rect>
+        </Screen>
+      )}
+    </>
   );
 }

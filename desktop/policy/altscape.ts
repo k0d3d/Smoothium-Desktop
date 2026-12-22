@@ -334,6 +334,34 @@ export function dropWorkspace(targets: readonly DropTarget[], x: number, y: numb
   return null;
 }
 
+export interface OutputBox {
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Hit-test a drag pointer (in `source` output-local coordinates) against other monitors.
+ * Returns the destination output when the pointer crosses onto a different monitor, else null.
+ */
+export function dropMonitor<T extends OutputBox>(
+  outputs: readonly T[] | undefined,
+  source: T | undefined,
+  px: number,
+  py: number,
+): T | null {
+  if (!source || !outputs || outputs.length < 2) return null;
+  const gx = source.x + px;
+  const gy = source.y + py;
+  const hit = outputs.find(
+    (o) => gx >= o.x && gx < o.x + o.width && gy >= o.y && gy < o.y + o.height,
+  );
+  if (!hit || hit.name === source.name) return null;
+  return hit;
+}
+
 /**
  * Spatial navigation across rendered cards. In 2D layouts, Up/Down/Left/Right
  * jump to the nearest visual neighbor in that cone; returns -1 if none.

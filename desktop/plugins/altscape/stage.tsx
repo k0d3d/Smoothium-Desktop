@@ -10,6 +10,7 @@ import {
   scale,
   tween,
   useModifiers,
+  type OutputInfo,
   type StageDragEvent,
   type StagePointerEvent,
   type StageWheelEvent,
@@ -18,6 +19,7 @@ import { Icon } from "smoothium/ui";
 import type { OverlayProps } from "../../shell/Plugins.js";
 import {
   cells,
+  dropMonitor,
   dropWorkspace,
   hoverSelects,
   panels,
@@ -261,6 +263,9 @@ export interface StageProps {
   scope: Scope;
   monitorScope?: MonitorScope;
   monitorName?: string;
+  output?: OutputInfo;
+  outputs?: readonly OutputInfo[];
+  onDropMonitorChange?: (target: OutputInfo | null) => void;
   query: string;
   selected: number;
   turn: number;
@@ -293,6 +298,9 @@ export function AltscapeStage(props: StageProps) {
     scope,
     monitorScope,
     monitorName,
+    output,
+    outputs,
+    onDropMonitorChange,
     query,
     selected,
     turn,
@@ -326,6 +334,7 @@ export function AltscapeStage(props: StageProps) {
     targetIndex: number;
   } | null>(null);
   const [dropTargetWs, setDropTargetWs] = useState<number | null>(null);
+  const [dropTargetMonitor, setDropTargetMonitor] = useState<OutputInfo | null>(null);
   // Toggling a subpixel offset after a cancelled drag forces the compositor
   // to spring the card cleanly back from its dropped drag position.
   const [snapFlip, setSnapFlip] = useState<Record<string, number>>({});
@@ -544,7 +553,12 @@ export function AltscapeStage(props: StageProps) {
     }
     const px = e.x + (e.grabX ?? base.width / 2);
     const py = e.y + (e.grabY ?? base.height / 2);
-    const hit = dropWorkspace(dropTargets, px, py);
+    const hitMonitor = dropMonitor(outputs, output, px, py);
+    if (hitMonitor?.name !== dropTargetMonitor?.name) {
+      setDropTargetMonitor(hitMonitor);
+      onDropMonitorChange?.(hitMonitor);
+    }
+    const hit = hitMonitor ? null : dropWorkspace(dropTargets, px, py);
     if (hit !== dropTargetWs) setDropTargetWs(hit);
   }
 
@@ -558,15 +572,22 @@ export function AltscapeStage(props: StageProps) {
   ) {
     setDragging(null);
     setDropTargetWs(null);
+    setDropTargetMonitor(null);
+    onDropMonitorChange?.(null);
     if (!dragMoved(e, base.x, base.y)) {
       onClick();
       return;
     }
     const px = e.x + (e.grabX ?? base.width / 2);
     const py = e.y + (e.grabY ?? base.height / 2);
-    const hit = dropWorkspace(dropTargets, px, py);
-    if (hit !== null && hit !== workspaceId && ws.move) {
-      ws.move(id, hit);
+    const hitMonitor = dropMonitor(outputs, output, px, py);
+    if (hitMonitor && ws.move) {
+      ws.move(id, ws.active, hitMonitor.name);
+    } else {
+      const hit = dropWorkspace(dropTargets, px, py);
+      if (hit !== null && hit !== workspaceId && ws.move) {
+        ws.move(id, hit);
+      }
     }
     // Nudge the node's React x/y prop by 0.001px so Smoothium springs it cleanly
     // from its released drag position into its target slot without remounting.
@@ -592,11 +613,15 @@ export function AltscapeStage(props: StageProps) {
       ? `Release to move Workspace ${draggingWs.fromIndex + 1} → position ${draggingWs.targetIndex + 1}`
       : `Drag Workspace ${draggingWs.fromIndex + 1} left or right to reorder`
     : draggingId !== null
-      ? dropWsIndex >= 0
-        ? dropWsIndex === ws.order.length - 1 && !windows.some((w) => w.workspace === dropTargetWs)
-          ? "Release to move to new workspace"
-          : `Release to move to Workspace ${dropWsIndex + 1}`
-        : "Drag onto any workspace to move"
+      ? dropTargetMonitor
+        ? `Release to move to ${dropTargetMonitor.name}`
+        : dropWsIndex >= 0
+          ? dropWsIndex === ws.order.length - 1 && !windows.some((w) => w.workspace === dropTargetWs)
+            ? "Release to move to new workspace"
+            : `Release to move to Workspace ${dropWsIndex + 1}`
+          : outputs && outputs.length > 1
+            ? "Drag onto a workspace or another monitor to move"
+            : "Drag onto any workspace to move"
       : null;
 
   function resolveWsDropIndex(pointerX: number): number {

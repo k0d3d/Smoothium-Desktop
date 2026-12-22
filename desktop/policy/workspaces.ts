@@ -229,10 +229,15 @@ export function reduce(state: State, action: Action): State {
         owner: familyMove(state, id, state.owner, workspace),
       };
       if (output) {
+        const rootId = moved.root[id] ?? id;
+        const docked = moved.docked?.[rootId]
+          ? { ...moved.docked, [rootId]: { ...moved.docked[rootId]!, homeOutput: output } }
+          : moved.docked;
         moved = {
           ...moved,
           monitor: familyMove(moved, id, moved.monitor, output),
           home: familyMove(moved, id, moved.home ?? {}, output),
+          docked,
         };
       }
       return normalize(moved);

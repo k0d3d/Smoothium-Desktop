@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   appLabel,
   cells,
+  dropMonitor,
   dropWorkspace,
   hoverSelects,
   isGridLayout,
@@ -329,4 +330,22 @@ test("workspace preview filters to the active monitor and projects monitor-local
   const peekAll = workspacePreviewFrame(offscreenAllRight, "all", 1920, 1080);
   assert.equal(peekAll.x, 0.92);
   assert.equal(peekAll.width, 0.08);
+});
+
+test("dropMonitor resolves cross-monitor drag pointers from source output-local coordinates", () => {
+  const left = { name: "DP-1", x: 0, y: 0, width: 1920, height: 1080 };
+  const right = { name: "HDMI-A-1", x: 1920, y: 0, width: 1920, height: 1080 };
+  const outputs = [left, right];
+
+  // Inside source monitor returns null
+  assert.equal(dropMonitor(outputs, left, 500, 400), null);
+  assert.equal(dropMonitor(outputs, right, 500, 400), null);
+
+  // Dragging from left monitor past its right edge lands on right monitor
+  assert.equal(dropMonitor(outputs, left, 2100, 500)?.name, "HDMI-A-1");
+  // Dragging from right monitor past its left edge (negative local X) lands on left monitor
+  assert.equal(dropMonitor(outputs, right, -300, 500)?.name, "DP-1");
+  // Outside all monitors returns null
+  assert.equal(dropMonitor(outputs, left, -200, 500), null);
+  assert.equal(dropMonitor([left], left, 2100, 500), null);
 });
