@@ -8,11 +8,16 @@
   "permissions": ["native", "clipboard.write", "input.shortcuts"],
   "settings": {
     "max-items": {
-      "label": "Maximum history items",
+      "label": "Maximum history entries",
       "type": "integer",
-      "default": 40,
+      "default": 50,
       "min": 10,
       "max": 200
+    },
+    "persist-history": {
+      "label": "Keep history across restarts",
+      "type": "boolean",
+      "default": true
     },
     "capture-images": {
       "label": "Capture copied images",

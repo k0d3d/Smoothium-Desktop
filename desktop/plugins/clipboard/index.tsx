@@ -1,6 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -26,10 +26,14 @@ import { popupReveal } from "../../ui/motion.js";
 import {
   addImageItem,
   addTextItem,
+  clearUnpinned,
   filterItems,
   imageLabel,
+  parseHistory,
   pngDimensions,
   removeItem,
+  serializeHistory,
+  togglePinItem,
   trimHistory,
   type ClipboardItem,
   type ClipboardTab,
@@ -45,7 +49,9 @@ type SurfaceProps = Pick<OverlayProps, "tokens" | "Action" | "notify" | "form" |
 
 const exec = promisify(execFile);
 const cacheDir = join(process.env.XDG_DATA_HOME || join(homedir(), ".local/share"), "smoothium", "clipboard");
+const historyPath = join(cacheDir, "history.json");
 const pasteIcon = "/usr/share/icons/Adwaita/symbolic/actions/edit-paste-symbolic.svg";
+const pinIcon = "/usr/share/icons/Adwaita/symbolic/actions/view-pin-symbolic.svg";
 const closeIcon = "/usr/share/icons/Adwaita/symbolic/ui/window-close-symbolic.svg";
 const searchIcon = "/usr/share/icons/Adwaita/symbolic/actions/system-search-symbolic.svg";
 const imageMimes = [
@@ -64,9 +70,56 @@ interface ClipboardStore {
 
 const listeners = new Set<() => void>();
 const store: ClipboardStore = { items: [], lastFocused: null };
+let persistEnabled = true;
+let hydrated = false;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
 function emit() {
   for (const fn of listeners) fn();
+}
+
+function writeHistoryNow() {
+  if (!persistEnabled) return;
+  try {
+    mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
+    const tmp = `${historyPath}.${process.pid}.tmp`;
+    writeFileSync(tmp, serializeHistory(store.items), { mode: 0o600 });
+    renameSync(tmp, historyPath);
+  } catch {
+    // Best-effort persistence; never crash clipboard service on disk error.
+  }
+}
+
+function scheduleSave(immediate = false) {
+  if (!persistEnabled) return;
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  if (immediate) {
+    writeHistoryNow();
+    return;
+  }
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    writeHistoryNow();
+  }, 150);
+}
+
+function hydrateFromDisk(maxItems: number) {
+  if (hydrated) return;
+  hydrated = true;
+  if (!existsSync(historyPath)) return;
+  try {
+    const raw = readFileSync(historyPath, "utf8");
+    const parsed = parseHistory(raw, existsSync);
+    const { items, evictedPaths } = trimHistory(parsed, maxItems);
+    store.items = items;
+    for (const p of evictedPaths) safeUnlink(p);
+    emit();
+  } catch {
+    // Ignore unreadable or corrupt persisted history file.
+  }
 }
 
 function useHistoryItems(): readonly ClipboardItem[] {
@@ -93,6 +146,7 @@ function pushText(text: string, maxItems: number) {
   store.items = items;
   for (const p of evictedPaths) safeUnlink(p);
   emit();
+  scheduleSave();
 }
 
 function pushImage(data: Buffer, mime: string, ext: string, maxItems: number) {
@@ -112,6 +166,13 @@ function pushImage(data: Buffer, mime: string, ext: string, maxItems: number) {
   store.items = items;
   for (const p of evictedPaths) safeUnlink(p);
   emit();
+  scheduleSave();
+}
+
+function pinEntry(id: string) {
+  store.items = togglePinItem(store.items, id);
+  emit();
+  scheduleSave(true);
 }
 
 function deleteEntry(id: string) {
@@ -119,15 +180,16 @@ function deleteEntry(id: string) {
   store.items = items;
   safeUnlink(removedPath);
   emit();
+  scheduleSave(true);
 }
 
 function clearAll() {
-  for (const item of store.items) {
-    if (item.kind === "image") safeUnlink(item.path);
-  }
-  store.items = [];
+  const { items, removedPaths } = clearUnpinned(store.items);
+  for (const p of removedPaths) safeUnlink(p);
+  store.items = items;
   store.clearSdk?.();
   emit();
+  scheduleSave(true);
 }
 
 async function copyEntry(item: ClipboardItem): Promise<void> {
@@ -162,12 +224,31 @@ export function ClipboardService({ settings }: ServiceProps) {
   const { history, copy, clear } = useClipboard();
   const focusedId = useFocusedWindow();
   const windows = useWindows();
-  const maxItems = Math.max(10, Math.min(200, Number(settings["max-items"] ?? 40)));
+  const maxItems = Math.max(10, Math.min(200, Number(settings["max-items"] ?? 50)));
+  const persistHistory = settings["persist-history"] !== false;
   const captureImages = settings["capture-images"] !== false;
   const maxImageBytes = Math.max(1, Math.min(50, Number(settings["max-image-mb"] ?? 10))) * 1024 * 1024;
   const seenText = useRef<string | undefined>(undefined);
   const maxItemsRef = useRef(maxItems);
   maxItemsRef.current = maxItems;
+
+  // Hydrate persisted history on startup and react to persist-history setting changes.
+  useEffect(() => {
+    persistEnabled = persistHistory;
+    if (!persistHistory) {
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+      }
+      safeUnlink(historyPath);
+      return;
+    }
+    if (!hydrated) {
+      hydrateFromDisk(maxItemsRef.current);
+    } else if (store.items.length) {
+      scheduleSave(true);
+    }
+  }, [persistHistory]);
 
   useEffect(() => {
     if (focusedId === null) return;
@@ -191,19 +272,23 @@ export function ClipboardService({ settings }: ServiceProps) {
       store.items = items;
       for (const p of evictedPaths) safeUnlink(p);
       emit();
+      scheduleSave(true);
     }
   }, [maxItems]);
 
   // Sync text entries arriving from Smoothium's compositor clipboard stream.
   useEffect(() => {
+    if (persistHistory && !hydrated) hydrateFromDisk(maxItemsRef.current);
     if (!history.length) {
       seenText.current = undefined;
       return;
     }
     if (seenText.current === undefined) {
-      // Seed initial session text entries oldest-first so newest lands on top.
+      // Seed initial session text entries oldest-first without clobbering persisted entries.
       for (const text of [...history].reverse()) {
-        pushText(text, maxItemsRef.current);
+        if (!store.items.some(i => i.kind === "text" && i.text === text)) {
+          pushText(text, maxItemsRef.current);
+        }
       }
       seenText.current = history[0];
       return;
@@ -213,7 +298,7 @@ export function ClipboardService({ settings }: ServiceProps) {
       seenText.current = newest;
       pushText(newest, maxItemsRef.current);
     }
-  }, [history]);
+  }, [history, persistHistory]);
 
   // Event-driven Wayland image watcher via wl-paste --watch (0% CPU when idle).
   useEffect(() => {
@@ -319,9 +404,13 @@ export function ClipboardOverlay({ target, blocked, tokens, form, settings, subs
     }
     if (key === "Return" || key === "KP_Enter") return choose(list[selected], modifiers.includes("shift"));
     if (key === "Tab") {
-      const order: ClipboardTab[] = ["all", "text", "images"];
+      const order: ClipboardTab[] = ["all", "pinned", "text", "images"];
       setTab(t => order[(order.indexOf(t) + 1) % order.length]!);
       setIndex(0);
+      return;
+    }
+    if ((key === "p" || key === "P") && modifiers.includes("control") && list[selected]) {
+      pinEntry(list[selected]!.id);
       return;
     }
     if (key === "Up" || key === "Down") {
@@ -379,14 +468,17 @@ export function ClipboardOverlay({ target, blocked, tokens, form, settings, subs
   const originY = edge === "top" ? 0 : 1;
   const activeFill = form ? color.accent + "3F" : color.surfacePressed;
 
+  const pinnedCount = allItems.filter(i => i.pinned).length;
+  const unpinnedCount = allItems.length - pinnedCount;
   const textCount = allItems.filter(i => i.kind === "text").length;
   const imageCount = allItems.filter(i => i.kind === "image").length;
   const tabs: { id: ClipboardTab; label: string }[] = [
     { id: "all", label: `All (${allItems.length})` },
+    { id: "pinned", label: `Pinned (${pinnedCount})` },
     { id: "text", label: `Text (${textCount})` },
     { id: "images", label: `Images (${imageCount})` },
   ];
-  const tabW = Math.floor((innerW - 12) / 3);
+  const tabW = Math.floor((innerW - 18) / 4);
 
   return (
     <Screen output={target.name}>
@@ -418,10 +510,10 @@ export function ClipboardOverlay({ target, blocked, tokens, form, settings, subs
             radius={radius.control}
             fill={color.surface}
             border={hairline}
-            opacity={allItems.length ? 1 : 0.4}
-            cursor={allItems.length ? "pointer" : "default"}
+            opacity={unpinnedCount ? 1 : 0.4}
+            cursor={unpinnedCount ? "pointer" : "default"}
             onPointerDown={() => {
-              if (!allItems.length) return;
+              if (!unpinnedCount) return;
               clearAll();
               setIndex(0);
             }}
@@ -505,10 +597,20 @@ export function ClipboardOverlay({ target, blocked, tokens, form, settings, subs
             {!list.length ? (
               <Rect width={innerW} height={80} radius={radius.container} fill={color.surface} border={hairline} interactive={false}>
                 <Text y={20} width={innerW} align="center" {...type.label} color={color.textSecondary} interactive={false}>
-                  {query ? "No matching items" : tab === "images" ? "No copied images yet" : "Clipboard is empty"}
+                  {query
+                    ? "No matching items"
+                    : tab === "pinned"
+                      ? "No pinned items"
+                      : tab === "images"
+                        ? "No copied images yet"
+                        : "Clipboard is empty"}
                 </Text>
                 <Text y={42} width={innerW} align="center" {...type.caption} color={color.textMuted} interactive={false}>
-                  {tab === "images" ? "Copy a screenshot or image to see it here" : "Copied text and images appear here"}
+                  {tab === "pinned"
+                    ? "Click the pin icon or press Ctrl+P to keep an item"
+                    : tab === "images"
+                      ? "Copy a screenshot or image to see it here"
+                      : "Copied text and images appear here"}
                 </Text>
               </Rect>
             ) : (
@@ -530,6 +632,9 @@ export function ClipboardOverlay({ target, blocked, tokens, form, settings, subs
                         onPointerEnter={() => setIndex(i)}
                         onPointerDown={() => choose(item)}
                       >
+                        {item.pinned && (
+                          <Rect x={0} y={6} width={2} height={rowH - 12} radius={1} fill={color.accent} interactive={false} />
+                        )}
                         {item.kind === "image" ? (
                           <>
                             <Rect
@@ -545,13 +650,13 @@ export function ClipboardOverlay({ target, blocked, tokens, form, settings, subs
                             >
                               <Image src={item.path} width={76} height={52} fit="cover" interactive={false} />
                             </Rect>
-                            <Text x={96} y={14} width={innerW - 140} maxLines={1} {...type.label} color={color.text} interactive={false}>
+                            <Text x={96} y={14} width={innerW - 166} maxLines={1} {...type.label} color={color.text} interactive={false}>
                               {item.mime.split("/")[1]?.toUpperCase() || "Image"} image
                             </Text>
                             <Text
                               x={96}
                               y={35}
-                              width={innerW - 140}
+                              width={innerW - 166}
                               maxLines={1}
                               {...type.caption}
                               font={type.mono}
@@ -563,11 +668,11 @@ export function ClipboardOverlay({ target, blocked, tokens, form, settings, subs
                           </>
                         ) : (
                           <>
-                            <Text x={12} y={13} width={innerW - 88} maxLines={1} {...type.body} color={color.text} interactive={false}>
+                            <Text x={12} y={13} width={innerW - 114} maxLines={1} {...type.body} color={color.text} interactive={false}>
                               {item.preview}
                             </Text>
                             <Text
-                              x={innerW - 76}
+                              x={innerW - 102}
                               y={14}
                               width={40}
                               align="end"
@@ -580,6 +685,29 @@ export function ClipboardOverlay({ target, blocked, tokens, form, settings, subs
                             </Text>
                           </>
                         )}
+                        <Rect
+                          x={innerW - 56}
+                          y={Math.round((rowH - 22) / 2)}
+                          width={22}
+                          height={22}
+                          radius={radius.micro}
+                          fill={item.pinned ? color.accent + "33" : color.surfaceHover}
+                          border={item.pinned ? { width: 1, color: color.accent } : undefined}
+                          cursor="pointer"
+                          onPointerDown={e => {
+                            e.stopPropagation();
+                            pinEntry(item.id);
+                          }}
+                        >
+                          <Icon
+                            src={pinIcon}
+                            size={11}
+                            x={5}
+                            y={5}
+                            tint={item.pinned ? color.accent : color.textSecondary}
+                            interactive={false}
+                          />
+                        </Rect>
                         <Rect
                           x={innerW - 30}
                           y={Math.round((rowH - 22) / 2)}
@@ -619,6 +747,8 @@ export function Face({ size, tokens }: SurfaceProps) {
 export function ClipboardSheet({ tokens, Action, invoke, settings, close, setHeight }: SurfaceProps) {
   const { color, hairline, radius, space, type } = tokens;
   const items = useHistoryItems();
+  const pinnedCount = items.filter(i => i.pinned).length;
+  const unpinnedCount = items.length - pinnedCount;
   const autoPaste = settings["auto-paste"] !== false;
   const width = 344;
   const topBtnH = 40;
@@ -669,23 +799,49 @@ export function ClipboardSheet({ tokens, Action, invoke, settings, close, setHei
               {placed.map(({ item, y, rowH }) => (
                 <Action key={item.id} y={y} width={width} height={rowH}
                   press={() => void copyAndPasteEntry(item, autoPaste, close)}>
+                  {item.pinned && (
+                    <Rect x={0} y={6} width={2} height={rowH - 12} radius={1} fill={color.accent} interactive={false} />
+                  )}
                   {item.kind === "image" ? (
                     <>
                       <Rect x={8} y={6} width={72} height={52} radius={radius.micro} fill={color.base} border={hairline} clip interactive={false}>
                         <Image src={item.path} width={72} height={52} fit="cover" interactive={false} />
                       </Rect>
-                      <Text x={90} y={13} width={width - 102} maxLines={1} {...type.label} color={color.text} interactive={false}>
+                      <Text x={90} y={13} width={width - 130} maxLines={1} {...type.label} color={color.text} interactive={false}>
                         {item.mime.split("/")[1]?.toUpperCase() || "Image"} image
                       </Text>
-                      <Text x={90} y={33} width={width - 102} maxLines={1} {...type.caption} font={type.mono} color={color.textSecondary} interactive={false}>
+                      <Text x={90} y={33} width={width - 130} maxLines={1} {...type.caption} font={type.mono} color={color.textSecondary} interactive={false}>
                         {imageLabel(item)}
                       </Text>
                     </>
                   ) : (
-                    <Text x={12} y={13} width={width - 24} maxLines={1} {...type.body} color={color.text} interactive={false}>
+                    <Text x={12} y={13} width={width - 52} maxLines={1} {...type.body} color={color.text} interactive={false}>
                       {item.preview}
                     </Text>
                   )}
+                  <Rect
+                    x={width - 32}
+                    y={Math.round((rowH - 24) / 2)}
+                    width={24}
+                    height={24}
+                    radius={radius.micro}
+                    fill={item.pinned ? color.accent + "33" : color.surfaceHover}
+                    border={item.pinned ? { width: 1, color: color.accent } : undefined}
+                    cursor="pointer"
+                    onPointerDown={e => {
+                      e.stopPropagation();
+                      pinEntry(item.id);
+                    }}
+                  >
+                    <Icon
+                      src={pinIcon}
+                      size={12}
+                      x={6}
+                      y={6}
+                      tint={item.pinned ? color.accent : color.textSecondary}
+                      interactive={false}
+                    />
+                  </Rect>
                 </Action>
               ))}
             </Group>
@@ -694,11 +850,11 @@ export function ClipboardSheet({ tokens, Action, invoke, settings, close, setHei
       </Group>
 
       <Text x={4} y={footerY + 8} width={220} {...type.caption} font={type.mono} color={color.textSecondary} interactive={false}>
-        {items.length} {items.length === 1 ? "item" : "items"}
+        {items.length} {items.length === 1 ? "item" : "items"}{pinnedCount ? ` · ${pinnedCount} pinned` : ""}
       </Text>
-      <Action x={width - 96} y={footerY} width={96} height={34} disabled={!items.length} press={clearAll}>
-        <Text y={8} width={96} align="center" {...type.caption} color={color.textSecondary} interactive={false}>
-          Clear all
+      <Action x={width - 108} y={footerY} width={108} height={34} disabled={!unpinnedCount} press={clearAll}>
+        <Text y={8} width={108} align="center" {...type.caption} color={color.textSecondary} interactive={false}>
+          {pinnedCount ? "Clear unpinned" : "Clear all"}
         </Text>
       </Action>
     </Group>
