@@ -29,8 +29,8 @@ import { configsFor, differs, fromMonitorsXml, type SavedDisplay, type SavedDisp
 import { arrange, divider, edge, edgeBand, effectiveWorkspaceLayoutMode, fit, frame, initial, isAuxiliaryClient, layoutIndex, reduce, swipeDelta, tiles, tiling } from "./policy/workspaces.js";
 import {
   consumeIntoColumn, cycleColumnWidth, expelFromColumn, focusAdjacentColumn, focusInColumn,
-  layoutModeLabel, layoutStrip, moveColumn, nextLayoutMode, panStripCamera, resizeColumnPixelWidth,
-  scrollStripToWindow, stripsEqual, syncStrip, widthPresetValue, type LayoutMode, type SlidingStrip,
+  findWindowColumn, layoutModeLabel, layoutStrip, moveColumn, nextLayoutMode, panStripCamera, resizeColumnPixelWidth,
+  resizeStackWindow, scrollStripToWindow, stripsEqual, syncStrip, widthPresetValue, type LayoutMode, type SlidingStrip,
 } from "./policy/slidingTiles.js";
 import {
   defaultZoneForLayer, dockRevealProgress, dockedGroups, dockLayerLabel, hitTestDockZone, normalizeDockZones,
@@ -81,6 +81,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
   const layoutToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const panOverride = useRef<{ key: string; focusedId: number | null } | null>(null);
   const pendingFocus = useRef<{ id: number; prevFocused: number | null; until: number } | null>(null);
+  const prevFocusedRoot = useRef<number | null>(null);
   const [popup, open] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState<{ output: string; section?: string } | null>(null);
   const [utility, setUtility] = usePersistentState<{kind: "settings" | "displays"; output: string; instance: string} | null>("desktop.utility", null);
@@ -416,7 +417,10 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     }
     setSlidingStrips(old => {
       const baseStrip = old[key] ?? (sourceOutput !== out.name ? old[stripKey(ws, sourceOutput)] : undefined);
-      const synced = syncStrip(baseStrip, members, rootId, defaultColumnWidth);
+      // A brand-new window has no column yet: anchor it after the previously
+      // focused window instead of appending it at the end of the strip.
+      const insertAfter = baseStrip && findWindowColumn(baseStrip, rootId) ? rootId : prevFocusedRoot.current;
+      const synced = syncStrip(baseStrip, members, rootId, defaultColumnWidth, insertAfter);
       const scrolled = scrollStripToWindow(synced, rootId, out.workArea, outerGap, innerGap, centerActive);
       if (stripsEqual(old[key], scrolled)) return old;
       return { ...old, [key]: scrolled };
@@ -459,6 +463,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     if (!panOverride.current || panOverride.current.key !== key || panOverride.current.focusedId !== rootId) {
       revealSlidingWindow(focused, { clearPan: false });
     }
+    prevFocusedRoot.current = rootId;
   }, [focused, state.owner, state.monitor, state.active, state.workspaceModes, topology]);
 
   function switchBy(delta: number, moving = false) {
@@ -480,7 +485,9 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
     const activeFocusRoot = activeFocusId !== null ? (state.root[activeFocusId] ?? activeFocusId) : null;
     const focusHere = activeFocusRoot !== null && members.includes(activeFocusRoot) ? activeFocusRoot : null;
     const baseStrip = slidingStrips[key] ?? (resolvedSource !== outputName ? slidingStrips[stripKey(workspace, resolvedSource)] : undefined);
-    const synced = syncStrip(baseStrip, members, focusHere, defaultColumnWidth);
+    const insertAfter = focusHere !== null && baseStrip && findWindowColumn(baseStrip, focusHere)
+      ? focusHere : prevFocusedRoot.current;
+    const synced = syncStrip(baseStrip, members, focusHere, defaultColumnWidth, insertAfter);
     const panningHere = panOverride.current?.key === key && panOverride.current.focusedId === activeFocusRoot;
     const laid = layoutStrip(
       synced,
@@ -1207,12 +1214,26 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
               const snap = (e: StageDragEvent) =>
                 state.root[id] === id ? edge(area, e.x + (e.grabX ?? 0), e.y + (e.grabY ?? 0)) : null;
               function resize(e: StageResizeEvent, end: boolean) {
+                if (inStrip && e.edges && (e.edges & 3)) {
+                  // Vertical drags redistribute the stack by weight instead of
+                  // detaching the window to floating.
+                  const key = stripKey(workspace, output.name);
+                  const outerGap = tilingSettings.outerGap ?? tiling.outerGap;
+                  const innerGap = tilingSettings.innerGap ?? tiling.innerGap;
+                  setSlidingStrips(old => {
+                    const baseStrip = old[key] ?? (sourceOutput !== output.name ? old[stripKey(workspace, sourceOutput)] : undefined);
+                    const synced = syncStrip(baseStrip, slidingMembers(workspace, output.name), id, defaultColumnWidth);
+                    return { ...old, [key]: resizeStackWindow(synced, id, e.height, area, outerGap, innerGap) };
+                  });
+                  return;
+                }
                 if (inStrip && e.edges && (e.edges & (4 | 8))) {
                   const key = stripKey(workspace, output.name);
                   const outerGap = tilingSettings.outerGap ?? tiling.outerGap;
                   const innerGap = tilingSettings.innerGap ?? tiling.innerGap;
                   setSlidingStrips(old => {
-                    const synced = syncStrip(old[key], slidingMembers(workspace, output.name), id, defaultColumnWidth);
+                    const baseStrip = old[key] ?? (sourceOutput !== output.name ? old[stripKey(workspace, sourceOutput)] : undefined);
+                    const synced = syncStrip(baseStrip, slidingMembers(workspace, output.name), id, defaultColumnWidth);
                     return { ...old, [key]: resizeColumnPixelWidth(synced, id, e.width, area, outerGap, innerGap) };
                   });
                   return;

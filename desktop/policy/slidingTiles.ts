@@ -98,6 +98,7 @@ export function syncStrip(
   memberIds: readonly number[],
   focusedId: number | null,
   defaultWidth = 0.5,
+  insertAfterId?: number | null,
 ): SlidingStrip {
   const base = strip ?? emptyStrip;
   const present = new Set(memberIds);
@@ -125,7 +126,11 @@ export function syncStrip(
 
   const additions = memberIds.filter((id) => !seen.has(id));
   if (additions.length > 0) {
-    const focusLoc = focusedId !== null ? columns.findIndex((c) => c.windows.includes(focusedId)) : -1;
+    // INSERT_AFTER_ID lets callers anchor after the previously focused window
+    // when the focused window is itself new (it has no column to anchor on).
+    const anchorId = insertAfterId ?? focusedId;
+    const focusLoc = anchorId !== null && anchorId !== undefined
+      ? columns.findIndex((c) => c.windows.includes(anchorId)) : -1;
     const insertAt = focusLoc >= 0 ? focusLoc + 1 : columns.length;
     const width = clamp(defaultWidth, 0.2, 1);
     const newCols = additions.map((id) => ({ windows: [id], width }));
@@ -276,6 +281,32 @@ export function resizeColumnPixelWidth(
   const fraction = clamp((pixelWidth + innerGap) / (span + innerGap), 0.2, 1);
   const snapped = Math.abs(fraction - 1) < 0.02 ? 1 : Number(fraction.toFixed(4));
   const columns = strip.columns.map((c, i) => (i === loc.col ? { ...c, width: snapped } : c));
+  return { ...strip, columns };
+}
+
+/** Resize one window inside its stacked column to PIXEL_HEIGHT by weight. */
+export function resizeStackWindow(
+  strip: SlidingStrip,
+  windowId: number,
+  pixelHeight: number,
+  area: Rectangle,
+  outerGap: number,
+  innerGap: number,
+): SlidingStrip {
+  const loc = findWindowColumn(strip, windowId);
+  if (!loc || !Number.isFinite(pixelHeight)) return strip;
+  const col = strip.columns[loc.col]!;
+  if (col.windows.length <= 1) return strip;
+  const laid = layoutStrip(strip, area, outerGap, innerGap, null, false);
+  const heights = col.windows.map((id) => laid.stripBoxes[id]?.height ?? 0);
+  const total = heights.reduce((sum, h) => sum + h, 0);
+  if (total <= 0) return strip;
+  const minH = 24;
+  const desired = clamp(pixelHeight, minH, Math.max(minH, total - minH * (col.windows.length - 1)));
+  const weights = col.windows.map((_, r) => Math.max(0.1, col.weights?.[r] ?? 1));
+  const others = weights.reduce((sum, w, i) => (i === loc.row ? sum : sum + w), 0);
+  weights[loc.row] = Math.max(0.1, (others * desired) / Math.max(1, total - desired));
+  const columns = strip.columns.map((c, i) => (i === loc.col ? { ...c, weights } : c));
   return { ...strip, columns };
 }
 

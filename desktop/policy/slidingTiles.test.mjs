@@ -12,6 +12,7 @@ import {
   nextLayoutMode,
   panStripCamera,
   resizeColumnPixelWidth,
+  resizeStackWindow,
   scrollStripToWindow,
   stripsEqual,
   syncStrip,
@@ -158,6 +159,31 @@ test("scrollStripToWindow reveals stacked column members and recovers from manua
   // Missing window ID or null leaves strip untouched
   assert.equal(scrollStripToWindow(panned, null, area, 16, 16, false), panned);
   assert.equal(scrollStripToWindow(panned, 999, area, 16, 16, false), panned);
+});
+
+test("syncStrip inserts additions after the anchor window, not the (new) focused one", () => {
+  let strip = syncStrip(emptyStrip, [1, 2, 3], null, 0.5);
+  // Window 4 opens and takes focus; the previously focused window 1 is the anchor.
+  strip = syncStrip(strip, [1, 2, 3, 4], 4, 0.5, 1);
+  assert.deepEqual(strip.columns.map((c) => c.windows), [[1], [4], [2], [3]]);
+  // Unknown anchor falls back to append-at-end.
+  strip = syncStrip(strip, [1, 2, 3, 4, 5], 5, 0.5, 999);
+  assert.deepEqual(strip.columns.map((c) => c.windows), [[1], [4], [2], [3], [5]]);
+});
+
+test("resizeStackWindow redistributes column height by weight", () => {
+  let strip = syncStrip(emptyStrip, [1, 2, 3], null, 0.5);
+  strip = consumeIntoColumn(strip, 2, -1);
+  assert.deepEqual(strip.columns.map((c) => c.windows), [[1, 2], [3]]);
+  // Grow window 1 to ~75% of the column height (768px usable): weights 3:1.
+  const resized = resizeStackWindow(strip, 1, 576, area, 16, 16);
+  const laid = layoutStrip(resized, area, 16, 16, 1, false);
+  assert.ok(Math.abs(laid.stripBoxes[1].height - 576) <= 2, laid.stripBoxes[1]);
+  assert.equal(laid.stripBoxes[2].y + laid.stripBoxes[2].height, area.height - 16);
+  // Single-window columns ignore vertical resize; unknown windows are untouched.
+  const single = syncStrip(emptyStrip, [1, 2], null, 0.5);
+  assert.equal(resizeStackWindow(single, 1, 300, area, 16, 16), single);
+  assert.equal(resizeStackWindow(resized, 999, 300, area, 16, 16), resized);
 });
 
 test("stripsEqual compares columns, weights, and camera structurally", () => {
