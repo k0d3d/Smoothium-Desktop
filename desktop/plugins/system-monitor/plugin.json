@@ -1,0 +1,33 @@
+{
+  "id": "system-monitor",
+  "name": "System Monitor",
+  "version": "1.0.0",
+  "api": 1,
+  "entry": "index.tsx",
+  "contributes": ["panel", "quick-settings", "service", "overlay", "actions", "shortcuts"],
+  "permissions": ["native", "input.shortcuts", "notifications"],
+  "settings": {
+    "refresh-ms": {
+      "label": "Refresh interval (ms)",
+      "type": "integer",
+      "default": 1500,
+      "min": 500,
+      "max": 5000
+    },
+    "show-hud": {
+      "label": "Show floating HUD on startup",
+      "type": "boolean",
+      "default": false
+    },
+    "warn-threshold": {
+      "label": "High usage threshold (%)",
+      "type": "integer",
+      "default": 85,
+      "min": 50,
+      "max": 95
+    }
+  },
+  "shortcuts": {
+    "toggle-hud": ["Toggle floating telemetry HUD", "LOGO+ALT+m"]
+  }
+}
