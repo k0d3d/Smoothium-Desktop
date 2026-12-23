@@ -1,10 +1,11 @@
 import { execFile } from "node:child_process";
+import { unlinkSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { useEffect, useRef, useState } from "react";
 import {
-  copyData, copyToClipboard, encodePng, Rect, Screen, screenshot, Text, useKeyboardGrab,
+  copyData, copyToClipboard, encodePng, Image, Rect, Screen, screenshot, Text, useKeyboardGrab,
   type OutputInfo, type Rectangle, type Screenshot, type StageDragEvent,
 } from "smoothium";
 import { Icon } from "smoothium/ui";
@@ -45,15 +46,25 @@ type Selection = Rectangle & {output:string; ready:boolean};
 function Capture({outputs,target,blocked,Action,notify,tokens,settings,subscribe}:OverlayProps) {
   const {blur,border,color,elevation,glassFill,radius,space,type} = tokens;
   const [frames,setFrames] = useState<Map<string,Screenshot>>();
+  const [frozenPaths,setFrozenPaths] = useState<Map<string,string>>();
+  const frozenFilesRef = useRef<string[]>([]);
   const [box,select] = useState<Selection>();
   const [revision,resetDrag] = useState(0);
   const [status,setStatus] = useState("");
   const [pending,setPending] = useState(false);
   const job = useRef<AbortController | null>(null);
+  function cleanupFrozen() {
+    for (const file of frozenFilesRef.current) {
+      try { unlinkSync(file); } catch {}
+    }
+    frozenFilesRef.current = [];
+  }
   function close() {
     job.current?.abort();
     job.current = null;
+    cleanupFrozen();
     setFrames(undefined);
+    setFrozenPaths(undefined);
     select(undefined);
     setStatus("");
     setPending(false);
@@ -76,10 +87,24 @@ function Capture({outputs,target,blocked,Action,notify,tokens,settings,subscribe
         close();
         notify({title:"Screen copied",body:target.name,transient:true},{always:true});
       } else {
-        // Read pixels before drawing any selection chrome, including on secondary displays.
-        const shots = await Promise.all(outputs.map(async o =>
-          [o.name, await screenshot({output:o.name})] as const));
-        if (!signal.aborted) setFrames(new Map(shots));
+        // Read pixels before drawing any selection chrome, including on secondary displays,
+        // and write frozen stills so every output visually freezes at the exact moment of trigger.
+        const stamp = Date.now();
+        const shots = await Promise.all(outputs.map(async (o, idx) => {
+          const frame = await screenshot({output:o.name});
+          const png = await encodePng(frame);
+          const file = join(tmpdir(), `smoothium-shot-${process.pid}-${stamp}-${idx}.png`);
+          await writeFile(file, png, {mode:0o600});
+          return {name: o.name, frame, file};
+        }));
+        if (signal.aborted) {
+          for (const s of shots) { try { unlinkSync(s.file); } catch {} }
+          return;
+        }
+        cleanupFrozen();
+        frozenFilesRef.current = shots.map(s => s.file);
+        setFrozenPaths(new Map(shots.map(s => [s.name, s.file])));
+        setFrames(new Map(shots.map(s => [s.name, s.frame])));
       }
     } catch (error) {
       if (signal.aborted) return;
@@ -149,7 +174,9 @@ function Capture({outputs,target,blocked,Action,notify,tokens,settings,subscribe
     const y = !b ? 32 : bottom+64<=height ? bottom+10 : b.y>=64 ? b.y-58 : height-56;
     const labelWidth = Math.min(width,status ? 480 : 124);
     const labelY = y+90<=height && y>=bottom ? y+56 : Math.max(0,y-36);
+    const frozenSrc = frozenPaths?.get(name);
     return <Screen key={name} output={name}>
+      {frozenSrc && <Image src={frozenSrc} width={width} height={height} fit="fill" interactive={false}/>}
       <Rect key={revision} width={width} height={height} fill="transparent" cursor="crosshair" draggable
         onDragStart={e=>drag(e)} onDrag={e=>drag(e)} onDragEnd={e=>drag(e,true)}/>
       {b ? <>

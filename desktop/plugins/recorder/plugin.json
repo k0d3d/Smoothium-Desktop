@@ -1,7 +1,7 @@
 {
   "id": "recorder",
   "name": "Screen Recorder",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "api": 1,
   "entry": "index.tsx",
   "contributes": ["panel", "quick-settings", "actions", "shortcuts", "service", "overlay"],

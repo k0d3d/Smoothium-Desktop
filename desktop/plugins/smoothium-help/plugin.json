@@ -1,7 +1,7 @@
 {
   "id": "smoothium-help",
   "name": "Smoothium Help",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "api": 1,
   "entry": "index.tsx",
   "contributes": ["help", "panel", "quick-settings", "actions"],
