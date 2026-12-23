@@ -1124,10 +1124,98 @@ function scoreText(query: string, primary: string, secondary: string, extra: str
   return qi === q.length ? score : -1;
 }
 
+export interface ParsedPluginDoc {
+  summary: string;
+  highlights: string[];
+  shortcuts: Array<{ key: string; action: string }>;
+  settings: Array<{ key: string; defaultVal: string; description: string }>;
+}
+
+function cleanMarkdown(text: string): string {
+  return text
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[`*_]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /**
- * Smart fuzzy search across chapters, shortcuts, plugins, tips, and Keystroke Dojo challenges.
+ * Parse a plugin's README.md into structured documentation sections so Smoothium Help
+ * pulls plugin documentation dynamically from one centralized source of truth.
  */
-export function searchGuide(query: string): SearchResult[] {
+export function parsePluginReadme(markdown: string): ParsedPluginDoc {
+  const lines = markdown.split(/\r?\n/);
+  let section = "intro";
+  const introPara: string[] = [];
+  let introDone = false;
+  const highlights: string[] = [];
+  const shortcuts: Array<{ key: string; action: string }> = [];
+  const settings: Array<{ key: string; defaultVal: string; description: string }> = [];
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    const heading = /^(#{1,3})\s+(.+)$/.exec(line);
+    if (heading) {
+      if (heading[1] === "#") {
+        section = "intro";
+        continue;
+      }
+      if (introPara.length) introDone = true;
+      const h = heading[2]!.toLowerCase();
+      if (h.includes("shortcut") || h.includes("control")) section = "shortcuts";
+      else if (h.includes("setting")) section = "settings";
+      else if (h.includes("feature") || h.includes("what it") || h.includes("overview")) section = "features";
+      else section = "other";
+      continue;
+    }
+
+    if (section === "intro" && !introDone) {
+      if (!line) {
+        if (introPara.length) introDone = true;
+      } else if (!line.startsWith("|") && !line.startsWith("```") && !line.startsWith("-")) {
+        introPara.push(line);
+      }
+      continue;
+    }
+
+    if (section === "features" && (line.startsWith("- ") || line.startsWith("* "))) {
+      const cleaned = cleanMarkdown(line.slice(2));
+      if (cleaned && highlights.length < 8) highlights.push(cleaned);
+      continue;
+    }
+
+    if ((section === "shortcuts" || section === "settings") && line.startsWith("|") && line.endsWith("|")) {
+      const cells = line.slice(1, -1).split("|").map((c) => cleanMarkdown(c));
+      if (!cells.length || cells.every((c) => /^[-:\s]+$/.test(c))) continue;
+      const firstLow = (cells[0] ?? "").toLowerCase();
+      if (firstLow === "key" || firstLow === "where" || firstLow === "shortcut") continue;
+      if (section === "shortcuts" && cells.length >= 2) {
+        shortcuts.push({ key: cells[0]!, action: cells[1]! });
+      } else if (section === "settings" && cells.length >= 4) {
+        // Supports both `Key | Type | Default | Description` and `Key | Type | Default | Range | Description`
+        const defaultVal = cells[2] ?? "";
+        const description = cells[cells.length - 1] ?? "";
+        settings.push({ key: cells[0]!, defaultVal, description });
+      }
+    }
+  }
+
+  return {
+    summary: cleanMarkdown(introPara.join(" ")),
+    highlights,
+    shortcuts,
+    settings,
+  };
+}
+
+/**
+ * Smart fuzzy search across chapters, shortcuts, plugins (including dynamically loaded ones),
+ * tips, and Keystroke Dojo challenges.
+ */
+export function searchGuide(
+  query: string,
+  extraPlugins?: readonly { id: string; name: string; description?: string; highlights?: readonly string[] }[],
+): SearchResult[] {
   const q = query.trim();
   if (!q) return [];
   const results: SearchResult[] = [];
@@ -1183,7 +1271,30 @@ export function searchGuide(query: string): SearchResult[] {
     }
   }
 
+  const seenPluginIds = new Set<string>();
+  if (extraPlugins && extraPlugins.length > 0) {
+    for (const pl of extraPlugins) {
+      seenPluginIds.add(pl.id);
+      const fallback = PLUGIN_FEATURES.find((f) => f.id === pl.id);
+      const summary = pl.description || fallback?.summary || "Smoothium plugin";
+      const extra = `${pl.id} ${(pl.highlights ?? fallback?.highlights ?? []).join(" ")} ${(fallback?.shortcut ?? []).join("+")}`;
+      const score = scoreText(q, pl.name, summary, extra);
+      if (score > 0) {
+        results.push({
+          id: `plugin:${pl.id}`,
+          kind: "plugin",
+          title: pl.name,
+          subtitle: summary,
+          chapter: "plugins",
+          keys: fallback?.shortcut,
+          score: score + 8,
+        });
+      }
+    }
+  }
+
   for (const pl of PLUGIN_FEATURES) {
+    if (seenPluginIds.has(pl.id)) continue;
     const extra = `${pl.id} ${pl.highlights.join(" ")} ${(pl.shortcut ?? []).join("+")}`;
     const score = scoreText(q, pl.name, pl.summary, extra);
     if (score > 0) {

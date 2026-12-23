@@ -1504,7 +1504,7 @@ function Shell({lock,busy}: {lock:()=>void;busy:boolean}) {
           {activeUtility.kind === "displays" && <Displays outputs={all} primary={utilityOutput} primaryName={primaryName}
             saved={displays} onPrimary={setPrimaryName} onChange={changeDisplay}
             onIdentify={() => setIdentify(Date.now())} close={() => setUtility(null)} />}
-          {activeUtility.kind === "settings" && <Settings output={utilityOutput} close={() => setUtility(null)} />}
+          {activeUtility.kind === "settings" && <Settings output={utilityOutput} close={() => setUtility(null)} openHelp={openHelp} />}
         </Screen>
       )}
       {outputs.map(output => {

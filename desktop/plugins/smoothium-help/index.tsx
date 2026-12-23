@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Group,
@@ -35,9 +36,11 @@ import {
   explorerRank,
   matchKeyChallenge,
   nextTipIndex,
+  parsePluginReadme,
   recordDojoSuccess,
   searchGuide,
   type ChapterId,
+  type ParsedPluginDoc,
   type HelpProgress,
   type LayoutDemoMode,
   type QuestId,
@@ -564,9 +567,12 @@ function HelpStudio(props: HelpProps) {
 
   const showQuests = settings["show-quests"] !== false;
   const compactKeycaps = settings["compact-keycaps"] === true;
-  const startingChapter = chapterById(initialSection || String(settings["default-chapter"] || "welcome")).id;
+  const rawInitial = initialSection || String(settings["default-chapter"] || "welcome");
+  const initialPluginDoc = rawInitial.startsWith("plugins:") ? rawInitial.slice("plugins:".length) : null;
+  const startingChapter = chapterById(initialPluginDoc ? "plugins" : rawInitial).id;
 
   const [chapterId, setChapterId] = useState<ChapterId>(startingChapter);
+  const [selectedPluginDocId, setSelectedPluginDocId] = useState<string | null>(initialPluginDoc);
   const [query, setQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
   const [progress, setProgress] = usePersistentState<HelpProgress>(PROGRESS_KEY, defaultProgress);
@@ -637,7 +643,31 @@ function HelpStudio(props: HelpProps) {
     };
   }, [outputs.length, workspaces, plugins]);
 
-  const searchResults = useMemo(() => searchGuide(query), [query]);
+  // Dynamically load & parse each installed plugin's README.md so Smoothium Help stays centralized.
+  const pluginDocs = useMemo(() => {
+    const map = new Map<string, ParsedPluginDoc>();
+    for (const p of plugins) {
+      if (!p.docPath) continue;
+      try {
+        map.set(p.id, parsePluginReadme(readFileSync(p.docPath, "utf8")));
+      } catch {}
+    }
+    return map;
+  }, [plugins]);
+
+  const searchResults = useMemo(
+    () =>
+      searchGuide(
+        query,
+        plugins.map((p) => ({
+          id: p.id,
+          name: p.name,
+          description: p.description || pluginDocs.get(p.id)?.summary,
+          highlights: pluginDocs.get(p.id)?.highlights,
+        })),
+      ),
+    [query, plugins, pluginDocs],
+  );
   const isSearching = query.trim().length > 0;
 
   function jumpToChallenge(challengeId: string) {
@@ -784,9 +814,14 @@ function HelpStudio(props: HelpProps) {
           onPointerDown={() => {
             if (hasPractice && res.kind === "challenge") {
               jumpToChallenge(res.challengeId!);
+            } else if (res.kind === "plugin" && res.id.startsWith("plugin:")) {
+              setQuery("");
+              setChapterId("plugins");
+              setSelectedPluginDocId(res.id.slice("plugin:".length));
             } else {
               setQuery("");
               setChapterId(res.chapter);
+              setSelectedPluginDocId(null);
             }
           }}
         >
@@ -1770,84 +1805,241 @@ function HelpStudio(props: HelpProps) {
       cy += 46 + space.xs;
     }
   } else if (chapterId === "plugins") {
-    nodes.push(
-      <Text key="p-sum" y={cy} width={innerW} maxLines={2} {...type.body} color={color.textSecondary} interactive={false}>
-        {chapter.summary}
-      </Text>,
-    );
-    cy += 42;
+    const pluginIconFor = (id: string): string => {
+      const staticMatch = PLUGIN_FEATURES.find((pf) => pf.id === id);
+      if (staticMatch) return staticMatch.icon;
+      if (id === "recorder") return "devices/camera-video";
+      if (id === "system-monitor") return "devices/computer";
+      if (id === "smoothium-help") return "status/dialog-information";
+      return "mimetypes/application-x-addon";
+    };
 
-    const pluginById = new Map(plugins.map((p) => [p.id, p]));
-    const cols = innerW >= 540 ? 2 : 1;
-    const gap = space.sm;
-    const cardW = cols === 2 ? Math.floor((innerW - gap) / 2) : innerW;
-    const cardH = 124;
+    const selectedPlugin = selectedPluginDocId ? plugins.find((p) => p.id === selectedPluginDocId) ?? null : null;
 
-    for (let i = 0; i < PLUGIN_FEATURES.length; i++) {
-      const pf = PLUGIN_FEATURES[i]!;
-      const live = pluginById.get(pf.id);
-      const isActive = live ? live.active : false;
-      const slots = live?.contributes ?? [];
-      const col = i % cols;
-      const row = Math.floor(i / cols);
+    if (selectedPlugin) {
+      const parsed = pluginDocs.get(selectedPlugin.id);
+      const fallback = PLUGIN_FEATURES.find((pf) => pf.id === selectedPlugin.id);
+      const summaryText = parsed?.summary || selectedPlugin.description || fallback?.summary || "Smoothium desktop plugin.";
+      const highlights = parsed?.highlights?.length ? parsed.highlights : (fallback?.highlights ?? []);
+      const docShortcuts = parsed?.shortcuts?.length
+        ? parsed.shortcuts
+        : Object.entries(selectedPlugin.shortcuts ?? {}).map(([, [desc, keys]]) => ({
+            key: keys.replace(/LOGO/g, "Super"),
+            action: desc,
+          }));
+      const docSettings = parsed?.settings?.length
+        ? parsed.settings
+        : Object.entries(selectedPlugin.settings ?? {}).map(([k, f]) => ({
+            key: k,
+            defaultVal: String(f.default),
+            description: f.label,
+          }));
+
+      // Back button + plugin doc header
       nodes.push(
-        <Rect
-          key={pf.id}
-          x={col * (cardW + gap)}
-          y={cy + row * (cardH + gap)}
-          width={cardW}
-          height={cardH}
-          radius={radius.container}
-          fill={color.surface}
-          border={isActive ? hairline : { width: 1, color: color.borderSubtle }}
-          interactive={false}
-        >
-          <Rect x={12} y={12} width={30} height={30} radius={radius.control} fill={color.surfacePressed} border={hairline} interactive={false}>
-            <Icon src={iconSrc(pf.icon)} size={16} x={7} y={7} tint={isActive ? color.accent : color.textMuted} interactive={false} />
-          </Rect>
-          <Text x={50} y={11} width={cardW - 134} maxLines={1} {...type.label} weight={600} color={color.text} interactive={false}>
-            {pf.name}
-          </Text>
-          {/* Live Status Pill */}
-          <Rect x={cardW - 76} y={13} width={64} height={20} radius={radius.pill} fill={color.surfaceHover} border={hairline} interactive={false}>
-            <Rect x={8} y={7} width={6} height={6} radius={radius.pill} fill={isActive ? color.success : color.textMuted} interactive={false} />
-            <Text x={18} y={3} width={42} maxLines={1} {...type.micro} color={isActive ? color.text : color.textMuted} interactive={false}>
-              {isActive ? "Active" : "Off"}
+        <Group key="pdoc-head" y={cy} width={innerW} height={44}>
+          <Rect
+            width={116}
+            height={32}
+            radius={radius.control}
+            fill={color.surface}
+            border={hairline}
+            cursor="pointer"
+            onPointerDown={() => setSelectedPluginDocId(null)}
+          >
+            <Icon src={iconSrc("actions/go-previous")} size={14} x={10} y={9} tint={color.text} interactive={false} />
+            <Text x={30} y={8} width={80} {...type.caption} color={color.text} interactive={false}>
+              All Plugins
             </Text>
           </Rect>
-          <Text x={50} y={29} width={cardW - 134} maxLines={1} {...type.micro} font={type.mono} color={color.textMuted} interactive={false}>
-            {slots.length ? slots.join(" · ") : "Built-in plugin"}
+          <Text x={128} y={5} width={innerW - 210} maxLines={1} {...type.title} color={color.text} interactive={false}>
+            {selectedPlugin.name}{selectedPlugin.version ? ` · v${selectedPlugin.version}` : ""}
           </Text>
-          <Text x={12} y={50} width={cardW - 24} maxLines={2} {...type.caption} color={color.textSecondary} interactive={false}>
-            {pf.summary}
+          <Rect x={innerW - 72} y={6} width={72} height={22} radius={radius.pill} fill={color.surfaceHover} border={hairline} interactive={false}>
+            <Rect x={8} y={8} width={6} height={6} radius={radius.pill} fill={selectedPlugin.active ? color.success : color.textMuted} interactive={false} />
+            <Text x={18} y={4} width={48} maxLines={1} {...type.micro} color={selectedPlugin.active ? color.text : color.textMuted} interactive={false}>
+              {selectedPlugin.active ? "Active" : "Off"}
+            </Text>
+          </Rect>
+        </Group>,
+      );
+      cy += 48;
+
+      // Summary card
+      nodes.push(
+        <Rect key="pdoc-summary" y={cy} width={innerW} height={74} radius={radius.container} fill={color.surface} border={hairline} interactive={false}>
+          <Text x={14} y={12} width={innerW - 28} maxLines={2} {...type.body} color={color.text} interactive={false}>
+            {summaryText}
           </Text>
-          <Text x={12} y={96} width={cardW - (pf.shortcut ? 116 : 24)} maxLines={1} {...type.micro} color={color.textMuted} interactive={false}>
-            {pf.highlights[0]}
+          <Text x={14} y={50} width={innerW - 28} maxLines={1} {...type.micro} font={type.mono} color={color.textMuted} interactive={false}>
+            Slots: {selectedPlugin.contributes.join(" · ")}{selectedPlugin.docPath ? "  ·  Source: README.md" : ""}
           </Text>
-          {pf.shortcut && (
-            <KeyCapRow keys={pf.shortcut} x={cardW - 12} y={92} tokens={tokens} compact alignRight />
-          )}
         </Rect>,
       );
-    }
-    cy += Math.ceil(PLUGIN_FEATURES.length / cols) * (cardH + gap) + space.md;
+      cy += 86;
 
-    // Built-in Shell Services highlight card
-    nodes.push(
-      <Rect key="p-shell-services" y={cy} width={innerW} height={86} radius={radius.container} fill={color.surface} border={hairline} interactive={false}>
-        <Icon src={iconSrc("categories/preferences-system")} size={16} x={12} y={14} tint={color.accent} interactive={false} />
-        <Text x={36} y={13} width={innerW - 50} maxLines={1} {...type.label} weight={600} color={color.text} interactive={false}>
-          Built-in Shell Services · Quick Settings, Notifications & OSD
-        </Text>
-        <Text x={12} y={38} width={innerW - 24} maxLines={3} {...type.caption} color={color.textSecondary} interactive={false}>
-          Quick Settings (Super+S) manages multi-NIC Wi-Fi adapters with remembered states, Bluetooth, per-app sound mixer, and power profiles. Notifications (Super+V / M) group by app alongside clean volume & brightness OSD indicators.
-        </Text>
-      </Rect>,
-    );
-    cy += 86 + space.sm;
+      if (highlights.length > 0) {
+        nodes.push(
+          <Text key="pdoc-feat-h" y={cy} width={innerW} {...type.title} color={color.text} interactive={false}>
+            Features
+          </Text>,
+        );
+        cy += 26;
+        for (let i = 0; i < highlights.length; i++) {
+          nodes.push(
+            <Rect key={`pdoc-feat-${i}`} y={cy} width={innerW} height={44} radius={radius.control} fill={color.surface} border={hairline} interactive={false}>
+              <Rect x={12} y={19} width={5} height={5} radius={radius.pill} fill={color.accent} interactive={false} />
+              <Text x={26} y={7} width={innerW - 38} maxLines={2} {...type.caption} color={color.textSecondary} interactive={false}>
+                {highlights[i]}
+              </Text>
+            </Rect>,
+          );
+          cy += 50;
+        }
+        cy += space.sm;
+      }
+
+      if (docShortcuts.length > 0) {
+        nodes.push(
+          <Text key="pdoc-keys-h" y={cy} width={innerW} {...type.title} color={color.text} interactive={false}>
+            Shortcuts & Controls
+          </Text>,
+        );
+        cy += 26;
+        for (let i = 0; i < docShortcuts.length; i++) {
+          const sc = docShortcuts[i]!;
+          nodes.push(
+            <Rect key={`pdoc-key-${i}`} y={cy} width={innerW} height={38} radius={radius.control} fill={color.surface} border={hairline} interactive={false}>
+              <Text x={12} y={10} width={156} maxLines={1} {...type.caption} font={type.mono} color={color.accent} interactive={false}>
+                {sc.key}
+              </Text>
+              <Text x={176} y={10} width={innerW - 188} maxLines={1} {...type.caption} color={color.textSecondary} interactive={false}>
+                {sc.action}
+              </Text>
+            </Rect>,
+          );
+          cy += 44;
+        }
+        cy += space.sm;
+      }
+
+      if (docSettings.length > 0) {
+        nodes.push(
+          <Text key="pdoc-set-h" y={cy} width={innerW} {...type.title} color={color.text} interactive={false}>
+            Settings
+          </Text>,
+        );
+        cy += 26;
+        for (let i = 0; i < docSettings.length; i++) {
+          const st = docSettings[i]!;
+          nodes.push(
+            <Rect key={`pdoc-set-${i}`} y={cy} width={innerW} height={42} radius={radius.control} fill={color.surface} border={hairline} interactive={false}>
+              <Text x={12} y={12} width={136} maxLines={1} {...type.caption} font={type.mono} color={color.text} interactive={false}>
+                {st.key}
+              </Text>
+              <Text x={152} y={12} width={68} maxLines={1} {...type.micro} font={type.mono} color={color.textMuted} interactive={false}>
+                {st.defaultVal}
+              </Text>
+              <Text x={226} y={11} width={innerW - 238} maxLines={1} {...type.caption} color={color.textSecondary} interactive={false}>
+                {st.description}
+              </Text>
+            </Rect>,
+          );
+          cy += 48;
+        }
+      }
+    } else {
+      nodes.push(
+        <Text key="p-sum" y={cy} width={innerW} maxLines={2} {...type.body} color={color.textSecondary} interactive={false}>
+          {chapter.summary} Click any plugin card to read its live README documentation.
+        </Text>,
+      );
+      cy += 42;
+
+      const list = plugins.length
+        ? plugins
+        : PLUGIN_FEATURES.map((pf) => ({
+            id: pf.id,
+            name: pf.name,
+            active: false,
+            contributes: [] as readonly string[],
+            description: pf.summary,
+          }));
+      const cols = innerW >= 540 ? 2 : 1;
+      const gap = space.sm;
+      const cardW = cols === 2 ? Math.floor((innerW - gap) / 2) : innerW;
+      const cardH = 126;
+
+      for (let i = 0; i < list.length; i++) {
+        const live = list[i]!;
+        const fallback = PLUGIN_FEATURES.find((pf) => pf.id === live.id);
+        const parsed = pluginDocs.get(live.id);
+        const isActive = live.active;
+        const slots = live.contributes ?? [];
+        const summaryText = parsed?.summary || live.description || fallback?.summary || "Smoothium desktop plugin";
+        const firstShortcut = fallback?.shortcut;
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        nodes.push(
+          <Rect
+            key={live.id}
+            x={col * (cardW + gap)}
+            y={cy + row * (cardH + gap)}
+            width={cardW}
+            height={cardH}
+            radius={radius.container}
+            fill={color.surface}
+            border={isActive ? hairline : { width: 1, color: color.borderSubtle }}
+            cursor="pointer"
+            onPointerDown={() => setSelectedPluginDocId(live.id)}
+          >
+            <Rect x={12} y={12} width={30} height={30} radius={radius.control} fill={color.surfacePressed} border={hairline} interactive={false}>
+              <Icon src={iconSrc(pluginIconFor(live.id))} size={16} x={7} y={7} tint={isActive ? color.accent : color.textMuted} interactive={false} />
+            </Rect>
+            <Text x={50} y={11} width={cardW - 134} maxLines={1} {...type.label} weight={600} color={color.text} interactive={false}>
+              {live.name}
+            </Text>
+            {/* Live Status Pill */}
+            <Rect x={cardW - 76} y={13} width={64} height={20} radius={radius.pill} fill={color.surfaceHover} border={hairline} interactive={false}>
+              <Rect x={8} y={7} width={6} height={6} radius={radius.pill} fill={isActive ? color.success : color.textMuted} interactive={false} />
+              <Text x={18} y={3} width={42} maxLines={1} {...type.micro} color={isActive ? color.text : color.textMuted} interactive={false}>
+                {isActive ? "Active" : "Off"}
+              </Text>
+            </Rect>
+            <Text x={50} y={29} width={cardW - 134} maxLines={1} {...type.micro} font={type.mono} color={color.textMuted} interactive={false}>
+              {slots.length ? slots.join(" · ") : "Built-in plugin"}
+            </Text>
+            <Text x={12} y={50} width={cardW - 24} maxLines={2} {...type.caption} color={color.textSecondary} interactive={false}>
+              {summaryText}
+            </Text>
+            <Text x={12} y={96} width={cardW - (firstShortcut ? 116 : 24)} maxLines={1} {...type.micro} color={color.accent} interactive={false}>
+              Read docs →
+            </Text>
+            {firstShortcut && (
+              <KeyCapRow keys={firstShortcut} x={cardW - 12} y={92} tokens={tokens} compact alignRight />
+            )}
+          </Rect>,
+        );
+      }
+      cy += Math.ceil(list.length / cols) * (cardH + gap) + space.md;
+
+      // Built-in Shell Services highlight card
+      nodes.push(
+        <Rect key="p-shell-services" y={cy} width={innerW} height={86} radius={radius.container} fill={color.surface} border={hairline} interactive={false}>
+          <Icon src={iconSrc("categories/preferences-system")} size={16} x={12} y={14} tint={color.accent} interactive={false} />
+          <Text x={36} y={13} width={innerW - 50} maxLines={1} {...type.label} weight={600} color={color.text} interactive={false}>
+            Built-in Shell Services · Quick Settings, Notifications & OSD
+          </Text>
+          <Text x={12} y={38} width={innerW - 24} maxLines={3} {...type.caption} color={color.textSecondary} interactive={false}>
+            Quick Settings (Super+S) manages multi-NIC Wi-Fi adapters with remembered states, Bluetooth, per-app sound mixer, and power profiles. Notifications (Super+V / M) group by app alongside clean volume & brightness OSD indicators.
+          </Text>
+        </Rect>,
+      );
+      cy += 86 + space.sm;
+    }
   }
 
-  const scrollKey = isSearching ? "search" : chapterId;
+  const scrollKey = isSearching ? "search" : selectedPluginDocId ? `pdoc:${selectedPluginDocId}` : chapterId;
 
   return (
     <Screen output={output.name}>

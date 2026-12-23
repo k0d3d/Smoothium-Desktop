@@ -26,6 +26,35 @@ def read(path):
     return json.loads(path.read_text())
 
 
+def extract_readme_summary(directory):
+    readme = directory/"README.md"
+    if readme.is_symlink() or not readme.is_file():
+        return "", ""
+    try:
+        lines = readme.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return "", str(readme)
+    para = []
+    for raw in lines:
+        line = raw.strip()
+        if not line:
+            if para:
+                break
+            continue
+        if line.startswith("#") or line.startswith("|") or line.startswith("```"):
+            if para:
+                break
+            continue
+        para.append(line)
+    text = " ".join(para)
+    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
+    text = re.sub(r"[`*_]", "", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) > 220:
+        text = text[:217].rstrip() + "…"
+    return text, str(readme)
+
+
 def state():
     result = {"enabled":["screenshot","altscape","kdeconnect","window-session","clipboard","keystroke","smoothium-help","recorder","system-monitor"],"settings":{},"sources":{},"grants":{},"hiddenPanel":[]}
     if profile.exists():
@@ -128,7 +157,10 @@ def inspect(directory, system=False):
             with path.open("rb") as f:
                 digest.update(hashlib.file_digest(f,"sha256").digest())
     metadata = {k:manifest[k] for k in ("id","name","version","api","entry","contributes","permissions")}
-    return dict(metadata, overlayLayer=layer, path=str(entry), system=system, native=native, settings=settings,
+    readme_summary, doc_path = extract_readme_summary(directory)
+    description = manifest.get("description") if isinstance(manifest.get("description"), str) and manifest["description"].strip() else readme_summary
+    return dict(metadata, description=description, docPath=doc_path, overlayLayer=layer, path=str(entry),
+                system=system, native=native, settings=settings,
                 shortcuts=keys, widget=widget, digest=digest.hexdigest(), requires=manifest.get("requires",[]))
 
 

@@ -34,6 +34,7 @@ export async function resetProfile(): Promise<void> {
 export interface PluginRow {
   id: string; name: string; version: string; api: number; enabled: boolean; active: boolean;
   system: boolean; reason: string; error?: string; native: boolean; showInPanel?: boolean;
+  description?: string; docPath?: string;
   contributes: string[]; permissions: string[]; requires?: string[];
   bound?: string[]; unbound?: string[];
   values: Record<string, string | number | boolean>;

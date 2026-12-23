@@ -112,12 +112,18 @@ export type LauncherProps = Omit<OverlayProps,"blocked"|"target"> & {
   close:()=>void; toggleOverview:()=>void;
   shell:LauncherActions;
 };
+export interface HelpPluginInfo {
+  id:string; name:string; active:boolean; contributes:readonly string[];
+  description?:string; docPath?:string; version?:string;
+  shortcuts?:Record<string,[string,string]>;
+  settings?:Record<string,{label:string;type:string;default:string|number|boolean;min?:number;max?:number;choices?:string[]}>;
+}
 /** A plugin-provided Interactive Help Studio composable. */
 export type HelpProps = Omit<OverlayProps,"blocked"|"target"> & {
   output:OutputInfo;
   close:()=>void;
   initialSection?:string;
-  plugins:readonly { id:string; name:string; active:boolean; contributes:readonly string[] }[];
+  plugins:readonly HelpPluginInfo[];
 };
 export interface DesktopPlugin {
   api:1;
@@ -132,10 +138,12 @@ export interface DesktopPlugin {
   actions?:Record<string,(settings:Settings)=>void|Promise<void>>;
 }
 interface Manifest {
-  id:string; name:string; active:boolean; digest:string; path:string; native:boolean;
+  id:string; name:string; version?:string; description?:string; docPath?:string;
+  active:boolean; digest:string; path:string; native:boolean;
   showInPanel?:boolean;
   contributes:string[]; permissions:string[]; requires:Feature[]; values:Settings;
   overlayLayer?:string;
+  settings?:Record<string,{label:string;type:string;default:string|number|boolean;min?:number;max?:number;choices?:string[]}>;
   shortcuts:Record<string,[string,string]>;
   widget:{face?:string;sheet?:string;actions?:Record<string,{type:string;text?:string}>};
 }
@@ -144,7 +152,7 @@ interface Loaded extends Manifest {
   bound:(actions:string[])=>void;
   invoke:Listener; subscribe:OverlayProps["subscribe"];
 }
-type PluginSummary = { id:string; name:string; active:boolean; contributes:readonly string[] };
+type PluginSummary = HelpPluginInfo;
 const Context = createContext<Loaded[]>([]);
 const CatalogContext = createContext<readonly PluginSummary[]>([]);
 const WorkspacesContext = createContext<Workspaces | undefined>(undefined);
@@ -289,7 +297,11 @@ export function PluginHost({children,open,openHelp,...session}:Session & {
       });
       if (stopped || ticket!==generation) return;
       const entries:Manifest[]=JSON.parse(stdout);
-      setCatalog(entries.map(p=>({id:p.id,name:p.name,active:p.active,contributes:p.contributes})));
+      setCatalog(entries.map(p=>({
+        id:p.id,name:p.name,active:p.active,contributes:p.contributes,
+        description:p.description,docPath:p.docPath,version:p.version,
+        shortcuts:p.shortcuts,settings:p.settings,
+      })));
       syncWatchers(entries);
       digest=Object.fromEntries(entries.map(p=>[p.id,p.digest]));
       const next:Loaded[]=[];
@@ -478,7 +490,11 @@ export function PluginHelp({session,help,fallback}:{
   const Provider=provider.module.help!.render;
   const summary=catalog.length
     ? catalog
-    : plugins.map(p=>({id:p.id,name:p.name,active:p.active,contributes:p.contributes}));
+    : plugins.map(p=>({
+        id:p.id,name:p.name,active:p.active,contributes:p.contributes,
+        description:p.description,docPath:p.docPath,version:p.version,
+        shortcuts:p.shortcuts,settings:p.settings,
+      }));
   return <Boundary key={"help:"+provider.id+provider.digest} plugin={provider}>
     <Provider {...ui} outputs={session.outputs} workspaces={session.workspaces}
       settings={provider.values} subscribe={provider.subscribe}

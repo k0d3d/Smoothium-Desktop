@@ -18,6 +18,7 @@ import {
   explorerRank,
   matchKeyChallenge,
   nextTipIndex,
+  parsePluginReadme,
   recordDojoSuccess,
   searchGuide,
 } from "./guide.ts";
@@ -200,4 +201,36 @@ test("searchGuide ranks chapters, shortcuts, plugins, dojo challenges, and tips 
 
   const dojoHits = searchGuide("dojo");
   assert.ok(dojoHits.some((r) => r.kind === "challenge"));
+
+  const dynHits = searchGuide("vram", [
+    { id: "system-monitor", name: "System Monitor", description: "Live CPU, RAM, and GPU VRAM telemetry" },
+  ]);
+  assert.ok(dynHits.some((r) => r.id === "plugin:system-monitor"));
+});
+
+test("parsePluginReadme extracts summary, highlights, shortcuts, and settings tables", () => {
+  const md = [
+    "# System Monitor (`system-monitor`)",
+    "",
+    "Built-in native plugin for **CPU, Memory, and GPU** telemetry.",
+    "",
+    "## Features",
+    "- **Panel Face:** 3 live vertical micro-bars.",
+    "- **Floating HUD:** Draggable glass pill.",
+    "",
+    "## Shortcuts",
+    "| Key | Action |",
+    "| --- | --- |",
+    "| `Super+Alt+M` | Toggle floating telemetry HUD |",
+    "",
+    "## Settings",
+    "| Key | Type | Default | Range | Description |",
+    "| --- | --- | --- | --- | --- |",
+    "| `refresh-ms` | `integer` | `1500` | `500`-`5000` | Sampling interval in ms |",
+  ].join("\n");
+  const parsed = parsePluginReadme(md);
+  assert.equal(parsed.summary, "Built-in native plugin for CPU, Memory, and GPU telemetry.");
+  assert.equal(parsed.highlights.length, 2);
+  assert.deepEqual(parsed.shortcuts, [{ key: "Super+Alt+M", action: "Toggle floating telemetry HUD" }]);
+  assert.deepEqual(parsed.settings, [{ key: "refresh-ms", defaultVal: "1500", description: "Sampling interval in ms" }]);
 });

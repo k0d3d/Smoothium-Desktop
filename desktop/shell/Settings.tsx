@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Group, Rect, Text, instant, scale, tween, usePersistentState, type OutputInfo, type StagePointerEvent } from "smoothium";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Group, Rect, Text, instant, scale, tween, usePersistentState, type OutputInfo, type StageDragEvent } from "smoothium";
 import { FocusScope, ScrollView, TextField, useFocusable } from "smoothium/ui";
 import { fitPanel, nest, parseField, shown, type Field, type Schema } from "../policy/settingsForm.js";
 import { form, theme } from "../settings.js";
@@ -39,6 +39,9 @@ function pluginIcon(id: string): string {
   if (id === "clipboard") return "actions/edit-paste";
   if (id === "window-session") return "actions/document-save";
   if (id === "keystroke") return "actions/system-search";
+  if (id === "recorder") return "devices/camera-video";
+  if (id === "system-monitor") return "devices/computer";
+  if (id === "smoothium-help") return "status/dialog-information";
   return "mimetypes/application-x-addon";
 }
 
@@ -155,8 +158,10 @@ function PluginListRow({plugin: p, y, width, busy, onOpen, onToggle}: {
   const subtitle = parts.join(" · ");
   const hasWarning = !!p.error || !!(p.reason && p.enabled);
 
-  return <Group y={y} width={width} height={60}>
-    <Rect y={form ? 0 : 2} width={width} height={form ? 60 : 56}
+  const desc = p.description?.trim() || "Smoothium desktop plugin";
+
+  return <Group y={y} width={width} height={76}>
+    <Rect y={form ? 0 : 2} width={width} height={form ? 76 : 72}
       radius={form ? 0 : radius.container}
       fill={held ? color.surfacePressed : hover ? color.surfaceHover : form ? "transparent" : color.surface}
       transition={held ? instant : hoverMotion}
@@ -166,27 +171,33 @@ function PluginListRow({plugin: p, y, width, busy, onOpen, onToggle}: {
       onPointerDown={() => { setHeld(true); onOpen(); }}
       onPointerUp={() => setHeld(false)}>
       {form && <Rect x={space.lg} width={width - 2 * space.lg} height={1} fill={color.borderSubtle} interactive={false} />}
-      <Rect x={space.md} y={10} width={36} height={36} radius={radius.control}
+      <Rect x={space.md} y={18} width={36} height={36} radius={radius.control}
         fill={p.active ? (form ? color.accent + "26" : color.surfacePressed) : color.surface}
         border={p.active ? {width: 1, color: color.border} : hairline} interactive={false}>
         <SymbolIcon name={pluginIcon(p.id)} target={36} size={18} />
       </Rect>
-      <Text x={60} y={10} width={width - 168} {...type.label} maxLines={1} color={color.text} interactive={false}>
+      <Text x={60} y={9} width={width - 168} {...type.label} maxLines={1} color={color.text} interactive={false}>
         {p.name}
       </Text>
-      <Text x={60} y={30} width={width - 168} {...type.caption} maxLines={1}
-        color={hasWarning ? color.warning : color.textSecondary} interactive={false}>
+      <Text x={60} y={29} width={width - 168} {...type.caption} maxLines={1}
+        color={color.textSecondary} interactive={false}>
+        {desc}
+      </Text>
+      <Text x={60} y={48} width={width - 168} {...type.micro} maxLines={1}
+        color={hasWarning ? color.warning : color.textMuted} interactive={false}>
         {subtitle}
       </Text>
-      <SymbolIcon name="actions/go-next" x={width - 36} y={12} target={32} size={16} />
+      <SymbolIcon name="actions/go-next" x={width - 36} y={20} target={32} size={16} />
     </Rect>
-    <Group x={width - 96} y={16} width={48} height={28}>
+    <Group x={width - 96} y={24} width={48} height={28}>
       <Button toggle width={48} active={p.enabled} disabled={busy || !p.version} press={onToggle} />
     </Group>
   </Group>;
 }
 
-export function Settings({output, close}: {output: OutputInfo; close: () => void}) {
+export function Settings({output, close, openHelp}: {
+  output: OutputInfo; close: () => void; openHelp?: (section?: string) => void;
+}) {
   const [uiState, setUiState] = usePersistentState("desktop.settings.ui", {
     page: 0, x: 0, y: 0, savedAt: 0,
   });
@@ -197,6 +208,7 @@ export function Settings({output, close}: {output: OutputInfo; close: () => void
   const setPage = (next: number) => setUiState(old => ({...old, page: next}));
   const [plugins, setPlugins] = useState<PluginRow[]>([]);
   const [selectedPlugin, setSelectedPlugin] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
   const [path, setPath] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState(() => justReloaded ? "Saved" : "");
@@ -205,7 +217,8 @@ export function Settings({output, close}: {output: OutputInfo; close: () => void
   const [hoveredNav, setHoveredNav] = useState<number | null>(null);
   const offset = {x: uiState.x, y: uiState.y};
   const setOffset = (next: {x: number; y: number}) => setUiState(old => ({...old, x: next.x, y: next.y}));
-  const [drag, setDrag] = useState<{startX: number; startY: number; origX: number; origY: number} | null>(null);
+  const [draggingWin, setDraggingWin] = useState(false);
+  const dragOrigin = useRef({x: 0, y: 0});
 
   function closeSheet() {
     setUiState({page: 0, x: 0, y: 0, savedAt: 0});
@@ -241,6 +254,7 @@ export function Settings({output, close}: {output: OutputInfo; close: () => void
       setValues(Object.fromEntries(s.fields.map(f => [keyOf(f), f.value])));
       setSchema(s);
     }).catch(fail);
+    void pluginList().then(setPlugins).catch(() => {});
     return () => console.info("[settings] closed");
   }, []);
 
@@ -405,7 +419,64 @@ export function Settings({output, close}: {output: OutputInfo; close: () => void
     }
   }
 
-  if (section === "theme") {
+  const trimmedSearch = searchQuery.trim().toLowerCase();
+  const isSearching = trimmedSearch.length > 0;
+
+  if (isSearching) {
+    const matchedFields = (schema?.fields ?? []).filter(f => {
+      const label = (labels[f.name] ?? f.label ?? f.name).toLowerCase();
+      const hay = `${label} ${f.name} ${f.group} ${f.label ?? ""}`.toLowerCase();
+      return hay.includes(trimmedSearch);
+    });
+    const matchedPlugins = plugins.filter(p => {
+      const settingLabels = Object.values(p.settings ?? {}).map(s => s.label).join(" ");
+      const shortcutLabels = Object.values(p.shortcuts ?? {}).map(s => s[0]).join(" ");
+      const hay = `${p.name} ${p.id} ${p.description ?? ""} ${settingLabels} ${shortcutLabels}`.toLowerCase();
+      return hay.includes(trimmedSearch);
+    });
+
+    if (matchedFields.length > 0) {
+      group("Settings", matchedFields.length * 52, matchedFields.length);
+      for (const f of matchedFields) {
+        const secIdx = Math.max(0, sections.findIndex(([id]) => id === (f.group === "dock" ? "panel" : f.group)));
+        const secName = sections[secIdx]?.[1] ?? title(f.group);
+        row(`search:field:${keyOf(f)}`, labels[f.name] ?? f.label,
+          <Button width={92} label="Open" press={() => {
+            setPage(secIdx);
+            setSelectedPlugin(null);
+            setSearchQuery("");
+          }} />,
+          92, secName);
+      }
+    }
+    if (matchedPlugins.length > 0) {
+      group("Plugins", matchedPlugins.length * 76, matchedPlugins.length);
+      const pluginsPageIdx = sections.findIndex(([id]) => id === "plugins");
+      for (const p of matchedPlugins) {
+        rows.push(<PluginListRow key={`search:plugin:${p.id}`} plugin={p} y={cursor} width={inner} busy={busy}
+          onOpen={() => {
+            setPage(pluginsPageIdx >= 0 ? pluginsPageIdx : 5);
+            setSelectedPlugin(p.id);
+            setSearchQuery("");
+            setError("");
+          }}
+          onToggle={() => togglePlugin(p)} />);
+        cursor += 76;
+      }
+    }
+    if (matchedFields.length === 0 && matchedPlugins.length === 0) {
+      rows.push(<Rect key="search:empty" y={8} width={inner} height={80} radius={radius.container}
+        fill={color.surface} border={hairline} interactive={false}>
+        <Text y={22} width={inner} align="center" {...type.label} color={color.textSecondary} interactive={false}>
+          No matching settings or plugins
+        </Text>
+        <Text y={44} width={inner} align="center" {...type.caption} color={color.textMuted} interactive={false}>
+          Try searching for accent, dock, sliding, clipboard, recorder, or GPU
+        </Text>
+      </Rect>);
+      cursor = 96;
+    }
+  } else if (section === "theme") {
     fields("Style", ["theme.language", "theme.glass", "theme.compact"]);
     fields("Colors", ["theme.accent", "theme.background"]);
     fields("Typography", ["theme.uiFont", "theme.monoFont"]);
@@ -428,17 +499,25 @@ export function Settings({output, close}: {output: OutputInfo; close: () => void
     </Group>);
     cursor = 44;
     if (plugins.length > 0) {
-      group("Installed plugins", plugins.length * 60, plugins.length);
+      group("Installed plugins", plugins.length * 76, plugins.length);
       for (const p of plugins) {
         rows.push(<PluginListRow key={p.id} plugin={p} y={cursor} width={inner} busy={busy}
           onOpen={() => { setSelectedPlugin(p.id); setError(""); }}
           onToggle={() => togglePlugin(p)} />);
-        cursor += 60;
+        cursor += 76;
       }
     }
   } else {
     // Dedicated per-plugin configuration view.
     const p = activePlugin;
+    if (p.description) {
+      rows.push(<Rect key={`${p.id}:desc`} y={cursor} width={inner} height={54} radius={radius.container}
+        fill={color.surface} border={hairline} interactive={false}>
+        <Text x={space.md} y={10} width={inner - 2 * space.md} maxLines={2} {...type.body}
+          color={color.textSecondary} interactive={false}>{p.description}</Text>
+      </Rect>);
+      cursor += 64;
+    }
     const settings = Object.entries(p.settings ?? {});
     const shortcuts = Object.entries(p.shortcuts ?? {});
     const permissions = p.permissions?.join(", ") || "None";
@@ -534,44 +613,73 @@ export function Settings({output, close}: {output: OutputInfo; close: () => void
 
   const viewport = height - 136;
   const reset = confirm === "reset";
-  const scrollKey = activePlugin ? `plugin:${activePlugin.id}` : section;
+  const scrollKey = isSearching ? `search:${trimmedSearch}` : activePlugin ? `plugin:${activePlugin.id}` : section;
+  const navStartY = rail > 64 ? 104 : 68;
 
-  function beginDrag(e: StagePointerEvent) {
-    setDrag({startX: e.screenX, startY: e.screenY, origX: offset.x, origY: offset.y});
+  function onHeaderDragStart() {
+    setDraggingWin(true);
+    dragOrigin.current = {x: x - baseX, y: y - baseY};
+  }
+  function onHeaderDrag(e: StageDragEvent) {
+    setOffset({
+      x: Math.round(dragOrigin.current.x + e.x),
+      y: Math.round(dragOrigin.current.y + e.y),
+    });
+  }
+  function onHeaderDragEnd() {
+    setDraggingWin(false);
   }
 
   return <>
-    {drag && <Rect width={output.width} height={output.height} cursor="grabbing"
-      onPointerMove={e => setOffset({x: drag.origX + (e.screenX - drag.startX), y: drag.origY + (e.screenY - drag.startY)})}
-      onPointerUp={() => setDrag(null)} />}
     <Rect {...(justReloaded ? {} : popupReveal(0.5, 0.5))} x={x} y={y} width={width} height={height} radius={radius.panel}
       fill={glassFill} blur={blur || undefined} border={border} shadow={elevation.popup} clip>
-      <FocusScope onEscape={activePlugin ? () => { setSelectedPlugin(null); setError(""); } : closeSheet}>
+      <FocusScope onEscape={isSearching ? () => setSearchQuery("") : activePlugin ? () => { setSelectedPlugin(null); setError(""); } : closeSheet}>
         {/* Sidebar */}
         <Rect width={rail} height={height} fill={color.surface} interactive={false} />
         <Rect x={rail} width={1} height={height} fill={color.borderSubtle} interactive={false} />
-        {/* Draggable header strip (top 60px across sidebar + content header) */}
-        <Rect width={width} height={60} cursor={drag ? "grabbing" : "grab"} onPointerDown={beginDrag} />
-        {rail > 64 && <Text x={20} y={22} {...type.title} color={color.text} interactive={false}>Desktop Settings</Text>}
+        {/* Native draggable title bar across sidebar + content header */}
+        <Rect width={width} height={60} fill="transparent" cursor={draggingWin ? "grabbing" : "grab"}
+          draggable onDragStart={onHeaderDragStart} onDrag={onHeaderDrag} onDragEnd={onHeaderDragEnd} />
+        {rail > 64 && <Text x={20} y={20} {...type.title} color={color.text} interactive={false}>Desktop Settings</Text>}
+        {rail > 64 && (
+          <Group x={12} y={56} width={rail - 24} height={32}>
+            <Entry x={0} width={rail - 24} value={searchQuery} change={setSearchQuery} placeholder="Search…" />
+            {isSearching && (
+              <Rect x={rail - 48} y={5} width={22} height={22} radius={radius.micro} fill={color.surfaceHover}
+                cursor="pointer" onPointerDown={e => { e.stopPropagation(); setSearchQuery(""); }}>
+                <SymbolIcon name="ui/window-close" target={22} size={11} />
+              </Rect>
+            )}
+          </Group>
+        )}
         {sections.map(([id, label, icon], i) => (
           <Button key={id} nav icon={icon} label={rail > 64 ? label : undefined}
-            x={12} y={68 + i * 44 + (id === "plugins" ? 20 : 0)} width={rail - 24} active={page === i}
+            x={12} y={navStartY + i * 44 + (id === "plugins" ? 18 : 0)} width={rail - 24}
+            active={!isSearching && page === i}
             onHover={h => setHoveredNav(h ? i : cur => cur === i ? null : cur)}
             press={() => {
+              setSearchQuery("");
               setPage(i);
               setSelectedPlugin(null);
               setError("");
               if (id === "plugins") void registry();
             }} />
         ))}
-        <Rect x={20} y={296} width={rail - 40} height={1} fill={color.border} interactive={false} />
+        <Rect x={20} y={navStartY + 5 * 44 + 6} width={rail - 40} height={1} fill={color.border} interactive={false} />
 
         {/* Header title / Plugin back navigation */}
-        {activePlugin ? <>
+        {isSearching ? (
+          <Text x={left} y={20} width={inner - 48} maxLines={1} {...type.header} color={color.text}
+            interactive={false}>Search results</Text>
+        ) : activePlugin ? <>
           <Button x={left} y={14} width={96} height={32} icon="actions/go-previous" label="Plugins"
             press={() => { setSelectedPlugin(null); setError(""); }} />
-          <Text x={left + 108} y={20} width={inner - 156} maxLines={1} {...type.header} color={color.text}
+          <Text x={left + 108} y={20} width={inner - 236} maxLines={1} {...type.header} color={color.text}
             interactive={false}>{activePlugin.name}</Text>
+          {activePlugin.docPath && openHelp && (
+            <Button x={width - 134} y={16} width={74} height={32} label="Docs"
+              press={() => openHelp(`plugins:${activePlugin.id}`)} />
+          )}
         </> : (
           <Text x={left} y={20} width={inner - 48} maxLines={1} {...type.header} color={color.text}
             interactive={false}>{heading}</Text>
