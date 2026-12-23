@@ -39,8 +39,17 @@ scripts/run-session desktop/desktop.tsx
 ![Smoothium Overview (Altscape) showing workspaces and window previews](docs/public/images/smoothium-overview.png)
 *Overview: workspace strip, live window previews, and search.*
 
-![Smoothium calendar and notifications sheet](docs/public/images/smoothium-calendar.png)
-*Calendar/notifications sheet from the panel.*
+![Smoothium Help tour with live session pulse and layer architecture](docs/public/images/smoothium-help.jpg)
+*Smoothium Help (`Super+F1`) — interactive tour, live session stats, and the Keystroke Dojo.*
+
+![Keystroke launcher (Super+Space) searching for terminal apps](docs/public/images/smoothium-launcher.jpg)
+*Keystroke (`Super+Space`) — Raycast-style launcher over apps, windows, and shell actions.*
+
+![Smoothium screen recorder HUD with timer, audio meter and mic indicator while recording](docs/public/images/smoothium-recorder.jpg)
+*Screen Recorder (`Super+Alt+R`) — compact HUD with audio meter, MIC indicator, pause, and the freeze-frame pen; the share banner and HUD are excluded from the capture itself.*
+
+![Smoothium screenshot region selection with Copy, Save and OCR actions](docs/public/images/smoothium-capture.jpg)
+*Screenshot (`Super+Shift+R`) — drag a region, then Copy, Save, or OCR it.*
 
 ## A Minimal Stage
 
