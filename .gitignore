@@ -10,3 +10,6 @@ examples/omarchy/assets/
 /design.png
 /core
 /core.*
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+/dist/
