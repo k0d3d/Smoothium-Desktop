@@ -255,17 +255,40 @@ export function ConnectSheet({ tokens, Action, notify, close, setHeight }: Sheet
       color={statusError ? color.warning : color.textSecondary} interactive={false}>
       {status || (snapshot?.available ? (more ? "More devices in GSConnect preferences" : "Device status updates live") : "")}
     </Text>
-    <Action x={0} y={prefY} width={344} height={40} press={preferences}>
-      <Text x={space.md} y={11} width={296} maxLines={1} {...type.label}
-        color={color.text} interactive={false}>Open GSConnect preferences</Text>
+    <Action x={0} y={prefY} width={248} height={40} press={preferences}>
+      <Text x={space.md} y={11} width={200} maxLines={1} {...type.label}
+        color={color.text} interactive={false}>GSConnect preferences</Text>
       <Icon src="/usr/share/icons/Adwaita/symbolic/actions/go-next-symbolic.svg"
-        size={16} x={316} y={12} tint={color.textSecondary} interactive={false} />
+        size={16} x={220} y={12} tint={color.textSecondary} interactive={false} />
+    </Action>
+    <Action x={256} y={prefY} width={88} height={40} press={() => send({ cmd: "refresh" })}>
+      <Icon src="/usr/share/icons/Adwaita/symbolic/actions/view-refresh-symbolic.svg"
+        size={14} x={12} y={13} tint={color.text} interactive={false} />
+      <Text x={30} y={11} width={50} align="center" maxLines={1} {...type.label}
+        color={color.text} interactive={false}>Scan</Text>
     </Action>
   </>;
 }
 
+/** Background service: starts GSConnect on session login and triggers discovery on boot & Wi-Fi reconnect. */
+export function ConnectService() {
+  useEffect(() => {
+    const child = spawn("/usr/bin/python3", ["-I", helper, "--daemon"], {
+      stdio: ["pipe", "ignore", "ignore"],
+    });
+    child.on("error", () => {});
+    child.stdin.on("error", () => {});
+    return () => {
+      try { child.stdin.end(); } catch {}
+      child.kill();
+    };
+  }, []);
+  return null;
+}
+
 const plugin: DesktopPlugin = {
   api: 1,
+  service: { render: ConnectService },
   face: { render: Face },
   sheet: { render: ConnectSheet, height: 184 },
 };

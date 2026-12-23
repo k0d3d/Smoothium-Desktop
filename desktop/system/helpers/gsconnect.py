@@ -96,6 +96,19 @@ def ensure_service():
     return False
 
 
+def broadcast_discovery():
+    """Ask GSConnect to send an immediate UDP identity broadcast on the LAN."""
+    if not service_running():
+        return False
+    try:
+        iface = dbus.Interface(bus.get_object(SERVICE, ROOT), ACTIONS)
+        iface.Activate("refresh", dbus.Array([], signature="v"),
+                       dbus.Dictionary({}, signature="sv"), timeout=2)
+        return True
+    except dbus.DBusException:
+        return False
+
+
 def icon_for(props):
     name = as_text(props.get("IconName"), "").lower()
     kind = as_text(props.get("Type"), "").lower()
@@ -322,6 +335,9 @@ def command(request):
 
     cmd = as_text(request.get("cmd"), "refresh")
     if cmd == "refresh":
+        if ensure_service():
+            broadcast_discovery()
+            status("Scanning for devices…")
         refresh()
         return
     if cmd == "preferences":
@@ -425,11 +441,84 @@ def poll():
     return True
 
 
-if not ensure_service():
-    emit({"type": "snapshot", "available": False, "devices": [],
-          "reason": "GSConnect is not installed or could not start"})
+_refresh_timer = None
+
+
+def schedule_refresh(*_args, **_kwargs):
+    global _refresh_timer
+    if _refresh_timer is not None:
+        return
+    def run():
+        global _refresh_timer
+        _refresh_timer = None
+        poll()
+        return False
+    _refresh_timer = GLib.timeout_add(80, run)
+
+
+def subscribe_gsconnect_signals():
+    try:
+        bus.add_signal_receiver(schedule_refresh, signal_name="InterfacesAdded",
+                                dbus_interface=MANAGER, bus_name=SERVICE)
+        bus.add_signal_receiver(schedule_refresh, signal_name="InterfacesRemoved",
+                                dbus_interface=MANAGER, bus_name=SERVICE)
+        bus.add_signal_receiver(schedule_refresh, signal_name="PropertiesChanged",
+                                dbus_interface="org.freedesktop.DBus.Properties",
+                                bus_name=SERVICE)
+    except dbus.DBusException:
+        pass
+
+
+def subscribe_network_changes():
+    """Re-broadcast discovery automatically when Wi-Fi/Ethernet comes online (e.g. after reboot or wake)."""
+    try:
+        sys_bus = dbus.SystemBus()
+    except dbus.DBusException:
+        return
+
+    def on_nm_state(state):
+        try:
+            if int(state) >= 60:  # NM_STATE_CONNECTED_LOCAL / SITE / GLOBAL
+                if ensure_service():
+                    broadcast_discovery()
+                    GLib.timeout_add(2000, lambda: (broadcast_discovery(), False)[1])
+        except Exception:
+            pass
+
+    try:
+        sys_bus.add_signal_receiver(
+            on_nm_state,
+            signal_name="StateChanged",
+            dbus_interface="org.freedesktop.NetworkManager",
+            bus_name="org.freedesktop.NetworkManager",
+            path="/org/freedesktop/NetworkManager",
+        )
+    except dbus.DBusException:
+        pass
+
+
+if "--daemon" in sys.argv:
+    # Background session service: start GSConnect immediately on login,
+    # broadcast on boot + follow-ups (covering delayed Wi-Fi DHCP), and react to NetworkManager.
+    def boot_kick():
+        if ensure_service():
+            broadcast_discovery()
+        return False
+
+    boot_kick()
+    GLib.timeout_add(4000, boot_kick)
+    GLib.timeout_add(12000, boot_kick)
+    subscribe_network_changes()
+    GLib.io_add_watch(sys.stdin, GLib.IO_HUP, lambda *_: (loop.quit(), False)[1])
+    loop.run()
 else:
-    publish_if_changed(snapshot_payload())
-GLib.timeout_add(1500, poll)
-GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP, watch)
-loop.run()
+    if not ensure_service():
+        emit({"type": "snapshot", "available": False, "devices": [],
+              "reason": "GSConnect is not installed or could not start"})
+    else:
+        broadcast_discovery()
+        publish_if_changed(snapshot_payload())
+        subscribe_gsconnect_signals()
+    GLib.timeout_add(3000, poll)
+    GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP, watch)
+    loop.run()
