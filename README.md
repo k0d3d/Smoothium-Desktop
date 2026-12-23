@@ -30,6 +30,18 @@ capture exclusion, native capture/recorder tools). Run it with:
 scripts/run-session desktop/desktop.tsx
 ```
 
+![Smoothium desktop with a floating terminal over the wallpaper and the right-hand panel rail](docs/public/images/smoothium-desktop.jpg)
+*Smoothium desktop — floating windows over the wallpaper, panel rail at right.*
+
+![Smoothium Sliding Tiles layout with two columns](docs/public/images/smoothium-sliding.png)
+*Sliding Tiles: per-monitor column strip with camera pan.*
+
+![Smoothium Overview (Altscape) showing workspaces and window previews](docs/public/images/smoothium-overview.png)
+*Overview: workspace strip, live window previews, and search.*
+
+![Smoothium calendar and notifications sheet](docs/public/images/smoothium-calendar.png)
+*Calendar/notifications sheet from the panel.*
+
 ## A Minimal Stage
 
 ```tsx
